@@ -181,6 +181,12 @@ it. An executor that refuses is a failure of the wait, not a wait that never end
 meanings is the caller's, not the handlers': `Boundary.top().handler(Async.waits).handler(..)` — then
 `boundary.run(program)` waits on the thread and `boundary.future(program, executor)` holds none.
 
+**What is at hand goes with the program.** A framework that keeps a context beside a computation — Reactor's
+`Context`, a trace — gives it to the `done` it starts a program with (`Done.carried(type)`), and a work reads it
+from the `done` it is started with. Every `done` made of another gives on what that one has: so it reaches a work
+inside `all`, `first`, `within` and `onto`, and each wait of a program run as a work
+(`whatIsAtHandGoesOnToEveryWork`). No thread holds it. `okay-tiny-spring` carries Reactor's context this way.
+
 ## At the edge
 
 A library that waits its own way meets the effect in a line, and only there:
@@ -245,6 +251,7 @@ but the rest itself. A program that waits a million times holds no more at the l
   under `blocking()`. Where it goes on can be said: `goingOn(executor)` ([above](#where-the-program-goes-on)).
 - **The handlers' states are values and move with the rest.** Mutable things a handler captured are reached
   from whichever thread goes on: one at a time, never two at once, but not the same one.
+- **A work may say more than one thing that stops it** — a request and its timer: each `whenCancelled` is run.
 - **A work that does not say how it is stopped is not stopped.** Cancelled, the program goes on at once; that work
   runs to its end, and what it gives is not heard. So with a limit: a work that cannot be stopped is left behind.
 - **A rest that waits for work that never calls `done` is never gone on with**, and what it was to close is

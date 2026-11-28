@@ -59,6 +59,13 @@ public sealed interface Async {
      */
     default void whenCancelled(Runnable stop) {}
 
+    /**
+     * What who waits for the work has at hand, of this type — a context of a framework's, as Reactor's — or null.
+     * It is the one who started the program that says it, and it goes through: a `done` made of another gives
+     * what that one has, so a work inside `all`, `first`, `onto`, or a program run as a work, has it too.
+     */
+    default <T> T carried(Class<T> type) { return null; }
+
     static <X> Done<X> of(Consumer<? super X> value, Consumer<? super Throwable> failure) {
       return new Done<>() {
         public void value(X given) { value.accept(given); }
@@ -104,7 +111,7 @@ public sealed interface Async {
       List<Heard<X>> heard = new ArrayList<>();
       for (int i = 0; i < count; i++) {
         int at = i;
-        heard.add(new Heard<>() {
+        heard.add(new Heard<>(done) {
           @Override void ended(X value, Throwable why) {
             given[at] = value;
             failed[at] = why;
@@ -139,7 +146,7 @@ public sealed interface Async {
       AtomicBoolean ended = new AtomicBoolean();
       List<Heard<X>> heard = new ArrayList<>();
       for (int i = 0; i < each.size(); i++) {
-        heard.add(new Heard<>() {
+        heard.add(new Heard<>(done) {
           @Override void ended(X value, Throwable why) {
             if (!ended.compareAndSet(false, true)) return;
             heard.forEach(Heard::cancel);                    // the one that ended is not stopped: it has ended
@@ -172,7 +179,7 @@ public sealed interface Async {
   }
 
   private static <X, T> void late(Work<T> limit, Done<X> done) {
-    Heard<T> heard = new Heard<>() {
+    Heard<T> heard = new Heard<>(done) {
       @Override void ended(T value, Throwable why) { done.failure(why != null ? why : new TimedOut()); }
     };
     done.whenCancelled(heard::cancel);
@@ -224,7 +231,7 @@ public sealed interface Async {
   private static <X, B, R> Case<Async, Void, B, R> waited(Async.Await<X> await) {
     AtomicReference<Ended<X>> ended = new AtomicReference<>();
     CountDownLatch called = new CountDownLatch(1);
-    Heard<X> heard = new Heard<>() {
+    Heard<X> heard = new Heard<>(null) {
       @Override void ended(X value, Throwable why) {
         ended.set(new Ended<>(value, why));
         called.countDown();
@@ -259,12 +266,13 @@ public sealed interface Async {
     Objects.requireNonNull(done);
     Going going = new Going();
     Handler<Async, A, Void, Object> later = folding(Async.class, null, (s, a) -> {
+      going.told = true;                  // whatever `done` then throws is its own: the program is not told twice
       done.value(a);
       return null;
     }, op -> switch (op) {
       case Async.Await<?> await -> later(await, done, see, going);
     });
-    Wait.go(Fx.<Void>top().handler(later).handle(program), done, see);
+    Wait.go(Fx.<Void>top().handler(later).handle(program), done, see, going);
     return going::cancel;
   }
 
@@ -309,6 +317,8 @@ public sealed interface Async {
       @Override public void failure(Throwable why) { hand(() -> done.failure(why)); }
 
       @Override public void whenCancelled(Runnable stop) { done.whenCancelled(stop); }
+
+      @Override public <T> T carried(Class<T> type) { return done.carried(type); }
 
       private void hand(Runnable told) {
         try {
@@ -384,6 +394,11 @@ abstract class Heard<X> implements Done<X> {
   }
 
   private volatile Runnable how;
+  private final Done<?> to;                   // who this is heard for, where there is one: what it has at hand goes on
+
+  Heard(Done<?> to) { this.to = to; }
+
+  @Override public final <T> T carried(Class<T> type) { return to == null ? null : to.carried(type); }
 
   /** The work has ended, and that was the first. */
   abstract void ended(X value, Throwable why);
@@ -395,9 +410,22 @@ abstract class Heard<X> implements Done<X> {
 
   @Override public final void failure(Throwable why) { if (settled(ENDED)) ended(null, why); }
 
+  /** A work may say more than one thing that stops it — a request and its timer: each is run. */
   @Override public final void whenCancelled(Runnable stop) {
     Objects.requireNonNull(stop);
-    if (!HOW.compareAndSet(this, null, stop) && how == CANCELLED) quietly(stop);
+    for (;;) {
+      Runnable was = how;
+      if (was == ENDED) return;
+      if (was == CANCELLED) {
+        quietly(stop);
+        return;
+      }
+      Runnable both = was == null ? stop : () -> {
+        quietly(was);
+        quietly(stop);
+      };
+      if (HOW.compareAndSet(this, was, both)) return;
+    }
   }
 
   final void cancel() { if (settled(CANCELLED)) cancelled(); }
@@ -426,6 +454,7 @@ abstract class Heard<X> implements Done<X> {
 /** A program that was started: whether it has been cancelled, and what cancels the wait it is in now. */
 final class Going {
   volatile boolean cancelled;
+  volatile boolean told;                      // the program's own `done` has been called
   final AtomicReference<Heard<?>> waiting = new AtomicReference<>();
 
   void cancel() {
@@ -448,6 +477,7 @@ final class Wait<X> extends Heard<X> {
 
   Wait(BiFunction<Ended<X>, Void, Comp<Void, Object>> k, Done<?> done, Consumer<? super Op<?, ?>> see,
                Going going) {
+    super(done);
     this.k = k; this.done = done; this.see = see; this.going = going;
   }
 
@@ -461,14 +491,19 @@ final class Wait<X> extends Heard<X> {
   private void goOn(Ended<X> how) {
     with = how;
     if (at.compareAndSet(STARTING, ENDED_AS_IT_STARTED)) return;           // the starter goes on with it
-    if (at.compareAndSet(WAITING, ENDED)) go(k.apply(how, null), done, see);
+    if (at.compareAndSet(WAITING, ENDED)) go(k.apply(how, null), done, see, going);
   }
 
-  /** A part of the program run to its next wait or to its end; what it throws is the program's failure. */
-  static void go(Comp<Void, Object> part, Done<?> done, Consumer<? super Op<?, ?>> see) {
+  /**
+   * A part of the program run to its next wait or to its end; what it throws is the program's failure. What the
+   * program's `done` throws when it is told the end is not: the program has ended, and is told once.
+   */
+  static void go(Comp<Void, Object> part, Done<?> done, Consumer<? super Op<?, ?>> see, Going going) {
     try {
       run(part, see);
-    } catch (Throwable thrown) {
+    } catch (RuntimeException | Error thrown) {
+      if (going.told) throw thrown;
+      going.told = true;
       done.failure(thrown);
     }
   }

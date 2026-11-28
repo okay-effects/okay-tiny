@@ -687,4 +687,58 @@ class AsyncTest {
         () -> future(await(onto(mine, done -> done.value(1)))).get(5, TimeUnit.SECONDS));
     assertEquals(java.util.concurrent.RejectedExecutionException.class, refused.getCause().getClass());
   }
+
+  // ---- found by a review: a work that says two things that stop it; an end told once; what is at hand goes on
+
+  @Test
+  void aWorkMaySayMoreThanOneThingThatStopsIt() {
+    List<String> stopped = new ArrayList<>();
+    Work<Integer> request = done -> {
+      done.whenCancelled(() -> stopped.add("the request"));
+      done.whenCancelled(() -> stopped.add("its timer"));
+    };
+    start(await(request), Done.of(value -> { }, why -> { })).run();
+    assertEquals(List.of("the request", "its timer"), stopped);
+  }
+
+  /** What the program's own `done` throws when it is told the end is its own: the program is not told again. */
+  @Test
+  void theEndIsToldOnceEvenWhereBeingToldThrows() {
+    List<String> told = new ArrayList<>();
+    IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> start(await(ready(4)),
+        Done.of(value -> {
+          told.add("value " + value);
+          throw new IllegalStateException("the done's own");
+        }, why -> told.add("failure " + why))));
+    assertEquals("the done's own", thrown.getMessage());
+    assertEquals(List.of("value 4"), told);
+  }
+
+  /** What who started a program has at hand reaches every work — through all, first, onto, a program as a work. */
+  @Test
+  void whatIsAtHandGoesOnToEveryWork() throws Exception {
+    List<String> had = new java.util.concurrent.CopyOnWriteArrayList<>();
+    java.util.function.Function<String, Work<Integer>> asking = name -> done -> {
+      had.add(name + " " + done.carried(String.class));
+      new Thread(() -> done.value(1)).start();
+    };
+    // a program as a work: its SECOND wait — after it went on on another thread — has it too
+    Comp<Integer, Async> inner = await(asking.apply("inner first"))
+        .flatMap(one -> await(asking.apply("inner second")));
+    Comp<Integer, Async> program = await(all(List.of(asking.apply("in all"), work(inner))))
+        .flatMap(both -> await(first(List.of(asking.apply("in first")))))
+        .flatMap(one -> await(onto(Runnable::run, asking.apply("onto"))))
+        .flatMap(one -> await(within(asking.apply("within"), java.time.Duration.ofSeconds(30))));
+    CompletableFuture<Integer> ended = new CompletableFuture<>();
+    start(program, new Done<Integer>() {
+      @Override public void value(Integer value) { ended.complete(value); }
+
+      @Override public void failure(Throwable why) { ended.completeExceptionally(why); }
+
+      @Override public <T> T carried(Class<T> type) { return type == String.class ? type.cast("mine") : null; }
+    });
+    assertEquals(1, ended.get(5, TimeUnit.SECONDS));
+    assertEquals(List.of("in all mine", "inner first mine", "inner second mine", "in first mine", "onto mine",
+        "within mine"), had);
+  }
 }

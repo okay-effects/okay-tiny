@@ -74,4 +74,20 @@ class ReactiveTest {
     assertTrue(cancelled.await(5, TimeUnit.SECONDS));
     assertEquals(List.of("the mono cancelled", "closed"), log);
   }
+
+  /**
+   * The subscriber's context reaches every Mono a program waits for — also the second wait of a program run as a
+   * work beside another, which goes on on another thread; and a program not run as a Mono is given none of it.
+   */
+  @Test
+  void theContextGoesThroughAProgramAndItsPrograms() {
+    Mono<String> who = Mono.deferContextual(context -> Mono.just(context.getOrDefault("who", "nobody")));
+    Mono<String> later = Mono.delay(Duration.ofMillis(20)).then(who);
+    Comp<String, Async> side = await(work(later)).flatMap(first -> await(work(later)).map(second -> first + second));
+    Comp<String, Async> program = await(Async.all(List.of(Async.work(side), work(who))))
+        .map(both -> both.get(0) + " " + both.get(1));
+    assertEquals("tesstess tess", mono(program).contextWrite(context -> context.put("who", "tess"))
+        .block(Duration.ofSeconds(5)));
+    assertEquals("nobodynobody nobody", mono(program).block(Duration.ofSeconds(5)));
+  }
 }

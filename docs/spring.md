@@ -288,8 +288,10 @@ Nothing of Reactor is in the program between them. `WebFluxTest` is a real WebFl
 is the `Mono`'s error (a 404 as WebFlux gives any).
 
 **Reactor's `Context` goes through a program.** What the subscriber of `mono(program)` has in its context,
-every `Mono` the program waits for has in its own. So what a reactive application keeps there is where it
-expects it:
+every `Mono` the program waits for has in its own — through `all`, `first` and `onto`, and in a program run as a
+work beside others, at each of its waits (`theContextGoesThroughAProgramAndItsPrograms`). It goes the way a
+work's end comes back, as what the program's `done` has at hand (`Done.carried`); no thread holds it. So what a
+reactive application keeps there is where it expects it:
 
 - **Who is signed in.** A handler asks Spring Security as any reactive code does, and is answered after a wait
   as before it (`whoIsSignedInIsKnownToAProgramOnWebFlux`: 401 with nobody, `for tess` behind HTTP Basic):
@@ -317,9 +319,14 @@ expects it:
 ```
 
 `Balance[account=ann]` asked again is answered from the cache, and the handler that reaches the database is
-not asked. The third argument says which operations only read; any other is passed on and, answered, clears
-the cache — so the cache is one of this effect's own. It is `@Cacheable` for an effect, with no proxy and no
-key to compose (`aReadAskedAgainIsAnsweredFromTheCacheAndAWriteClearsIt`).
+not asked. The third argument says which operations only read; any other clears the cache, before it is passed
+on and again when it has been answered — so the cache is one of this effect's own. It is `@Cacheable` for an
+effect, with no proxy and no key to compose (`aReadAskedAgainIsAnsweredFromTheCacheAndAWriteClearsIt`).
+
+It is as sure as `@Cacheable` and `@CacheEvict` are, and no surer. In a transaction give it a cache that waits
+for the commit — `new TransactionAwareCacheDecorator(cache)`, Spring's own — or a read after a write that is then
+rolled back leaves in the cache what never was. And a read that overlaps another thread's write may put the old
+value back after that write cleared it: a cache that is shared wants a time to live.
 
 It is a handler that answers nothing itself: it asks each operation again, outside, where the handler that
 does answer is — and does something around the asking. `Seen.timed` is made the same way.

@@ -124,4 +124,18 @@ class EachTest {
         .handler(Seen.observed(registry, Accounts.class)).handle(perform(new Accounts.Move("ann", "bob", -1)))));
     assertEquals(List.of("Accounts.Move not answered"), stopped);
   }
+
+  /** A write that fails half-way has cleared the cache before it was asked: nothing stale is left behind it. */
+  @Test
+  void aWriteThatFailsHasClearedTheCache() {
+    Bank bank = new Bank();
+    Cache cache = new ConcurrentMapCache("accounts");
+    assertEquals(100L, run(Fx.<Long>top().handler(bank.accounts())
+        .handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance))
+        .handle(perform(new Accounts.Balance("ann")))));
+    assertThrows(IllegalArgumentException.class, () -> run(Fx.<Void>top().handler(bank.accounts())
+        .handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance))
+        .handle(perform(new Accounts.Move("ann", "bob", -1)))));
+    assertEquals(null, cache.get(new Accounts.Balance("ann")));
+  }
 }
