@@ -46,9 +46,9 @@ public final class Fx {
     @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
       return new Asking<>(op, next);
     }
-    /** And with map: the answer's value, of the function, is what follows it. */
+    /** And with map, the node after the next. */
     @Override public <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> f) {
-      return new Asking<A, B, Q>(op, answer -> new Pure<>(f.apply(answer)));
+      return new Asked<A, B, Q>(op, f);
     }
     @Override public Comp<A, R> given(A answer) { return new Pure<>(answer); }
   }
@@ -56,6 +56,21 @@ public final class Fx {
   record Asking<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends Comp<A, R>> next)
       implements Comp<A, R>, Asks<X, A> {
     @Override public Comp<A, R> given(X answer) { return next.apply(answer); }
+  }
+  /**
+   * An operation asked, and a value of its answer: perform(op).map(f). What is put after it is put into it — a
+   * map makes one function of the two, a flatMap one Asking whose program is of both — so an operation, the maps
+   * after it and the flatMap after those are one node, and one move.
+   */
+  record Asked<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends A> f) implements Comp<A, R> {
+    @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
+      return new Asking<X, B, Q>(op, answer -> next.apply(f.apply(answer)));
+    }
+    @Override public <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> g) {
+      return new Asked<X, B, Q>(op, answer -> g.apply(f.apply(answer)));
+    }
+    /** With nothing after it: the node the machine runs, whose program is the value. */
+    private Asking<X, A, R> asking() { return new Asking<>(op, answer -> new Pure<>(f.apply(answer))); }
   }
   /** The two nodes that ask: an operation whose answer is X, and the program that follows, given the answer. */
   private sealed interface Asks<X, A> {
@@ -548,6 +563,7 @@ public final class Fx {
         case Pure<A, ?> pure -> give(pure.value(), rest, around);
         case Perform<A, ?> asks -> ask(asks, rest, around, more);
         case Asking<?, A, ?> asks -> ask(asks, rest, around, more);
+        case Asked<?, A, ?> asked -> ask(asked.asking(), rest, around, more);
         case FlatMap<?, A, ?> bound -> bind(bound, rest, around, more);
         case Mapped<?, A, ?> mapped -> map(mapped, rest, around, more);
         case Ensure<A, ?> ensured -> new Run<>(ensured.part(), new Closing<>(ensured.after(), rest), around);

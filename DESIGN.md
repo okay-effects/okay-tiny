@@ -1,12 +1,12 @@
 # The design, and why
 
-The kernel is `src/main/java/okay/tiny/Fx.java`, 430 lines of code. This page records what was decided, what in
+The kernel is `src/main/java/okay/tiny/Fx.java`, 440 lines of code. This page records what was decided, what in
 Java forced the shape of it, what was tried and left, and what an operation costs — so that none of it has to be
 found again.
 
 ## 1. The decisions
 
-1. **A program is a free monad.** `Comp<A, R>` is data: `Pure`, `Perform(op)`, `Asking(op, next)`, `FlatMap`, `Mapped`, `Part`
+1. **A program is a free monad.** `Comp<A, R>` is data: `Pure`, `Perform(op)`, `Asking(op, next)`, `Asked(op, f)`, `FlatMap`, `Mapped`, `Part`
    (a handler around a part), `Resume` (a rest gone on with). No threads, no bytecode transformation: direct style
    is given up for that, programs are written with `flatMap` and `map`.
 2. **A handler is a fold of the part it is around** — a combination of fold and `flatMap`. It always has a state,
@@ -204,8 +204,13 @@ alike: two kernels are compared by runs taken in turn, several of each, and by t
 free monad is named for — not a `FlatMap` of a `Perform`. Where the operation is answered in place the machine
 gives the answer to `next` at once: no step is put on the stack and taken off it, and one object less is made.
 An answer cost 10.1 ns and costs 6.9 (the innermost of seven), 15.2 and 12.3 (the outermost).
-`perform(op).map(f)` is that node too — what follows the answer is the value `f` gives of it — and not a
-`Mapped` of a `Perform`: a node and a step less, an answer and two `map` 17.5 ns where it was 21.
+`perform(op).map(f)` is a node of its own as well, `Asked(op, f)`, and what is put after it is put into it: a
+`map` makes one function of the two, a `flatMap` one `Asking` whose program is of both. So an operation, the
+maps after it and the `flatMap` after those are one node and one move, where they were a node and a step
+each: an answer and two `map` 17 ns where it was 21, a step of `Std.fold` that maps its operation 19 where
+it was 22. (`Asked` is not a third kind of asking node to the machine, which makes an `Asking` of one that
+has nothing after it: with three kinds, the call of what follows an answer would be of three classes, and
+no longer one the JIT sees through.)
 
 **A clause that only goes on is answered in place.** `on(op, (s, k) -> k.apply(answer, next))` gives the machine
 `k` applied, and nothing else: the machine sees that what the clause gave is its own rest gone on with, and
@@ -402,6 +407,11 @@ each item of a loop — costs 31 ns and 303 bytes an item where an operation cos
 (`KindsBench.aHandlerAroundEveryItem`): the part, its steps' end, two moves, the handlers being put. `Std`'s
 handlers that take nothing — `option()`, `result()`, `told()` — are made once for a template and not at
 every call: they hold no value of the part's type, so one serves every part. It was 34 ns and 351 bytes.
+
+**`Std`'s loops.** `forEach`, `collect` and `iterate` were written with `fold`, and `fold` with a `map` of
+the body at each item; an operation of the body was then not followed by a `flatMap`, and was two nodes and
+more. `LoopBench`: 19, 29 and 28 ns an item where the same loop by hand costs 8. Each has a recursion of its
+own now, in which the body is followed by a `flatMap` and nothing else: 11, 16 and 16.
 
 ## 6. What is not here
 

@@ -80,6 +80,8 @@ the Java stack, and its depth is in `rest`. Two things keep a move from costing 
 
 - **`Pure`** — there is a value: give it to the steps.
 - **`FlatMap`, `Mapped`** — put the function on the steps, go into `first`.
+- **`Asked`** — `perform(op).map(f)` with nothing put after it: made an `Asking` whose program is the value,
+  and run as one.
 - **`Perform`, `Asking`** — find the nearest part whose handler's effect the operation is of (by what it
   says it is of, `of()`, for a template's handler; by its class for any other): the innermost part first; further out, the part
   among those found from that part before (it keeps them), and only else a search. Ask its `cases`
