@@ -55,6 +55,7 @@ What the machine is at is itself a value of an algebraic type, `At<Z>`:
 |---|---|
 | `Run<A, Y, Z>(now, rest, around)` | a program to run |
 | `Give<A, Y, Z>(value, rest, around)` | a value for the steps |
+| `Answered<X, A, Y, Z>(asks, answer, rest, around)` | an answer for what a rest was asked, its parts put back: the program that follows is made and run |
 | `Done<Z>(result)` | the program has ended |
 
 `A` and `Y` are hidden in it, as the answer's type is in a `Case`. A move takes one and gives the next, and

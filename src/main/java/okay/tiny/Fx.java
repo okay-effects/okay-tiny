@@ -261,9 +261,9 @@ public final class Fx {
     private <Y, Z> At<Z> back(X answer, S next, Rest<B, Y> after, Around<Y, Z> now) {
       gone = true;
       if (after instanceof Taken<B, Y> mark && mark.k == this) after = mark.after;    // the clause ends with this
-      // The answer is GIVEN, as the next move: what follows it is the program's own function, and may throw. It
-      // is to be called where the machine is already at these parts, so that what is open in them is closed.
-      return new Give<>(answer, new Then<X, A, T>(asks::given, steps), top.anew(this, next, after, now));
+      // The answer is given as the next move: what follows it is the program's own function, and may throw. It is
+      // to be called where the machine already stands on these parts, so that what is open in them is closed.
+      return new Answered<>(asks, answer, steps, top.anew(this, next, after, now));
     }
 
     /** Its own part anew. It is the part `from` was: so the part gives what `from` gave, A. */
@@ -466,13 +466,14 @@ public final class Fx {
   }
 
   /**
-   * What the machine is at, at one moment — and so what it does next. It is one of three, each with the types of
-   * what it holds: a program of some A to run, or a value of A to give, with the steps from A to some Y and the
-   * parts from Y to Z; or the program's value, Z. A and Y are hidden in it, as the answer's type is in a Case.
+   * What the machine is at, at one moment — and so what it does next. It is one of four, each with the types of
+   * what it holds: a program of some A to run, a value of A to give, or an answer whose program of A is yet to be
+   * made, with the steps from A to some Y and the parts from Y to Z; or the program's value, Z. A and Y are hidden
+   * in it, as the answer's type is in a Case.
    *
    * <p>The machine is a trampoline: a move takes one of these and gives the next, and a loop does that until the
    * next is Done. A move calls no other move, so a program takes no stack however long it runs; and what a move
-   * may give is checked by javac, since the three things fit only one way.
+   * may give is checked by javac, since the three things it holds fit only one way.
    */
   private sealed interface At<Z> {
     /** The move from here: what the machine is at next. */
@@ -487,6 +488,17 @@ public final class Fx {
   /** A value, the steps that take it and the parts those steps end in. */
   private record Give<A, Y, Z>(A value, Rest<A, Y> rest, Around<Y, Z> around) implements At<Z> {
     @Override public At<Z> next(Machine<Z> machine) { return machine.give(value, rest, around); }
+  }
+
+  /**
+   * An answer for what was asked, with the steps and parts of a rest put back: the program that follows the answer
+   * is made here, and run.
+   */
+  private record Answered<X, A, Y, Z>(Asks<X, A> asks, X answer, Rest<A, Y> rest, Around<Y, Z> around)
+      implements At<Z> {
+    @Override public At<Z> next(Machine<Z> machine) {
+      return machine.run(asks.given(answer), rest, around, Machine.STEPS);
+    }
   }
 
   /** The program has ended, with this. */
@@ -703,6 +715,7 @@ public final class Fx {
       switch (at) {
         case Run<?, ?, Z> run -> close(thrown, run.rest, run.around);
         case Give<?, ?, Z> give -> close(thrown, give.rest, give.around);
+        case Answered<?, ?, ?, Z> answered -> close(thrown, answered.rest, answered.around);
         case Done<Z> done -> { }
       }
     }
