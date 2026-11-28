@@ -83,4 +83,20 @@ public class KindsBench {
         .handler(Shop.counting())
         .handle(asks(N, 0, 8)));
   }
+
+  static <R extends Kinds & Shop.Clock & Shop.Counter> Comp<Long, R> three(int left, long sum) {
+    if (left == 0) return pure(sum);
+    return switch (left % 3) {
+      case 0 -> Fx.<Long, Kinds, R>perform(new Kinds.A(1)).flatMap(n -> three(left - 1, sum + n));
+      case 1 -> Fx.<Long, Shop.Clock, R>perform(new Shop.Clock.Now()).flatMap(n -> three(left - 1, sum + n));
+      default -> Fx.<Integer, Shop.Counter, R>perform(new Shop.Counter.Next()).flatMap(n -> three(left - 1, sum + 1));
+    };
+  }
+
+  /** Three effects asked in turn, their handlers seven, five and three deep: each is looked for past others. */
+  @Benchmark public Object threeEffectsDeep() {
+    return run(Fx.<Long>top().handler(answering()).handler(Shop.first()).handler(Shop.clockAt(1))
+        .handler(Shop.stock(java.util.Map.of())).handler(Shop.counting()).handler(Shop.priced()).handler(Shop.first())
+        .handle(three(N, 0)));
+  }
 }
