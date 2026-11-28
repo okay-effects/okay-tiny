@@ -1,0 +1,180 @@
+package okay.tiny.spring;
+
+import static okay.tiny.Async.await;
+import static okay.tiny.Async.blocking;
+import static okay.tiny.Async.future;
+import static okay.tiny.Fx.*;
+import static okay.tiny.Std.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import okay.tiny.Async;
+import okay.tiny.Async.Work;
+import okay.tiny.Fx;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+
+/** A transaction around a part of a program: a real database (H2) for what it does, a recorded one for the guards. */
+class TransactionsTest {
+  static final EmbeddedDatabase database = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2)
+      .generateUniqueName(true).build();
+  static final JdbcTemplate jdbc = new JdbcTemplate(database);
+  static final Transactions transactions = new Transactions(new DataSourceTransactionManager(database));
+
+  sealed interface Notes {
+    record Write(String note) implements Notes, Op<Void, Notes> {}
+  }
+
+  interface Wrong { Fail<String, Wrong> fail = Fail.of(Wrong.class); }
+
+  static <B, R> Handler<Notes, B, B, R> notes() {
+    return handling(Notes.class, op -> switch (op) {
+      case Notes.Write write -> {
+        jdbc.update("insert into notes values (?)", write.note());
+        yield answer(write, null);
+      }
+    });
+  }
+
+  static <R extends Notes> Comp<String, R> write(String note) {
+    return perform(new Notes.Write(note)).map(done -> note);
+  }
+
+  static <R extends Notes & Wrong> Comp<String, R> writeAndFail(String note) {
+    return perform(new Notes.Write(note)).flatMap(done -> Wrong.fail.with("after " + note));
+  }
+
+  @BeforeEach
+  void empty() {
+    jdbc.execute("create table if not exists notes (note varchar(40))");
+    jdbc.update("delete from notes");
+  }
+
+  List<String> written() { return jdbc.queryForList("select note from notes order by note", String.class); }
+
+  @Test
+  void aPartThatEndsWithAValueIsCommitted() {
+    assertEquals("a", run(Fx.<String>top().handler(notes()).handle(transactions.transactional(write("a")))));
+    assertEquals(List.of("a"), written());
+  }
+
+  /** Left with a value of its handler's — no exception anywhere — the part is rolled back; the one before stays. */
+  @Test
+  void aPartThatIsLeftIsRolledBack() {
+    Optional<String> none = run(Fx.<Optional<String>>top().handler(notes()).handler(Wrong.fail.option())
+        .handle(transactions.transactional(TransactionsTest.<Notes>write("kept"))
+            .flatMap(kept -> transactions.transactional(writeAndFail("lost")))));
+    assertEquals(Optional.empty(), none);
+    assertEquals(List.of("kept"), written());
+  }
+
+  @Test
+  void aPartThatFailsIsRolledBackAndTheExceptionIsThrownAsItIs() {
+    IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+        () -> run(Fx.<String>top().handler(notes()).handle(transactions.transactional(
+            write("lost").map(note -> { throw new IllegalArgumentException("no"); })))));
+    assertEquals("no", thrown.getMessage());
+    assertEquals(List.of(), written());
+  }
+
+  /** A part in a transaction of its own stays when the one around it is rolled back. */
+  @Test
+  void aPartInANewTransactionIsCommittedAlone() {
+    assertThrows(IllegalStateException.class, () -> run(Fx.<String>top().handler(notes()).handle(
+        transactions.transactional(TransactionsTest.<Notes>write("outer")
+            .flatMap(outer -> transactions.inNew(TransactionsTest.<Notes>write("audit")))
+            .map(audit -> { throw new IllegalStateException("the outer fails"); })))));
+    assertEquals(List.of("audit"), written());
+  }
+
+  /** Under blocking() a wait inside the part is on the thread that began the transaction: nothing to refuse. */
+  @Test
+  void aWaitInsideThePartUnderBlockingIsFine() {
+    Work<String> elsewhere = done -> new Thread(() -> done.value("b")).start();
+    Comp<String, Async> part = Fx.<Async, String>row().handler(notes())
+        .handle(transactions.transactional(await(elsewhere).flatMap(TransactionsTest::write)));
+    assertEquals("b", run(Fx.<String>top().handler(blocking()).handle(part)));
+    assertEquals(List.of("b"), written());
+  }
+
+  // ---- the two things that would break it, refused where they happen. With a manager that only records: nothing
+  // real is left open on the thread of the test.
+
+  static class Recorded implements PlatformTransactionManager {
+    final List<String> did = new ArrayList<>();
+
+    @Override public TransactionStatus getTransaction(TransactionDefinition definition) {
+      did.add("begin");
+      return new SimpleTransactionStatus();
+    }
+
+    @Override public void commit(TransactionStatus status) { did.add("commit"); }
+
+    @Override public void rollback(TransactionStatus status) { did.add("rollback"); }
+  }
+
+  @Test
+  void aPartThatGoesOnOnAnotherThreadIsRefused() {
+    Recorded recorded = new Recorded();
+    Transactions recording = new Transactions(recorded);
+    Work<String> elsewhere = done -> new Thread(() -> done.value("b"), "elsewhere").start();
+    ExecutionException failed = assertThrows(ExecutionException.class,
+        () -> future(recording.transactional(await(elsewhere))).get(5, TimeUnit.SECONDS));
+    assertEquals(IllegalStateException.class, failed.getCause().getClass());
+    String said = failed.getCause().getMessage();
+    assertTrue(said.startsWith("cannot commit on elsewhere a transaction begun on "), said);
+    assertTrue(said.contains("Async.blocking()"), said);
+    assertEquals(List.of("begin"), recorded.did);            // neither committed nor rolled back from the wrong thread
+  }
+
+  @Test
+  void aRestGoneOnWithTwiceInsideThePartIsRefused() {
+    Recorded recorded = new Recorded();
+    Transactions recording = new Transactions(recorded);
+    IllegalStateException refused = assertThrows(IllegalStateException.class,
+        () -> run(Fx.<List<Integer>>top().handler(all())
+            .handle(recording.transactional(choose(List.of(1, 2))))));
+    assertTrue(refused.getMessage().startsWith("the part in transactional(..) has ended a second time"),
+        refused.getMessage());
+    assertEquals(List.of("begin", "commit"), recorded.did);
+
+    // the handler of the choice inside the part: one end, one commit
+    recorded.did.clear();
+    assertEquals(List.of(1, 2), run(recording.transactional(
+        Fx.<Object, List<Integer>>row().handler(all()).handle(choose(List.of(1, 2))))));
+    assertEquals(List.of("begin", "commit"), recorded.did);
+  }
+
+  @Test
+  void theDefinitionIsTheOneGiven() {
+    List<TransactionDefinition> asked = new ArrayList<>();
+    Transactions recording = new Transactions(new Recorded() {
+      @Override public TransactionStatus getTransaction(TransactionDefinition definition) {
+        asked.add(definition);
+        return super.getTransaction(definition);
+      }
+    });
+    DefaultTransactionDefinition readOnly = new DefaultTransactionDefinition();
+    readOnly.setReadOnly(true);
+    assertEquals(1, run(recording.transactional(readOnly, pure(1))));
+    assertEquals(2, run(recording.inNew(pure(2))));
+    assertTrue(asked.get(0).isReadOnly());
+    assertEquals(TransactionDefinition.PROPAGATION_REQUIRES_NEW, asked.get(1).getPropagationBehavior());
+  }
+}

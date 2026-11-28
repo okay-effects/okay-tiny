@@ -3,6 +3,7 @@ package sample;
 import static okay.tiny.Fx.run;
 
 import okay.tiny.Fx;
+import okay.tiny.spring.Transactions;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sample.Payments.Receipt;
@@ -12,10 +13,12 @@ import sample.Payments.Receipt;
 public class JpaPaymentService {
   private final Handlers handlers;
   private final JpaHandlers jpa;
+  private final Transactions transactions;
 
-  public JpaPaymentService(Handlers handlers, JpaHandlers jpa) {
+  public JpaPaymentService(Handlers handlers, JpaHandlers jpa, Transactions transactions) {
     this.handlers = handlers;
     this.jpa = jpa;
+    this.transactions = transactions;
   }
 
   @Transactional
@@ -27,6 +30,6 @@ public class JpaPaymentService {
   /** Each payment in a transaction of its own, and so in a persistence context of its own. */
   public String payBoth(String from, String to, long first, long second) {
     return run(Fx.<String>top().handler(handlers.clock()).handler(jpa.accounts())
-        .handle(PaymentService.both(handlers, from, to, first, second)));
+        .handle(PaymentService.both(handlers, transactions, from, to, first, second)));
   }
 }

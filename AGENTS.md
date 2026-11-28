@@ -101,6 +101,11 @@ branches of an `if`, a for-each, `try`-`finally`; anywhere else it is an error a
 written after a call of the same statement, which it would be run before (`f(g(), $(p))`: put `g()` in a
 variable first). A variable declared before a `$` cannot change after it.
 
+In a Spring Boot service, with the artifact `okay-tiny-spring` (docs/spring.md): `Transactions` is a bean —
+`transactions.transactional(part)` puts a transaction around a part of a program (`inNew(part)`: one of its own),
+where `@Transactional` on the method is not enough; `run(program, Seen.logged(log).andThen(Seen.counted(registry)))`
+logs and counts every operation. A use case that waits is run under `blocking()` inside `@Transactional`.
+
 ### Rules
 
 - Business logic is programs over declared effects. Real resources — a database, a client, a clock — are reached

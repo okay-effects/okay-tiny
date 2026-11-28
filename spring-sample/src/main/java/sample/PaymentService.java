@@ -10,6 +10,10 @@ import okay.tiny.Async;
 import okay.tiny.Async.Work;
 import okay.tiny.Fx;
 import okay.tiny.Fx.Comp;
+import okay.tiny.spring.Seen;
+import okay.tiny.spring.Transactions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sample.Payments.Accounts;
@@ -20,11 +24,15 @@ import sample.Payments.Refuse;
 /** The entry points. Callers, the container and the controller see an ordinary service. */
 @Service
 public class PaymentService {
+  private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
+
   private final Handlers handlers;
+  private final Transactions transactions;      // okay-tiny-spring's: a bean wherever a transaction manager is
   private final AuditLog audit;
 
-  public PaymentService(Handlers handlers, AuditLog audit) {
+  public PaymentService(Handlers handlers, Transactions transactions, AuditLog audit) {
     this.handlers = handlers;
+    this.transactions = transactions;
     this.audit = audit;
   }
 
@@ -32,7 +40,7 @@ public class PaymentService {
   @Transactional
   public Receipt pay(String from, String to, long amount) {
     return run(Fx.<Receipt>top().handler(handlers.refusing()).handler(handlers.clock()).handler(handlers.accounts())
-        .handle(Payments.pay(from, to, amount)), audit::record);
+        .handle(Payments.pay(from, to, amount)), Seen.logged(log).andThen(audit::record));
   }
 
   @Transactional
@@ -47,48 +55,48 @@ public class PaymentService {
    */
   public String payBoth(String from, String to, long first, long second) {
     return run(Fx.<String>top().handler(handlers.clock()).handler(handlers.accounts())
-        .handle(both(handlers, from, to, first, second)));
+        .handle(both(handlers, transactions, from, to, first, second)));
   }
 
-  static <R extends Accounts & Clock> Comp<String, R> both(Handlers handlers, String from, String to, long first,
-                                                           long second) {
+  static <R extends Accounts & Clock> Comp<String, R> both(Handlers handlers, Transactions transactions,
+                                                           String from, String to, long first, long second) {
     Comp<Optional<Receipt>, R> one =
         Fx.<R, Optional<Receipt>>row().handler(handlers.optional())
-            .handle(handlers.transactional(Payments.pay(from, to, first)));
+            .handle(transactions.transactional(Payments.pay(from, to, first)));
     Comp<Optional<Receipt>, R> other = Fx.<R, Optional<Receipt>>row().handler(handlers.optional())
-        .handle(handlers.transactional(Payments.payToClosed(from, to, second)));
+        .handle(transactions.transactional(Payments.payToClosed(from, to, second)));
     return one.flatMap(a -> other.map(b -> said(a) + ", " + said(b)));
   }
 
-/**
- * A use case that waits, in the method's transaction: under blocking() the thread that runs the program waits,
- * and what Spring bound to it — the transaction — is there when the program goes on. What was written before the
- * wait and what fails after it are one transaction. On a virtual thread the wait holds no thread of the platform.
- */
-@Transactional
-public Receipt payConfirmed(String from, String to, long amount, Work<Boolean> confirmation) {
-  return run(Fx.<Receipt>top().handler(blocking()).handler(handlers.refusing()).handler(handlers.clock())
-      .handler(handlers.accounts()).handle(Payments.payConfirmed(from, to, amount, confirmation)));
-}
+  /**
+   * A use case that waits, in the method's transaction: under blocking() the thread that runs the program waits,
+   * and what Spring bound to it — the transaction — is there when the program goes on. What was written before the
+   * wait and what fails after it are one transaction. On a virtual thread the wait holds no thread of the platform.
+   */
+  @Transactional
+  public Receipt payConfirmed(String from, String to, long amount, Work<Boolean> confirmation) {
+    return run(Fx.<Receipt>top().handler(blocking()).handler(handlers.refusing()).handler(handlers.clock())
+        .handler(handlers.accounts()).handle(Payments.payConfirmed(from, to, amount, confirmation)));
+  }
 
-/**
- * The same question with no thread waiting: a future, which a controller may return. After the wait the program
- * is on the thread that ended the work, where nothing Spring bound to the request's thread is — so no
- * @Transactional here: the part that writes has a transaction of its own, begun and ended on that thread, and
- * no wait inside it.
- */
-public CompletableFuture<Receipt> payLater(String from, String to, long amount, Work<Boolean> confirmation) {
-  return future(Fx.<Async, Receipt>row().handler(handlers.refusing()).handler(handlers.clock())
-      .handler(handlers.accounts()).handle(later(handlers, from, to, amount, confirmation)));
-}
+  /**
+   * The same question with no thread waiting: a future, which a controller may return. After the wait the program
+   * is on the thread that ended the work, where nothing Spring bound to the request's thread is — so the method
+   * is not transactional: the part that writes has a transaction of its own, begun and ended on that thread, and
+   * no wait inside it.
+   */
+  public CompletableFuture<Receipt> payLater(String from, String to, long amount, Work<Boolean> confirmation) {
+    return future(Fx.<Async, Receipt>row().handler(handlers.refusing()).handler(handlers.clock())
+        .handler(handlers.accounts()).handle(later(transactions, from, to, amount, confirmation)));
+  }
 
-static <R extends Accounts & Clock & Refuse & Async> Comp<Receipt, R> later(
-    Handlers handlers, String from, String to, long amount, Work<Boolean> confirmation) {
-  return Payments.<R>confirmed(confirmation)
-      .flatMap(ok -> handlers.transactional(Payments.pay(from, to, amount)));
-}
+  static <R extends Accounts & Clock & Refuse & Async> Comp<Receipt, R> later(
+      Transactions transactions, String from, String to, long amount, Work<Boolean> confirmation) {
+    return Payments.<R>confirmed(confirmation)
+        .flatMap(ok -> transactions.transactional(Payments.pay(from, to, amount)));
+  }
 
-private static String said(Optional<Receipt> receipt) {
+  private static String said(Optional<Receipt> receipt) {
     return receipt.isPresent() ? "paid" : "refused";
   }
 }

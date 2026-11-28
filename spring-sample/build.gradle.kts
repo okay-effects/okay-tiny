@@ -15,6 +15,7 @@ repositories {
 // okay-tiny in a Spring Boot service: the library itself depends on nothing of this
 dependencies {
     implementation(project(":"))
+    implementation(project(":spring"))       // Transactions, a bean by auto-configuration; Seen
     implementation(platform("org.springframework.boot:spring-boot-dependencies:3.5.16"))
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")

@@ -59,8 +59,10 @@ dependencies { implementation("io.github.okay-effects:okay-tiny:0.1.0") }
 ```
 
 Java 21, no dependency, the module `okay.tiny`. Or copy `Fx.java` into your code base: it is one file, made to
-be read and owned. `Std.java` is a second, with the usual effects, and `Async.java` a third: asynchrony, for a program
-that waits.
+be read and owned. `Std.java` is a second, with the usual effects, and `Async.java` a third: asynchrony, for a
+program that waits. Two artifacts more, each depending on this one alone: `okay-tiny-direct`
+([direct style](docs/direct.md), a plugin of javac) and `okay-tiny-spring` ([in a Spring Boot
+service](docs/spring.md): a transaction around a part of a program, the operations in a log and the metrics).
 
 ## The whole of it
 

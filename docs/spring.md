@@ -1,6 +1,8 @@
 # In a Spring Boot service
 
-okay-tiny needs nothing of Spring and Spring nothing of it. This page is what was tried, and it is all run:
+okay-tiny needs nothing of Spring and Spring nothing of it. What a Spring Boot service wants beside the library
+is a small artifact of its own, `okay-tiny-spring` ([below](#okay-tiny-spring)). This page is what was tried,
+and it is all run:
 `spring-sample/` is a Spring Boot 3.5 service on Java 21 with a database (H2, through `JdbcTemplate` and
 through JPA), Spring's transactions and a controller; `PaymentServiceTest`, `JpaPaymentServiceTest`,
 `WaitingPaymentTest` and `VirtualThreadsTest` start the container and check each claim below.
@@ -10,7 +12,8 @@ through JPA), Spring's transactions and a controller; `PaymentServiceTest`, `Jpa
 | Part | Is | Knows Spring |
 |---|---|---|
 | `Payments` | the business logic: effects, and programs that ask them | no |
-| `Handlers` | a `@Component` that holds `JdbcTemplate` and the transaction manager, and makes the handlers | yes |
+| `Handlers` | a `@Component` that holds `JdbcTemplate`, and makes the handlers | yes |
+| `Transactions` | okay-tiny-spring's bean: a transaction around a part of a program | yes |
 | `PaymentService` | a `@Service` whose methods put the handlers and `run` | yes |
 | `PaymentController` | a `@RestController` that calls the service | yes |
 | `JpaHandlers`, `JpaPaymentService` | the accounts answered through JPA: an entity, a repository | yes |
@@ -66,28 +69,17 @@ controller's `@ExceptionHandler(Refused.class)`, get `Refused` — not a wrapper
 reason).
 
 **A transaction around a part of a program.** Where one method needs two transactions, or a transaction and
-no exception, the transaction is put around a part:
-
-```java
-public <A, R> Comp<A, R> transactional(Comp<A, R> part) {
-  return defer(() -> {
-    TransactionStatus status = transactions.getTransaction(new DefaultTransactionDefinition());
-    boolean[] committed = {false};
-    return ensuring(part.map(a -> { transactions.commit(status); committed[0] = true; return a; }),
-        () -> { if (!committed[0]) transactions.rollback(status); });
-  });
-}
-```
-
-It is begun when the part is reached, committed when the part ends with a value, and rolled back when the part
-is left or fails — `ensuring` is what makes the last two one case. `payBoth` makes two payments, each in its
-own transaction, with a refusal as a value (`leave(Optional.empty())`) and no exception anywhere:
+no exception, the transaction is put around a part — `Transactions`, a bean of `okay-tiny-spring`:
 
 ```java
 Comp<Optional<Receipt>, R> one =
     Fx.<R, Optional<Receipt>>row().handler(handlers.optional())
-        .handle(handlers.transactional(Payments.pay(from, to, first)));
+        .handle(transactions.transactional(Payments.pay(from, to, first)));
 ```
+
+It is begun when the part is reached, committed when the part ends with a value, and rolled back when the part
+is left or fails. `payBoth` makes two payments, each in its own transaction, with a refusal as a value
+(`leave(Optional.empty())`) and no exception anywhere.
 
 `aTransactionAroundAPartIsCommittedOrRolledBackWithThatPart`: the first payment is in the database, the second
 — which moved money and was then refused — is not, and the method returned `"paid, refused"`. With
@@ -135,7 +127,7 @@ public CompletableFuture<Receipt> payLater(String from, String to, long amount, 
 
 static <R extends Accounts & Clock & Refuse & Async> Comp<Receipt, R> later(..) {
   return Payments.<R>confirmed(confirmation)
-      .flatMap(ok -> handlers.transactional(Payments.pay(from, to, amount)));
+      .flatMap(ok -> transactions.transactional(Payments.pay(from, to, amount)));
 }
 ```
 
@@ -143,11 +135,50 @@ After the wait the program is on the thread that ended the work — here the cli
 bound to the request's thread is. So there is no `@Transactional` on the method: it would have ended when the
 method returned the future. The part that writes is put in `transactional(..)`, a transaction begun and ended on
 the thread that runs that part, **with no wait inside it**
-(`aUseCaseAsAFutureWritesInATransactionOfItsOwnOnTheThreadThatGoesOn`). A wait inside `transactional(part)` under `future` would begin the transaction on one thread and end it on
-another, which Spring's transactions cannot do; under `blocking()` it is fine.
+(`aUseCaseAsAFutureWritesInATransactionOfItsOwnOnTheThreadThatGoesOn`). A wait inside `transactional(part)`
+under `future` would begin the transaction on one thread and end it on another, which Spring's transactions
+cannot do: `Transactions` refuses it, with an exception that says so. Under `blocking()` it is fine.
 
 A client that returns a `CompletionStage` — `HttpClient.sendAsync`, a `Mono` by `toFuture()` — is a work in a
 line: `stage(() -> client.sendAsync(request, handler))`.
+
+## okay-tiny-spring
+
+```kotlin
+implementation("io.github.okay-effects:okay-tiny-spring:0.1.0")
+```
+
+It depends on okay-tiny alone; Spring, SLF4J and Micrometer are the application's, and what is not there is not
+asked for. Three things are in it (`spring/`; `TransactionsTest`, `SeenTest`).
+
+**`Transactions`** — a bean wherever the application has a `PlatformTransactionManager` (an auto-configuration;
+or `new Transactions(manager)`):
+
+| | |
+|---|---|
+| `transactions.transactional(part)` | the part in a transaction of the defaults: joined to the one in force |
+| `transactions.inNew(part)` | in a transaction of its own, committed or rolled back alone — an audit that stays when the use case fails |
+| `transactions.transactional(definition, part)` | as a `TransactionDefinition` says: propagation, isolation, read only, a timeout |
+
+Spring's transaction is the thread's. Two things would break one put around a part, and each is refused where
+it happens, by an `IllegalStateException` that says what to do:
+
+- **the part goes on on another thread** — a wait inside it under `Async.start` or `Async.future`. Nothing is
+  committed or rolled back from the wrong thread; wait before the part or after it, or run under `blocking()`
+  (`aPartThatGoesOnOnAnotherThreadIsRefused`);
+- **the part ends twice** — a rest gone on with twice inside it by a handler outside it, as `Std.all()` around
+  the transaction. One transaction is not ended twice: put that handler inside the part, or a transaction in
+  each way (`aRestGoneOnWithTwiceInsideThePartIsRefused`).
+
+**`Seen`** — observers for `run(program, see)`:
+
+```java
+run(program, Seen.logged(log).andThen(Seen.counted(registry)));
+```
+
+`logged` writes each operation at DEBUG, as the record it is — `Move[from=ann, to=bob, amount=30]`; `counted`
+counts it in `okay.tiny.operations`, tagged with `effect` and `operation`. They are `Consumer`s, so they go
+together with an application's own (`.andThen(audit::record)`).
 
 ## JPA
 
@@ -182,9 +213,6 @@ case Accounts.Move m -> {
 - **Handlers are made for each call** here (`handlers.accounts()` in the service method). They are cheap — a
   few objects — and it keeps a handler with a state from being shared by two requests. A handler with no state
   may as well be made once and kept in a field.
-- **`transactional` above is for a rest that is gone on with once.** Its `committed` flag is shared by every
-  way of a rest gone on with twice; a part under a handler like `Std.all()` needs a transaction for each way,
-  and this one is not that.
 - **Reactive stacks.** A program runs on one thread and blocks where a handler blocks. On WebFlux a program
   that reaches a database belongs on a scheduler for blocking work, like any blocking call.
 - **What was not tried:** lazy associations read after the transaction has ended, `@Async`, Spring Security's
