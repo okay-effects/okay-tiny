@@ -1,0 +1,78 @@
+package okay.tiny;
+
+import static okay.tiny.Fx.*;
+
+import java.util.concurrent.TimeUnit;
+import okay.tiny.Fx.Comp;
+import okay.tiny.Fx.Handler;
+import okay.tiny.Fx.Op;
+import org.openjdk.jmh.annotations.Benchmark;
+import org.openjdk.jmh.annotations.BenchmarkMode;
+import org.openjdk.jmh.annotations.Fork;
+import org.openjdk.jmh.annotations.Measurement;
+import org.openjdk.jmh.annotations.Mode;
+import org.openjdk.jmh.annotations.OperationsPerInvocation;
+import org.openjdk.jmh.annotations.OutputTimeUnit;
+import org.openjdk.jmh.annotations.Warmup;
+
+/**
+ * A program of many kinds of operation. StateBench asks one kind in a loop, and whatever the machine calls on an
+ * operation is then a call of one class, which the JIT makes none; here it is a call of eight. ns an operation.
+ */
+@BenchmarkMode(Mode.AverageTime)
+@OutputTimeUnit(TimeUnit.NANOSECONDS)
+@OperationsPerInvocation(KindsBench.N)
+@Warmup(iterations = 4, time = 1)
+@Measurement(iterations = 6, time = 1)
+@Fork(1)
+public class KindsBench {
+  static final int N = 10_000;
+
+  sealed interface Kinds {
+    record A(long n) implements Kinds, Op<Long, Kinds> {}
+    record B(long n) implements Kinds, Op<Long, Kinds> {}
+    record C(long n) implements Kinds, Op<Long, Kinds> {}
+    record D(long n) implements Kinds, Op<Long, Kinds> {}
+    record E(long n) implements Kinds, Op<Long, Kinds> {}
+    record F(long n) implements Kinds, Op<Long, Kinds> {}
+    record G(long n) implements Kinds, Op<Long, Kinds> {}
+    record H(long n) implements Kinds, Op<Long, Kinds> {}
+  }
+
+  static Op<Long, Kinds> kind(int i) {
+    return switch (i & 7) {
+      case 0 -> new Kinds.A(1);
+      case 1 -> new Kinds.B(1);
+      case 2 -> new Kinds.C(1);
+      case 3 -> new Kinds.D(1);
+      case 4 -> new Kinds.E(1);
+      case 5 -> new Kinds.F(1);
+      case 6 -> new Kinds.G(1);
+      default -> new Kinds.H(1);
+    };
+  }
+
+  static <R extends Kinds> Comp<Long, R> asks(int left, long sum, int kinds) {
+    return left == 0 ? pure(sum)
+        : Fx.<Long, Kinds, R>perform(kind(left % kinds)).flatMap(n -> asks(left - 1, sum + n, kinds));
+  }
+
+  static <B, R> Handler<Kinds, B, B, R> answering() {
+    return handling(Kinds.class, op -> switch (op) {
+      case Kinds.A a -> answer(a, a.n());
+      case Kinds.B b -> answer(b, b.n());
+      case Kinds.C c -> answer(c, c.n());
+      case Kinds.D d -> answer(d, d.n());
+      case Kinds.E e -> answer(e, e.n());
+      case Kinds.F f -> answer(f, f.n());
+      case Kinds.G g -> answer(g, g.n());
+      case Kinds.H h -> answer(h, h.n());
+    });
+  }
+
+  @Benchmark public Object oneKind() { return run(Fx.<Long>top().handler(answering()).handle(asks(N, 0, 1))); }
+
+  @Benchmark public Object twoKinds() { return run(Fx.<Long>top().handler(answering()).handle(asks(N, 0, 2))); }
+
+  @Benchmark public Object eightKinds() { return run(Fx.<Long>top().handler(answering()).handle(asks(N, 0, 8))); }
+}
