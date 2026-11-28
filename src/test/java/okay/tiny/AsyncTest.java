@@ -522,4 +522,134 @@ class AsyncTest {
       other.shutdownNow();
     }
   }
+
+  // ---- the first of several, and a limit: functions of works
+
+  /** The first to end is what the wait ends with; the others are stopped, and what they say later is not heard. */
+  @Test
+  void theFirstOfSeveral() {
+    Prices prices = new Prices();
+    End<Integer> end = new End<>();
+    start(Std.<Integer, Async>awaitFirst(List.of(prices.of("a"), prices.of("b"), prices.of("c"))), end);
+    assertEquals(List.of("a", "b", "c"), prices.asked);       // all started
+    prices.pending.get(1).value(2);
+    assertEquals(2, end.value);
+    assertEquals(List.of("a", "c"), prices.stopped);          // the others stopped; the one that ended is not
+    prices.pending.get(0).value(1);
+    prices.pending.get(2).failure(new IllegalStateException("late"));
+    assertEquals(1, end.calls);
+  }
+
+  /** The first to end may have failed: that is what the wait ends with. */
+  @Test
+  void theFirstToEndMayHaveFailed() {
+    Prices prices = new Prices();
+    IllegalStateException down = new IllegalStateException("down");
+    End<Integer> end = new End<>();
+    start(Std.<Integer, Async>awaitFirst(List.of(prices.of("a"), prices.of("b"))), end);
+    prices.pending.get(0).failure(down);
+    assertSame(down, end.failure);
+    assertEquals(List.of("b"), prices.stopped);
+  }
+
+  /** A work that has ended as it is started is the first: those after it are not started. */
+  @Test
+  void aWorkThatEndsAsItStartsIsTheFirst() {
+    Prices prices = new Prices();
+    End<Integer> end = new End<>();
+    first(List.of(prices.of("a"), ready(7), prices.of("c"))).start(end);
+    assertEquals(7, end.value);
+    assertEquals(List.of("a"), prices.asked);
+    assertEquals(List.of("a"), prices.stopped);
+    assertThrows(IllegalArgumentException.class, () -> Std.<Integer>first(List.of()));
+  }
+
+  @Test
+  void theFirstOfSeveralCancelledStopsThemAll() {
+    Prices prices = new Prices();
+    End<Integer> end = new End<>();
+    Runnable cancel = start(Std.<Integer, Async>awaitFirst(List.of(prices.of("a"), prices.of("b"))), end);
+    cancel.run();
+    assertEquals(List.of("a", "b"), prices.stopped);
+    assertTrue(end.failure instanceof CancellationException);
+  }
+
+  /** Programs are works: of two programs the one that ends first wins, and the other is cancelled — closed. */
+  @Test
+  void theFirstOfTwoPrograms() {
+    Prices prices = new Prices();
+    List<String> log = new ArrayList<>();
+    Comp<String, Async> slow = ensuring(Std.<Integer, Async>await(prices.of("slow")).map(p -> "slow " + p),
+        () -> log.add("slow closed"));
+    Comp<String, Async> quick = Std.<Integer, Async>await(prices.of("quick")).map(p -> "quick " + p);
+    End<String> end = new End<>();
+    start(Std.<String, Async>awaitFirst(List.of(work(slow), work(quick))), end);
+    prices.pending.get(1).value(3);
+    assertEquals("quick 3", end.value);
+    assertEquals(List.of("slow"), prices.stopped);
+    assertEquals(List.of("slow closed"), log);
+  }
+
+  /** A limit is any work: the work ended first, the limit is stopped; the limit first, the work is, and the wait
+   * fails with TimedOut, thrown where the program waited. */
+  @Test
+  void aWorkWithinALimit() {
+    Prices prices = new Prices();
+    Prices limits = new Prices();
+    End<Integer> inTime = new End<>();
+    start(Std.<Integer, Async>await(within(prices.of("a"), limits.of("limit"))), inTime);
+    prices.pending.get(0).value(5);
+    assertEquals(5, inTime.value);
+    assertEquals(List.of("limit"), limits.stopped);
+    assertEquals(List.of(), prices.stopped);
+
+    List<String> log = new ArrayList<>();
+    End<Integer> late = new End<>();
+    start(ensuring(Std.<Integer, Async>await(within(prices.of("b"), limits.of("limit 2"))), () -> log.add("closed")),
+        late);
+    limits.pending.get(1).value(0);                           // the limit ends first
+    assertTrue(late.failure instanceof TimedOut, String.valueOf(late.failure));
+    assertEquals(List.of("b"), prices.stopped);
+    assertEquals(List.of("closed"), log);
+    prices.pending.get(1).value(9);                           // too late: not heard
+    assertEquals(1, late.calls);
+  }
+
+  /** With a real timer: a work that never ends fails when its time has passed; one that ends in time does not. */
+  @Test
+  void aWorkWithinATime() throws Exception {
+    Prices prices = new Prices();
+    CompletableFuture<Integer> late = future(Std.<Integer, Async>await(
+        within(prices.of("never"), java.time.Duration.ofMillis(30))));
+    Throwable why = assertThrows(java.util.concurrent.ExecutionException.class,
+        () -> late.get(10, TimeUnit.SECONDS)).getCause();
+    assertTrue(why instanceof TimedOut, String.valueOf(why));
+    assertEquals(List.of("never"), prices.stopped);
+
+    assertEquals(4, future(Std.<Integer, Async>await(within(ready(4), java.time.Duration.ofSeconds(30))))
+        .get(10, TimeUnit.SECONDS));
+    assertEquals("after", future(Std.<Void, Async>await(after(java.time.Duration.ofMillis(10))).map(none -> "after"))
+        .get(10, TimeUnit.SECONDS));
+  }
+
+  /** A timer that is stopped never ends: a program cancelled while it sleeps ends at once, with the cancelling. */
+  @Test
+  void aTimerCancelled() throws Exception {
+    End<Void> end = new End<>();
+    Runnable cancel = start(Std.<Void, Async>await(after(java.time.Duration.ofSeconds(60))), end);
+    assertFalse(end.called());
+    cancel.run();
+    assertTrue(end.failure instanceof CancellationException);
+    assertEquals(1, end.calls);
+  }
+
+  /** Under the handler that waits, too: the thread waits no longer than the limit. */
+  @Test
+  void aLimitUnderTheHandlerThatWaits() {
+    Prices prices = new Prices();
+    Comp<Integer, Async> program = Std.<Integer, Async>await(within(prices.of("never"),
+        java.time.Duration.ofMillis(30)));
+    assertThrows(TimedOut.class, () -> run(Fx.<Integer>top().handler(blocking()).handle(program)));
+    assertEquals(List.of("never"), prices.stopped);
+  }
 }

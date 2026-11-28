@@ -2,6 +2,7 @@ package okay.tiny;
 
 import static okay.tiny.Fx.*;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -13,6 +14,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -291,6 +293,81 @@ public final class Std {
         begin(each.get(at), once(heard(value -> { given[at] = value; ended.run(); },
             why -> { failed[at] = why; ended.run(); }, stops.get(at)::say)));
       }
+    };
+  }
+
+  /** What the first of them to end ended with; the others are stopped. */
+  public static <X, R extends Async> Comp<X, R> awaitFirst(List<Work<X>> works) { return await(first(works)); }
+
+  /**
+   * The first of several is one work, made of the others by a plain function: each is started, in their order, and
+   * it ends with what the FIRST of them to end ended with — what it gave, or why it failed. The others are then
+   * stopped, those that said how, before `done` is called; what they end with is not heard. A work that has ended as
+   * it is started is the first: those after it are not started. Cancelled, it stops them all.
+   */
+  public static <X> Work<X> first(List<Work<X>> works) {
+    List<Work<X>> each = List.copyOf(works);
+    if (each.isEmpty()) throw new IllegalArgumentException("the first of no work never ends");
+    return done -> {
+      AtomicBoolean ended = new AtomicBoolean();
+      List<Stop> stops = new ArrayList<>();
+      for (int i = 0; i < each.size(); i++) stops.add(new Stop());
+      done.whenCancelled(() -> stops.forEach(Stop::cancel));
+      for (int i = 0; i < each.size() && !ended.get(); i++) {
+        Stop own = stops.get(i);
+        begin(each.get(i), heard(value -> {
+          own.ended();
+          if (!ended.compareAndSet(false, true)) return;
+          stops.forEach(Stop::cancel);                       // the one that ended is not stopped: it has ended
+          done.value(value);
+        }, why -> {
+          own.ended();
+          if (!ended.compareAndSet(false, true)) return;
+          stops.forEach(Stop::cancel);
+          done.failure(why);
+        }, own::say));
+      }
+    };
+  }
+
+  /**
+   * The work, unless `limit` ends first: then the work is stopped and this one fails with `TimedOut`. A
+   * function of two works — the first of the work and of a limit turned into a failure; the limit is any work, a
+   * timer (`after`) or a signal of the application's own. The work ended first, the limit is stopped.
+   */
+  public static <X> Work<X> within(Work<X> work, Work<?> limit) {
+    Objects.requireNonNull(work);
+    Objects.requireNonNull(limit);
+    return first(List.of(work, done -> late(limit, done)));
+  }
+
+  /** What a work within a limit failed with when the limit ended first. Unchecked, so that it is thrown in the
+   * program as it is, as a cancelling is. */
+  public static final class TimedOut extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    public TimedOut() { super("the limit ended first"); }
+  }
+
+  private static <X, T> void late(Work<T> limit, Done<X> done) {
+    limit.start(heard(ended -> done.failure(new TimedOut()), done::failure, done::whenCancelled));
+  }
+
+  /** The work, unless it takes longer than `limit`: `await(within(sent, Duration.ofSeconds(2)))`. */
+  public static <X> Work<X> within(Work<X> work, Duration limit) { return within(work, after(limit)); }
+
+  /**
+   * A timer as a work: it ends, with nothing, when the time has passed; stopped, it never does. At the edge — the
+   * time is the JDK's (the delay of a `CompletableFuture`, one thread for every timer of the process), and a
+   * program that must not wait for real in a test is given another limit: any work is one.
+   */
+  public static Work<Void> after(Duration time) {
+    long nanos = time.toNanos();
+    return done -> {
+      CompletableFuture<Void> timer =
+          new CompletableFuture<Void>().completeOnTimeout(null, nanos, TimeUnit.NANOSECONDS);
+      done.whenCancelled(() -> timer.cancel(false));
+      timer.thenRun(() -> done.value(null));
     };
   }
 

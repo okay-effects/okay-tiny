@@ -291,6 +291,14 @@ under `blocking()` the cancelling is the thread's interruption. What a wait cost
 on a machine busy with other work: 132 and 147 ns where the work ends as it is started (75 without — a wait now
 makes what stops it and what cancels it), 117 and 145 ns where another thread ends it (123 without).
 
+**The first of several, and a limit, are functions of works.** `first(works)`: each started, the first to end
+is what it ended with, the others stopped before `done` is called. `within(work, limit)` is `first` of the work
+and of the limit turned into a failure, so nothing new was needed for it; the limit is ANY work, which is what
+lets a test end it by hand, and `after(time)` is the one place the clock comes in — the JDK's delay, at the
+edge. Its failure is a type of `Std`'s own, `TimedOut`, unchecked: the JDK's `TimeoutException` is checked, and
+would reach the program wrapped in a `CompletionException` where a cancelling reaches it as it is. Neither the
+handlers nor the kernel know of any of the three.
+
 **Every closing is done, whatever another throws.** Where a part was left — by `leave`, or by a clause that
 did not go on with its rest — the first closing that threw stopped the others of that rest: an `ensuring`
 around one that failed was never run (`ScenariosTest.aClosingThatFailsKeepsNoOtherFromClosing`). Closing
@@ -310,8 +318,9 @@ same effect further out answers, and the slip is not told.
 - **Direct style, in the kernel.** Without threads or a transformation there is none in Java. It is beside the
   kernel, as a plugin of javac that rewrites a method into the chain it stands for before its types are checked
   (`direct/`, `docs/direct.md`): the kernel does not know of it, and what runs is `flatMap`.
-- **A deadline, a first of two.** They are functions of works, to be written with what is there — a work is a
-  function, `whenCancelled` stops the one that lost — and are not in `Std`.
+- **Asynchrony beyond works.** A stream of values in time, a limit on how many works run at once, a retry with a
+  pause: each is a function of works to be written with what is there (`first`, `within` and `after` are the
+  pattern), and none is in `Std`.
 - **Finalizers that ask.** `ensuring(part, after)` runs a `Runnable`: it closes, and asks no operation.
 - **The laws.** That `ret` and the clauses of a handler make a lawful monad is their author's: a clause that
   applies `k` twice and keeps one result passes the types.

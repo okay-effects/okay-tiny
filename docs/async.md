@@ -134,8 +134,30 @@ cancelled cancels its program, and a `stage`, cancelled, cancels the stage.
 A program that asks `Await` itself reads the cancelling as a value (`ended.failure()`), and may go on — to undo
 something; its later waits end cancelled without being started.
 
-A deadline is then a function of a work, written with these: start a timer and the work, call `done` with what
-ends first, and stop the other.
+## The first of several, and a limit
+
+Both are functions of works — works in, one work out — and the handler is told nothing of them.
+
+```java
+awaitFirst(List.of(fromCache, fromNetwork))                    // await(first(works))
+await(within(sent, Duration.ofSeconds(2)))
+```
+
+- **`first(works)`** starts each, in their order, and ends with what the first of them to END ended with — what
+  it gave, or why it failed. The others are then stopped, those that said how, and what they say later is not
+  heard. A work that has ended as it is started is the first: those after it are not started. Programs are
+  works, so of two programs the one that ends first wins and the other is cancelled — and closed.
+- **`within(work, limit)`** is the work, unless the limit ends first: then the work is stopped and the wait
+  fails with `Std.TimedOut`, thrown where the program waited (it is unchecked, so it is thrown as it is). The
+  work ended in time, the limit is stopped. The limit is any work — `within(work, Duration.ofSeconds(2))` is
+  `within(work, after(Duration.ofSeconds(2)))` — so a test gives one it ends when it likes, and waits for no
+  clock.
+- **`after(time)`** is a timer as a work: it ends, with nothing, when the time has passed, and never once it is
+  stopped. `await(after(Duration.ofMillis(100)))` is a pause that holds no thread under `start`. The time is the
+  JDK's — the one thread that every delayed `CompletableFuture` of the process shares; it is at the edge, as
+  `stage` is.
+
+Under `blocking()` they mean the same: the thread waits no longer than the limit, and the work is stopped.
 
 ## At the edge
 
@@ -211,6 +233,6 @@ but the rest itself. A program that waits a million times holds no more at the l
 - **The handlers' states are values and move with the rest.** Mutable things a handler captured are reached
   from whichever thread goes on: one at a time, never two at once, but not the same one.
 - **A work that does not say how it is stopped is not stopped.** Cancelled, the program goes on at once; that work
-  runs to its end, and what it gives is not heard. There is no timeout of its own: it is a function of a work.
+  runs to its end, and what it gives is not heard. So with a limit: a work that cannot be stopped is left behind.
 - **A rest that waits for work that never calls `done` is never gone on with**, and what it was to close is
   never closed.
