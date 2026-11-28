@@ -6,8 +6,8 @@ and it is all run:
 `spring-sample/` is a Spring Boot service on Java 21 — built and tested on two lines of it, 3.5 (Spring 6,
 Hibernate 6) and 4.2 (Spring 7, Hibernate 7), the same sources on both — with a database (H2, through
 `JdbcTemplate` and through JPA), Spring's transactions and a controller; `PaymentServiceTest`,
-`JpaPaymentServiceTest`, `WaitingPaymentTest`, `SignedPaymentTest`, `SignedOverHttpTest`, `ListenersTest` and
-`VirtualThreadsTest` start the container and check each claim below.
+`JpaPaymentServiceTest`, `WaitingPaymentTest`, `SignedPaymentTest`, `SignedOverHttpTest`, `ListenersTest`,
+`SwappedHandlersTest` and `VirtualThreadsTest` start the container and check each claim below.
 
 ## The shape
 
@@ -381,6 +381,50 @@ case Accounts.Move m -> {
 - **A rest gone on with twice** runs both ways in the one context: entities the first way changed are what
   the second way reads. A handler like `Std.all()` over JPA needs `transactional` inside each way, or values
   in place of entities. Not run in the sample.
+
+## Tests
+
+Two kinds, and neither has a mock.
+
+**A use case alone, with no Spring.** `Payments.pay` is a value; a test puts handlers in memory and runs it —
+no container, milliseconds ([the guide, 13](guide.md#13-tests)):
+
+```java
+Receipt receipt = Boundary.top().handler(Test::refusing).handler(Test::clockAt1700).handler(Test::accountsInAMap)
+    .run(Payments.pay("ann", "bob", 30));
+```
+
+**The whole service, with the handlers swapped.** The controller, the service, the boundary and Spring's
+transaction are the real ones; the one bean that makes the handlers is replaced by one whose handlers answer in
+memory (`SwappedHandlersTest`):
+
+```java
+@SpringBootTest
+@Import(SwappedHandlersTest.InMemory.class)
+class SwappedHandlersTest {
+  static final class InMemoryHandlers extends Handlers {
+    final Map<String, Long> balances = new HashMap<>();
+
+    @Override public <B, R> Handler<Accounts, B, B, R> accounts() { .. a map .. }
+
+    @Override public <B, R> Handler<Clock, B, B, R> clock() { .. answer(now, 1700L) .. }
+  }
+
+  @TestConfiguration
+  static class InMemory {
+    @Bean @Primary InMemoryHandlers inMemoryHandlers() { return new InMemoryHandlers(); }
+  }
+}
+```
+
+`@Primary` is all it takes: the boundary is made of `handlers::accounts`, a reference to a method of whichever
+bean is given, so every entry point runs on the map. The clock stands still, so a receipt is known to the
+millisecond (`$.at` is 1700); a refusal is the program's own rule over the balance in memory (409); and the
+database is never asked — its row is as it was. No use case, no controller and no other bean knows.
+
+A handler is the one thing replaced because it is the one place a resource is reached. What a mock of a
+repository does for a service with interfaces — and the stubbing of each call that goes with it — is a handler
+written once, in plain Java, for all the tests.
 
 ## What to know
 
