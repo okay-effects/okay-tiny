@@ -589,17 +589,9 @@ public final class Fx {
       throw new IllegalStateException("no handler for " + op);
     }
 
-    /**
-     * The same search, from the part `from` outwards: for an operation whose nearer handler gave no clause for it.
-     * It is a search of its own, and not the one above from another start, so that the one above is as short as
-     * it can be: a call more in it was measured, a nanosecond an operation.
-     */
+    /** For an operation whose nearer handler gave no clause for it: the part that has it, from `from` outwards. */
     private <A, Y> At<Z> beyond(Around<?, Z> from, Asks<?, A> asks, Rest<A, Y> rest, Around<Y, Z> around, int more) {
-      Template<?> of = asks.op().of();
-      for (Around<?, Z> at = from; at instanceof In<?, ?, ?, ?, ?, ?, Z> part; at = part.outer) {
-        if (part.cases.has(asks.op(), of)) return answer(part, asks, rest, around, more);
-      }
-      throw new IllegalStateException("no handler for " + asks.op());
+      return answer(further(asks.op(), asks.op().of(), from), asks, rest, around, more);
     }
 
     /**
