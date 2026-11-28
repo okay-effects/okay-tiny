@@ -30,7 +30,7 @@ found again.
 Nothing is weakly typed where a type exists. What has several kinds is a sealed type of records, one for each
 kind — the nodes of a program, the steps of the machine. What must hide a type from the outside hides it as an
 existential: a sealed interface without that type, over private records with it — `Case` over `Answer<X, ..>`,
-`On<X, ..>`, `Keep<X, ..>` and `Leave` (the answer's type), `Handler` over `Fold<.., S, ..>` (the state's), and
+`On<X, ..>` and `Leave` (the answer's type), `Handler` over `Fold<.., S, ..>` (the state's), and
 what the machine is at, `At<Z>`, over `Run<A, Y, Z>`, `Give<A, Y, Z>`, `Answered<X, A, Y, Z>` and `Done<Z>`. Nothing in the machine is
 `Object`: `docs/machine.md` has the types and the few places taken on trust.
 
@@ -124,7 +124,7 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
   from, so it cannot go on with the rest: it only leaves the part. No rest is made for it: what the part was
   to close is closed there and then, and the value goes on below.
 - `ensuring(part, after)` puts a mark among the steps. The value passes it and `after` is run: the part has ended.
-  When a clause is given the rest, a mark with that rest is put under the clause; when the clause ends and the
+  When a clause is given the rest, a mark with that rest (`Left`) is put under the clause; when the clause ends and the
   rest was never gone on with, it was left, and the marks in it are run, the innermost first. A clause that only
   goes on takes its mark off with it. Under an exception every mark still in the stack is run, and what a closing
   throws is added to the exception.

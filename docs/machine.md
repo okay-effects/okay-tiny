@@ -37,15 +37,17 @@ machine's correctness, and javac checks it at every move.
 
 A step is one of five, a sealed type `Rest<A, Z>`: `Then` (of `flatMap`: a program of the value so far),
 `Mapping` (of `map`: a value of it), two marks the value passes, of one kind, `Mark` — `Closing` (of
-`ensuring`: the part it was for has ended) and the rest itself, `K` (under the clause it was given to) — and
+`ensuring`: the part it was for has ended) and `Left` (under a clause, with the rest it was given) — and
 `End`, no steps, where `A` is `Z`.
 A part is `In<F, S, A, B, R, Y, Z>`: its handler `Fold<F, S, A, B, R>` and that handler's state `S`, together;
 the steps after the part, `Rest<B, Y>` — they take what the handler gives; and the part around it,
 `Around<Y, Z>`. `Top` is no part, where `A` is `Z`.
 
 Java's `switch` does not learn from a case that two types are one. So `End` and `Top` say it by a method that
-only they have: `End.take(..)` gives the value to the parts as the part's, `Top.end(..)` ends the program with it. For
-every other step and part these two are the machine's own `give` and `ended`: no kind has a method it cannot do.
+only they have, `same(value)`: `End` gives the value back as the part's, `Top` as the program's. It is a
+question of type and nothing more — the steps and the parts are data, and call nothing of the machine; what is
+done with the value is the machine's, in `give` and `ended`. Asked of any other step or part it throws: the
+machine asks it only where it has just seen an `End` or a `Top`.
 
 ## A trampoline
 
@@ -112,8 +114,8 @@ Everything from the question to the end of the handler's own part `H` goes into 
 taken off are run by no one from then on: they are the rest's, with the states they had. The clause then runs as a program of what is *around* `H`: that is why it may ask the effects
 that stay outside, and why its own handler is not in force inside it.
 
-The mark holds `k`. When the clause ends and `k` was never applied, the rest was left, and whatever it was to
-close is closed.
+The mark is a step of its own, `Left`, that holds `k`. When the clause ends and `k` was never applied, the
+rest was left, and whatever it was to close is closed.
 
 The clause is called first. If what the clause gave is
 nothing but that `k` applied, nothing is taken off: the state is set and the answer given to what follows, as
@@ -138,7 +140,8 @@ whatever happened to it while the clause ran, and the parts inside come back exa
 what makes a second `k.apply` a second, independent run.
 
 The parts put back are made anew of those taken off, so that the ones the rest holds are never run and never
-change: a rest gone on with twice goes on with two sets of parts.
+change: a rest gone on with twice goes on with two sets of parts. It is done in one place, `K.anew`: from the
+innermost part taken out to the handler's own, each as it was, the handler's own with `next`.
 
 ## Where the state lives
 
