@@ -16,24 +16,26 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import sample.Payments.Receipt;
 
 /** A use case that waits for work that ends on another thread, in a Spring Boot service: both meanings of waiting. */
 @SpringBootTest
-@AutoConfigureMockMvc
 class WaitingPaymentTest {
   @Autowired PaymentService payments;
   @Autowired Confirmations confirmations;
   @Autowired JdbcTemplate jdbc;
-  @Autowired MockMvc web;
+  @Autowired WebApplicationContext application;
+  MockMvc web;       // made of the context, with what is Spring's own: the same on every Spring Boot
 
   @BeforeEach
   void reset() {
+    web = MockMvcBuilders.webAppContextSetup(application).build();
     jdbc.update("update accounts set balance = 100 where name = 'ann'");
     jdbc.update("update accounts set balance = 0 where name = 'bob'");
   }

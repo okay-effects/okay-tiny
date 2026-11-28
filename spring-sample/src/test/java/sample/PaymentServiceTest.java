@@ -12,25 +12,27 @@ import okay.tiny.Fx;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import sample.Payments.Accounts;
 import sample.Payments.Clock;
 import sample.Payments.Receipt;
 
 /** okay-tiny in a Spring Boot service: beans, a real database (H2), Spring's transactions, a controller. */
 @SpringBootTest
-@AutoConfigureMockMvc
 class PaymentServiceTest {
   @Autowired PaymentService payments;
   @Autowired JdbcTemplate jdbc;
   @Autowired AuditLog audit;
-  @Autowired MockMvc web;
+  @Autowired WebApplicationContext application;
+  MockMvc web;       // made of the context, with what is Spring's own: the same on every Spring Boot
 
   @BeforeEach
   void reset() {
+    web = MockMvcBuilders.webAppContextSetup(application).build();
     jdbc.update("update accounts set balance = 100 where name = 'ann'");
     jdbc.update("update accounts set balance = 0 where name = 'bob'");
     audit.clear();

@@ -18,16 +18,19 @@ repositories {
     mavenCentral()
 }
 
+// the Spring Boot it is built and tested with: the default, or -PspringBoot=4.2.0. CI runs both lines
+val springBoot = (findProperty("springBoot") ?: "3.5.16").toString()
+
 // Spring, SLF4J and Micrometer are the application's: compiled against, never brought. The artifact depends on
 // okay-tiny alone.
 dependencies {
     api(project(":"))
-    compileOnly(platform("org.springframework.boot:spring-boot-dependencies:3.5.16"))
+    compileOnly(platform("org.springframework.boot:spring-boot-dependencies:$springBoot"))
     compileOnly("org.springframework:spring-tx")
     compileOnly("org.springframework.boot:spring-boot-autoconfigure")
     compileOnly("org.slf4j:slf4j-api")
     compileOnly("io.micrometer:micrometer-core")
-    testImplementation(platform("org.springframework.boot:spring-boot-dependencies:3.5.16"))
+    testImplementation(platform("org.springframework.boot:spring-boot-dependencies:$springBoot"))
     testImplementation("org.springframework.boot:spring-boot-starter-jdbc")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("io.micrometer:micrometer-core")

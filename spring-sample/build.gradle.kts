@@ -12,11 +12,14 @@ repositories {
     mavenCentral()
 }
 
+// the Spring Boot it is built and tested with: the default, or -PspringBoot=4.2.0. CI runs both lines
+val springBoot = (findProperty("springBoot") ?: "3.5.16").toString()
+
 // okay-tiny in a Spring Boot service: the library itself depends on nothing of this
 dependencies {
     implementation(project(":"))
     implementation(project(":spring"))       // Transactions, a bean by auto-configuration; Seen
-    implementation(platform("org.springframework.boot:spring-boot-dependencies:3.5.16"))
+    implementation(platform("org.springframework.boot:spring-boot-dependencies:$springBoot"))
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

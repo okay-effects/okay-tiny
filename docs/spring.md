@@ -3,9 +3,11 @@
 okay-tiny needs nothing of Spring and Spring nothing of it. What a Spring Boot service wants beside the library
 is a small artifact of its own, `okay-tiny-spring` ([below](#okay-tiny-spring)). This page is what was tried,
 and it is all run:
-`spring-sample/` is a Spring Boot 3.5 service on Java 21 with a database (H2, through `JdbcTemplate` and
-through JPA), Spring's transactions and a controller; `PaymentServiceTest`, `JpaPaymentServiceTest`,
-`WaitingPaymentTest` and `VirtualThreadsTest` start the container and check each claim below.
+`spring-sample/` is a Spring Boot service on Java 21 — built and tested on two lines of it, 3.5 (Spring 6,
+Hibernate 6) and 4.2 (Spring 7, Hibernate 7), the same sources on both — with a database (H2, through
+`JdbcTemplate` and through JPA), Spring's transactions and a controller; `PaymentServiceTest`,
+`JpaPaymentServiceTest`, `WaitingPaymentTest`, `SignedPaymentTest` and `VirtualThreadsTest` start the container
+and check each claim below.
 
 ## The shape
 
@@ -180,7 +182,7 @@ asked for. Three things are in it (`spring/`; `TransactionsTest`, `SeenTest`).
 
 **`Transactions`** — a bean, by an auto-configuration. It takes the application's transaction manager when a
 part is first put in a transaction, so it does not depend on which of Spring Boot's auto-configurations made
-the manager: checked on Spring Boot 3.5 and 4.2, where those have other names. An application with several
+the manager, whose names differ from one Spring Boot to the next. An application with several
 managers and none primary makes one for each — `new Transactions(manager)` — and the bean says so where it
 is used:
 

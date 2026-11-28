@@ -13,3 +13,5 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: ./gradlew test javadoc
+      # the Spring module and the sample again, on the other line of Spring Boot (Spring 7, Hibernate 7)
+      - run: ./gradlew :spring:test :spring-sample:test -PspringBoot=4.2.0
