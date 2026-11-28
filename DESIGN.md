@@ -167,12 +167,12 @@ JMH 1.37, Temurin 21, Apple silicon; ns an operation, each ± under 0.5 (`./grad
 
 | | ns |
 |---|---|
-| `answer`, the handler the innermost of seven | 6.0 |
-| `answer`, the handler the outermost of seven | 15.8 |
+| `answer`, the handler the innermost of seven | 5.7 |
+| `answer`, the handler the outermost of seven | 14.5 |
 | an answer and two `map` | 17 to 22 |
-| a counter (a state that moves on at every operation), alone | 7.5 |
+| a counter (a state that moves on at every operation), alone | 7.3 |
 | the counter the innermost of seven | 7.6 |
-| the counter the outermost of three | 11.7 |
+| the counter the outermost of three | 10.0 |
 | the counter the outermost of seven | 15.6 |
 | a state said of `Std`'s template, alone | 13.0 |
 | that state the outermost of seven | 13.8 |
