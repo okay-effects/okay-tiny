@@ -279,4 +279,38 @@ class StdTest {
         () -> run(Fx.<Final<Integer, String>>top().handler(Twice.one.from(0)).handle(asksTheOther)));
     assertEquals("no handler for Get[of=Twice]", left.getMessage());
   }
+
+  // ---- a handler put inside a function answers the program the function is given, too. A handler is found by
+  // its effect, and the row R of `Comp<A, R>` is whatever the caller says: where that has Count, the program's
+  // Count is answered here, by the nearest — not by the caller's handler. So such a function handles an effect of
+  // its own, one a caller cannot name.
+
+  /** A counter of its own around a program it is given — said of an effect anyone can ask. */
+  static <A, R> Comp<Final<Integer, A>, R> withACounter(Comp<A, R> program) {
+    return Fx.<R, Final<Integer, A>>row().handler(Count.state.from(0)).handle(program);
+  }
+
+  private interface Mine { State<Integer, Mine> state = State.of(Mine.class); }
+
+  /** The same, of an effect only this function can ask. */
+  static <A, R> Comp<Final<Integer, A>, R> withACounterOfItsOwn(Comp<A, R> program) {
+    return Fx.<R, Final<Integer, A>>row().handler(Mine.state.from(0)).handle(program);
+  }
+
+  static <R extends Count> Comp<Integer, R> counts() {
+    return Count.state.update(n -> n + 1).flatMap(x -> Count.state.get());
+  }
+
+  @Test
+  void aHandlerInsideAFunctionAnswersTheProgramItIsGiven() {
+    // the caller's counter is at 100; the function's own, of the same effect, is nearer: it answers, from 0
+    Final<Integer, Final<Integer, Integer>> taken = run(Fx.<Final<Integer, Final<Integer, Integer>>>top()
+        .handler(Count.state.from(100)).handle(withACounter(StdTest.<Count>counts())));
+    assertEquals(new Final<>(100, new Final<>(1, 1)), taken);
+
+    // of an effect of its own, the program's Count goes past it to the caller's
+    Final<Integer, Final<Integer, Integer>> passed = run(Fx.<Final<Integer, Final<Integer, Integer>>>top()
+        .handler(Count.state.from(100)).handle(withACounterOfItsOwn(StdTest.<Count>counts())));
+    assertEquals(new Final<>(101, new Final<>(0, 101)), passed);
+  }
 }

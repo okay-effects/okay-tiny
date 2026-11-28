@@ -92,8 +92,9 @@ goes around a loop, not inside it: inside, each turn is a part more, kept to the
 Direct style, with the artifact `okay-tiny-direct` and `-Xplugin:OkayDirect` (docs/direct.md): a method marked
 `@Direct` is plain Java in which `$(program)` runs a program and is its value, and `return` gives a program
 (`return pure(value)`, or a call in the tail). `$` is rewritten in a declaration, a statement, the condition and the
-branches of an `if`, a for-each, `try`-`finally`; anywhere else it is an error at its line. A variable declared
-before a `$` cannot change after it.
+branches of an `if`, a for-each, `try`-`finally`; anywhere else it is an error at its line — as is a `$`
+written after a call of the same statement, which it would be run before (`f(g(), $(p))`: put `g()` in a
+variable first). A variable declared before a `$` cannot change after it.
 
 ### Rules
 
@@ -124,6 +125,9 @@ before a `$` cannot change after it.
 - `ensuring`'s `after` is a `Runnable`: it asks no operation. Do not keep a `k` past its clause (a clause made with `keep` may:
   it is how `Async.start` goes on from a callback): a rest gone on
   with after its clause ended is closed twice.
+- A function given a program (`<A, R> Comp<.., R> f(Comp<A, R> program)`) that puts a handler around it answers
+  that program's operations of the same effect too — the nearest handler answers, and the type does not say so.
+  Inside such a function handle an effect of its own, a `private interface` no caller can ask.
 - A handler's state is a value. Mutable state captured by a handler is shared by every way of a rest gone on
   with twice.
 - javac's words: `incompatible types: inference variable R has incompatible bounds` — an operation the row does

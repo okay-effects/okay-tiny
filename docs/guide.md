@@ -372,6 +372,21 @@ run(Fx.<String>top().handler(clockAt(1700)).handler(refusing()).handler(stock(le
 // outbox: [1700 ann@mail: reserved]      audit: [tea x2 -> true, cup x1 -> true]
 ```
 
+**A function that is given a program handles an effect of its own.** A handler is found by its effect, the
+nearest first, and the row of a program a function is given is whatever its caller says:
+
+```java
+static <A, R> Comp<Final<Integer, A>, R> withACounter(Comp<A, R> program) {
+  return Fx.<R, Final<Integer, A>>row().handler(Count.state.from(0)).handle(program);
+}
+```
+
+Where the caller's `R` has `Count`, the program's own `Count` is answered here — from 0, by the nearer handler —
+and never reaches the caller's. The type does not say so: `R` goes in and `R` comes out. So such a function
+handles an effect only it can ask — `private interface Mine { State<Integer, Mine> state = State.of(Mine.class); }`
+— and the program's operations go past it (`StdTest.aHandlerInsideAFunctionAnswersTheProgramItIsGiven`). A
+function that makes its part itself, as `confirmed` does, has nothing to mind: it knows what that part asks.
+
 ## 9. An observer
 
 `run` takes a second argument: something that is given every operation asked, of every effect, as data, before

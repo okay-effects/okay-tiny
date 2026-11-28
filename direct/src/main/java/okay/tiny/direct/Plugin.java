@@ -9,6 +9,8 @@ import com.sun.tools.javac.code.Flags;
 import com.sun.tools.javac.code.TypeTag;
 import com.sun.tools.javac.tree.JCTree;
 import com.sun.tools.javac.tree.JCTree.JCAnnotation;
+import com.sun.tools.javac.tree.JCTree.JCAssign;
+import com.sun.tools.javac.tree.JCTree.JCAssignOp;
 import com.sun.tools.javac.tree.JCTree.JCBinary;
 import com.sun.tools.javac.tree.JCTree.JCBlock;
 import com.sun.tools.javac.tree.JCTree.JCBreak;
@@ -25,6 +27,7 @@ import com.sun.tools.javac.tree.JCTree.JCIf;
 import com.sun.tools.javac.tree.JCTree.JCLambda;
 import com.sun.tools.javac.tree.JCTree.JCMethodDecl;
 import com.sun.tools.javac.tree.JCTree.JCMethodInvocation;
+import com.sun.tools.javac.tree.JCTree.JCNewClass;
 import com.sun.tools.javac.tree.JCTree.JCPrimitiveTypeTree;
 import com.sun.tools.javac.tree.JCTree.JCReturn;
 import com.sun.tools.javac.tree.JCTree.JCStatement;
@@ -32,6 +35,7 @@ import com.sun.tools.javac.tree.JCTree.JCSwitchExpression;
 import com.sun.tools.javac.tree.JCTree.JCThrow;
 import com.sun.tools.javac.tree.JCTree.JCTry;
 import com.sun.tools.javac.tree.JCTree.JCTypeApply;
+import com.sun.tools.javac.tree.JCTree.JCUnary;
 import com.sun.tools.javac.tree.JCTree.JCVariableDecl;
 import com.sun.tools.javac.tree.TreeCopier;
 import com.sun.tools.javac.tree.TreeMaker;
@@ -322,10 +326,12 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private final class Hoist extends TreeTranslator {
       final ArrayList<Bound> found = new ArrayList<>();
       boolean refused;
+      private JCTree acted;      // what the statement has done by here, as Java orders it: a call, a `new`, a change
 
       @Override public void visitApply(JCMethodInvocation call) {
         if (!isAsk(call)) {
           super.visitApply(call);
+          acted(call);                                                         // after its receiver and arguments
           return;
         }
         if (call.args.size() != 1) {
@@ -333,11 +339,43 @@ public final class Plugin implements com.sun.source.util.Plugin {
           result = call;
           return;
         }
+        if (acted != null) {
+          refused = refuse(call, "this $ would be run before `" + acted + "`, which is written before it; "
+              + "put that in a variable of its own first") == null;
+          result = call;
+          return;
+        }
         JCExpression program = translate(call.args.head);                      // a $ inside it is run before it
+        acted = null;                                                          // what the program did is in its place
         Name value = fresh();
         found.add(new Bound(implicit(value), program, call.meth.pos, call.pos));
         result = make.at(call.pos).Ident(value);
       }
+
+      @Override public void visitNewClass(JCNewClass made) {
+        super.visitNewClass(made);
+        acted(made);
+      }
+
+      @Override public void visitAssign(JCAssign assigned) {
+        super.visitAssign(assigned);
+        acted(assigned);
+      }
+
+      @Override public void visitAssignop(JCAssignOp assigned) {
+        super.visitAssignop(assigned);
+        acted(assigned);
+      }
+
+      @Override public void visitUnary(JCUnary unary) {
+        super.visitUnary(unary);
+        switch (unary.getTag()) {
+          case PREINC, PREDEC, POSTINC, POSTDEC -> acted(unary);
+          default -> { }
+        }
+      }
+
+      private void acted(JCTree tree) { if (acted == null) acted = tree; }
 
       @Override public void visitLambda(JCLambda lambda) {
         inside(lambda, "a lambda: it is not a step of this method");

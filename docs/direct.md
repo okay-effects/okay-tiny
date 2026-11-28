@@ -66,6 +66,7 @@ that line (`direct/src/test/negative`, checked by `RefusedTest`).
 | in a lambda, or a class inside the method | it is not a step of this method | a `@Direct` method of its own; `collect`, `forEach` |
 | in `while`, `do`, `for (;;)`, `switch`, `synchronized` | a loop over what changes cannot be a chain | a for-each, or a method that calls itself in the tail |
 | in a branch of `?:`, on the right of `&&` or <code>&#124;&#124;</code> | it would be run whatever the condition | an `if` |
+| after a call, a `new` or an assignment of the same statement: `f(g(), $(p))` | every `$` of a statement is run first, so it would be run before `g()`, which Java runs before it | `var a = g();` on a line of its own |
 | in a `try` with a `catch` or with resources; in a `finally` | an exception is not an effect; what closes asks nothing | `try`-`finally`; a `Fail` effect |
 | with a `return`, `break` or `continue` in its for-each | the loop cannot be left from inside a chain | a method that calls itself |
 
