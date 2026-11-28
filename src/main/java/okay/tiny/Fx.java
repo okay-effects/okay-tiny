@@ -16,6 +16,10 @@ public final class Fx {
      * What this operation is of, where it is not a record of an effect's own but a generic one, of a template of
      * effects: the template as it was said for one effect — an object, the same in the operation and in the
      * handler made of it, which is how that handler is found. None: the handler is found by the operation's class.
+     *
+     * <p>It is asked only by the handlers of templates, and by a search past the innermost handler: a handler of
+     * an effect's own records looks at the class alone. So a record that says something here is not to be a
+     * record of such an effect as well.
      */
     default Template<F> of() { return null; }
   }
@@ -166,8 +170,8 @@ public final class Fx {
    * clauses are given an operation as, which Cases hides.
    */
   private sealed interface Cases<F, S, B, R> {
-    /** The operation, which says it is of `of`, is this handler's. */
-    boolean has(Op<?, ?> op, Template<?> of);
+    /** The operation is this handler's. */
+    boolean has(Op<?, ?> op);
 
     /** The clause for an operation that is. */
     Case<F, S, B, R> of(Op<?, ?> op);
@@ -176,7 +180,7 @@ public final class Fx {
   /** folding: the operations are the records of an effect's own interface, and say nothing: found by its class. */
   private record OfClass<O, F, S, B, R>(Class<O> effect, Function<O, Case<F, S, B, R>> cases)
       implements Cases<F, S, B, R> {
-    @Override public boolean has(Op<?, ?> op, Template<?> of) { return of == null && effect.isInstance(op); }
+    @Override public boolean has(Op<?, ?> op) { return effect.isInstance(op); }
     @Override public Case<F, S, B, R> of(Op<?, ?> op) { return cases.apply(effect.cast(op)); }
     @Override public String toString() { return effect.getSimpleName(); }
   }
@@ -184,7 +188,7 @@ public final class Fx {
   /** by: the operations are a template's, found by the object they say — the template made every one that says it. */
   private record OfObject<O, F, S, B, R>(Template<F> said, Function<O, Case<F, S, B, R>> cases)
       implements Cases<F, S, B, R> {
-    @Override public boolean has(Op<?, ?> op, Template<?> of) { return of == said; }
+    @Override public boolean has(Op<?, ?> op) { return op.of() == said; }
     @SuppressWarnings("unchecked")
     @Override public Case<F, S, B, R> of(Op<?, ?> op) { return cases.apply((O) op); }
     @Override public String toString() { return said.toString(); }
@@ -585,20 +589,20 @@ public final class Fx {
       Op<X, ?> op = asks.op();
       asked = op;
       if (see != null) see.accept(op);
-      Template<?> of = op.of();                         // what it says it is of; none: its class says
       // the innermost part first, and of itself: it is most often that one, and then nothing is looked up
       In<?, ?, ?, ?, ?, ?, Z> own;
-      if (around instanceof In<?, ?, ?, ?, ?, ?, Z> nearest && nearest.cases.has(op, of)) own = nearest;
-      else own = further(op, of, around);
+      if (around instanceof In<?, ?, ?, ?, ?, ?, Z> nearest && nearest.cases.has(op)) own = nearest;
+      else own = further(op, around);
       return answer(own, asks, rest, around, more);
     }
 
     /** The part further out whose handler has the operation: the one found last time, or the search. */
-    private In<?, ?, ?, ?, ?, ?, Z> further(Op<?, ?> op, Template<?> of, Around<?, Z> around) {
-      Object by = of != null ? of : op.getClass();
+    private In<?, ?, ?, ?, ?, ?, Z> further(Op<?, ?> op, Around<?, Z> around) {
+      Object by = op.of();                              // what it says it is of; none: its class says
+      if (by == null) by = op.getClass();
       if (around == from && by == this.by) return found;
       for (Around<?, Z> at = around; at instanceof In<?, ?, ?, ?, ?, ?, Z> part; at = part.outer) {
-        if (part.cases.has(op, of)) {
+        if (part.cases.has(op)) {
           from = around; this.by = by; found = part;
           return part;
         }
@@ -608,7 +612,7 @@ public final class Fx {
 
     /** For an operation whose nearer handler gave no clause for it: the part that has it, from `from` outwards. */
     private <A, Y> At<Z> beyond(Around<?, Z> from, Asks<?, A> asks, Rest<A, Y> rest, Around<Y, Z> around, int more) {
-      return answer(further(asks.op(), asks.op().of(), from), asks, rest, around, more);
+      return answer(further(asks.op(), from), asks, rest, around, more);
     }
 
     /**

@@ -1,6 +1,6 @@
 # The design, and why
 
-The kernel is `src/main/java/okay/tiny/Fx.java`, 428 lines of code. This page records what was decided, what in
+The kernel is `src/main/java/okay/tiny/Fx.java`, 430 lines of code. This page records what was decided, what in
 Java forced the shape of it, what was tried and left, and what an operation costs — so that none of it has to be
 found again.
 
@@ -376,6 +376,16 @@ cast and nothing made: an answer costs 6.5 ns where the call costs 5.9, from the
 it costs 7.2 (the write of the next program into the `Run`), a template's state 12.5 where it costs 13.9. The
 counter `more` would leave five methods and the rule of the innermost part would go; a field written at every
 operation and a `Run` that may be none come back. Neither faster nor simpler: the call stays.
+
+**A program of many kinds of operation.** `StateBench` asks one kind in a loop; whatever the machine calls on
+an operation is then a call of one class, and the JIT makes it none. `KindsBench` asks eight kinds of one
+effect in turn: 16 ns an operation where one kind costs 7.5. Part is the handler's own `switch` over eight
+records. Part was the machine's: it asked every operation what it is of, `of()`, a method of the operation —
+of eight classes, a call through the interface each time, for an answer that is none unless the record is a
+template's. A handler found by a class looks at the class alone now, and `of()` is asked only by a
+template's handler and by a search past the innermost one: eight kinds cost 12 ns. What is given up: a record
+that both says `of` and is of a class effect is found by that effect's handler too, where it was not; it is
+said on `Op.of()` that such a record is not to be made.
 
 ## 6. What is not here
 
