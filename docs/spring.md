@@ -387,7 +387,8 @@ case Accounts.Move m -> {
 Two kinds, and neither has a mock.
 
 **A use case alone, with no Spring.** `Payments.pay` is a value; a test puts handlers in memory and runs it —
-no container, milliseconds ([the guide, 13](guide.md#13-tests)):
+no container, milliseconds ([the guide, 13](guide.md#13-tests); the library's own `BoundaryTest` is this shape —
+the sample has no such test of `Payments`):
 
 ```java
 Receipt receipt = Boundary.top().handler(Test::refusing).handler(Test::clockAt1700).handler(Test::accountsInAMap)
