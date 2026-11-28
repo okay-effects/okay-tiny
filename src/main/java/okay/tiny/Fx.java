@@ -257,7 +257,9 @@ public final class Fx {
     private <Y, Z> At<Z> back(X answer, S next, Rest<B, Y> after, Around<Y, Z> now) {
       gone = true;
       if (after instanceof Taken<B, Y> mark && mark.k == this) after = mark.after;    // the clause ends with this
-      return new Run<>(asks.given(answer), steps, top.anew(this, next, after, now));
+      // The answer is GIVEN, as the next move: what follows it is the program's own function, and may throw. It
+      // is to be called where the machine is already at these parts, so that what is open in them is closed.
+      return new Give<>(answer, new Then<X, A, T>(asks::given, steps), top.anew(this, next, after, now));
     }
 
     /** Its own part anew. It is the part `from` was: so the part gives what `from` gave, A. */

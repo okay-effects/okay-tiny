@@ -282,6 +282,35 @@ class ScenariosTest {
     assertEquals(121L, run(Fx.<Long>top().handler(clockAt(1)).handler(counting()).handle(askedInTwoPlaces())));
   }
 
+  /**
+   * What follows an operation — the function given to flatMap — may throw. Whatever road the answer took to it,
+   * answered in place or with the rest taken off and put back, the exception is the program's where it was: what
+   * was to be closed there is closed.
+   */
+  @Test
+  void whatFollowsAnOperationMayThrowAndWhatWasOpenIsClosed() {
+    Handler<Clock, Long, Long, Object> inPlace = folding(Clock.class, null, (s, a) -> a, op -> switch (op) {
+      case Clock.Now now -> on(now, (s, k) -> k.apply(1L, s));
+    });
+    Handler<Clock, Long, Long, Object> takenOff = folding(Clock.class, null, (s, a) -> a, op -> switch (op) {
+      case Clock.Now now -> on(now, (s, k) -> k.apply(1L, s).map(x -> x));
+    });
+    Handler<Clock, Long, Long, Object> kept = folding(Clock.class, null, (s, a) -> a, op -> switch (op) {
+      case Clock.Now now -> keep(now, (s, k) -> k.apply(1L, s));
+    });
+    Handler<Clock, Long, Long, Object> answered = clockAt(1);
+    for (Handler<Clock, Long, Long, Object> handler : List.of(answered, inPlace, takenOff, kept)) {
+      var log = new ArrayList<String>();
+      Comp<Long, Clock> asks = perform(new Clock.Now());
+      Comp<Long, Clock> opened = ensuring(asks.flatMap(t -> { throw new IllegalStateException("after " + t); }),
+          () -> log.add("closed"));
+      IllegalStateException thrown =
+          assertThrows(IllegalStateException.class, () -> run(Fx.<Long>top().handler(handler).handle(opened)));
+      assertEquals("after 1", thrown.getMessage());
+      assertEquals(List.of("closed"), log);
+    }
+  }
+
   /** Thrown on as it is, with a note of where the program was. */
   @Test
   void whatIsToBeClosedIsClosedUnderAnException() {

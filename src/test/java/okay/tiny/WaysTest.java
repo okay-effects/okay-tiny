@@ -113,6 +113,10 @@ class WaysTest {
             : pure(0).map(x -> { throw new IllegalStateException("boom"); });
         case Seq seq -> {
           Comp<Integer, Object> first = of(seq.first), then = of(seq.then);
+          // an exception next may be thrown by the function itself, with no node of its own
+          if (seq.then instanceof Boom && way.nextBoolean()) {
+            yield first.flatMap(x -> { throw new IllegalStateException("boom"); });
+          }
           yield way.nextBoolean() ? first.flatMap(x -> then) : first.flatMap(x -> defer(() -> then));
         }
         case Add add -> {

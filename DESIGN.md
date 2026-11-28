@@ -346,6 +346,14 @@ itself, with nothing kept or compared: kept for every operation, the comparison 
 1.5 ns. An answer from the outermost of seven costs 6.3 ns, a counter there 9.6 (it was 15.6, or 32 to 43 in
 three starts of ten), a template's state 12.9 (13.8); with no depth, the same as before.
 
+**The program's functions are called only where the machine stands.** What follows an operation is the
+program's function, and it may throw; what is open is then closed from where the machine is at — the move
+that began. So a function is called only in a move that stands on the steps and parts it belongs to. A rest
+gone on with was, for a day, the one place that broke this: it called the function while it put the parts
+back, before any move stood on them, and an exception there closed nothing of them
+(`ScenariosTest.whatFollowsAnOperationMayThrowAndWhatWasOpenIsClosed`; `WaysTest` throws from such
+functions too). It gives the answer now, as the next move, to a step that calls the function.
+
 ## 6. What is not here
 
 - **Direct style, in the kernel.** Without threads or a transformation there is none in Java. It is beside the
