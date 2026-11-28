@@ -264,7 +264,7 @@ public final class Fx {
     @SuppressWarnings("unchecked")
     private <F, P, Q, G, Y, Z> Around<G, Z> its(In<F, S, P, B, Q, ?, ?> own, S state, Rest<B, Y> rest,
                                                 Around<Y, Z> now) {
-      return (Around<G, Z>) new In<F, S, P, B, Q, Y, Z>(own.handler, state, rest, now);
+      return (Around<G, Z>) new In<F, S, P, B, Q, Y, Z>(own.cases, own.ret, state, rest, now);
     }
 
     /** The rest is left: what it was to close is closed, the innermost first. */
@@ -413,23 +413,24 @@ public final class Fx {
   }
 
   /**
-   * A part being run: its handler, and with it the state of that handler, which moves on as the part is run. The
+   * A part being run: what its handler has — the clauses, and what it gives where the part ends — and the state of
+   * that handler, which moves on as the part is run. The
    * part gives A, the handler B of it; the steps after the part take B and end with Y, which the part around gives.
    */
   private static final class In<F, S, A, B, R, Y, Z> implements Around<A, Z> {
-    private final Fold<F, S, A, B, R> handler;
-    private final Cases<F, S, B, R> cases;   // the handler's, here for the machine that looks for a handler
+    private final Cases<F, S, B, R> cases;
+    private final BiFunction<S, A, B> ret;
     private S state;
     private final Rest<B, Y> rest;
     private final Around<Y, Z> outer;
 
-    private In(Fold<F, S, A, B, R> handler, S state, Rest<B, Y> rest, Around<Y, Z> outer) {
-      this.handler = handler; this.cases = handler.cases; this.state = state; this.rest = rest; this.outer = outer;
+    private In(Cases<F, S, B, R> cases, BiFunction<S, A, B> ret, S state, Rest<B, Y> rest, Around<Y, Z> outer) {
+      this.cases = cases; this.ret = ret; this.state = state; this.rest = rest; this.outer = outer;
     }
 
     @Override public <U, C, V, W> Around<A, W> anew(K<?, ?, ?, U, C, ?> k, U state, Rest<C, V> rest, Around<V, W> now) {
       if (this == k.own) return k.its(k.own, state, rest, now);
-      return new In<>(handler, this.state, this.rest, outer.anew(k, state, rest, now));
+      return new In<>(cases, ret, this.state, this.rest, outer.anew(k, state, rest, now));
     }
   }
 
@@ -546,7 +547,7 @@ public final class Fx {
 
     private <F, S, P, A, R, Y> At<Z> in(Fold<F, S, P, A, R> handler, Comp<P, ?> part, Rest<A, Y> rest,
                                         Around<Y, Z> around) {
-      return new Run<>(part, new End<>(), new In<>(handler, handler.state, rest, around));
+      return new Run<>(part, new End<>(), new In<>(handler.cases, handler.ret, handler.state, rest, around));
     }
 
     /** An operation is asked: the nearest part whose handler's effect it is of answers. */
@@ -674,7 +675,7 @@ public final class Fx {
     }
 
     private <F, S, A, B, R, Y> At<Z> ret(In<F, S, A, B, R, Y, Z> part, A value, int more) {
-      B given = part.handler.ret.apply(part.state, value);
+      B given = part.ret.apply(part.state, value);
       return more > 0 ? give(given, part.rest, part.outer, more - 1) : new Give<>(given, part.rest, part.outer);
     }
 
@@ -690,7 +691,7 @@ public final class Fx {
     private void close(Throwable thrown, Rest<?, ?> rest, Around<?, Z> around) {
       String in = "";
       for (Around<?, ?> at = around; at instanceof In<?, ?, ?, ?, ?, ?, ?> part; at = part.outer) {
-        in += " " + part.handler.cases;
+        in += " " + part.cases;
       }
       thrown.addSuppressed(new Where("the program had last asked " + asked + "; handlers in force, the nearest first:"
           + (in.isEmpty() ? " none" : in)));
