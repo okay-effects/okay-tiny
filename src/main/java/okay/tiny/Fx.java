@@ -39,10 +39,10 @@ public final class Fx {
     }
   }
 
-  record Pure<A, R>(A value) implements Comp<A, R> {}
-  record Mapped<X, A, R>(Comp<X, ? super R> first, Function<? super X, ? extends A> f) implements Comp<A, R> {}
+  private record Pure<A, R>(A value) implements Comp<A, R> {}
+  private record Mapped<X, A, R>(Comp<X, ? super R> first, Function<? super X, ? extends A> f) implements Comp<A, R> {}
   /** An operation asked, and nothing after it. With flatMap it is the node below: one, not two. */
-  record Perform<A, R>(Op<A, ? super R> op) implements Comp<A, R>, Asks<A, A> {
+  private record Perform<A, R>(Op<A, ? super R> op) implements Comp<A, R>, Asks<A, A> {
     @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
       return new Asking<>(op, next);
     }
@@ -53,7 +53,7 @@ public final class Fx {
     @Override public Comp<A, R> given(A answer) { return new Pure<>(answer); }
   }
   /** An operation asked, and the program of its answer: the node a free monad is named for. */
-  record Asking<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends Comp<A, R>> next)
+  private record Asking<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends Comp<A, R>> next)
       implements Comp<A, R>, Asks<X, A> {
     @Override public Comp<A, R> given(X answer) { return next.apply(answer); }
   }
@@ -62,7 +62,7 @@ public final class Fx {
    * map makes one function of the two, a flatMap one Asking whose program is of both — so an operation, the maps
    * after it and the flatMap after those are one node, and one move.
    */
-  record Asked<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends A> f) implements Comp<A, R> {
+  private record Asked<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends A> f) implements Comp<A, R> {
     @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
       return new Asking<X, B, Q>(op, answer -> next.apply(f.apply(answer)));
     }
@@ -77,14 +77,14 @@ public final class Fx {
     Op<X, ?> op();
     Comp<A, ?> given(X answer);
   }
-  record FlatMap<X, A, R>(Comp<X, ? super R> first, Function<? super X, ? extends Comp<A, R>> next)
+  private record FlatMap<X, A, R>(Comp<X, ? super R> first, Function<? super X, ? extends Comp<A, R>> next)
       implements Comp<A, R> {}
   /** The part gives A and asks V; the handler is of an effect V has, gives B, and asks what stays, R. */
-  record Part<A, B, V, R>(Handler<? super V, A, B, ? super R> handler, Comp<A, ? super V> part)
+  private record Part<A, B, V, R>(Handler<? super V, A, B, ? super R> handler, Comp<A, ? super V> part)
       implements Comp<B, R> {}
-  record Resume<X, S, B, R>(K<X, ?, ?, S, B, R> k, X value, S state) implements Comp<B, R> {}
-  record Ensure<A, R>(Comp<A, R> part, Runnable after) implements Comp<A, R> {}
-  record Defer<A, R>(Supplier<? extends Comp<A, ? super R>> program) implements Comp<A, R> {}
+  private record Resume<X, S, B, R>(K<X, ?, ?, S, B, R> k, X value, S state) implements Comp<B, R> {}
+  private record Ensure<A, R>(Comp<A, R> part, Runnable after) implements Comp<A, R> {}
+  private record Defer<A, R>(Supplier<? extends Comp<A, ? super R>> program) implements Comp<A, R> {}
 
   public static <A, R> Comp<A, R> pure(A value) { return new Pure<>(value); }
 
