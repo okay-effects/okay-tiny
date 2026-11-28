@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -283,6 +284,50 @@ public sealed interface Async {
       if (wait.at.compareAndSet(Wait.STARTING, Wait.WAITING)) return pure(null);     // the run ends here
       return k.apply(wait.with, null);
     });
+  }
+
+  // -- where the program goes on. Under `start` it is the thread that ends the work — a client's, often one that
+  // must not be kept. These say another.
+
+  /**
+   * The work, with its end told on `executor`: who waits for it goes on there, not on the thread that ended it.
+   * A function of a work. An executor that refuses is a failure of the work, told where it was refused.
+   */
+  public static <X> Work<X> onto(Executor executor, Work<X> work) {
+    Objects.requireNonNull(executor);
+    Objects.requireNonNull(work);
+    return done -> begin(work, new Done<X>() {
+      @Override public void value(X value) { hand(() -> done.value(value)); }
+
+      @Override public void failure(Throwable why) { hand(() -> done.failure(why)); }
+
+      @Override public void whenCancelled(Runnable stop) { done.whenCancelled(stop); }
+
+      private void hand(Runnable told) {
+        try {
+          executor.execute(told);
+        } catch (RuntimeException refused) {
+          done.failure(refused);
+        }
+      }
+    });
+  }
+
+  /**
+   * Every wait of the part goes on on `executor`: a handler of `Async` that asks each work again, outside, as
+   * `onto(executor, work)` — so `Async` stays in the row, for `start` or `future`. Said once, where the
+   * handlers are put; under `blocking()` it changes nothing a program can see.
+   */
+  public static <B, R extends Async> Handler<Async, B, B, R> goingOn(Executor executor) {
+    Objects.requireNonNull(executor);
+    return handling(Async.class, op -> switch (op) {
+      case Async.Await<?> await -> again(executor, await);
+    });
+  }
+
+  private static <X, B, R extends Async> Case<Async, Void, B, R> again(Executor executor, Async.Await<X> await) {
+    return on(await, (s, k) -> Fx.<Ended<X>, Async, R>perform(new Async.Await<>(onto(executor, await.work())))
+        .flatMap(ended -> k.apply(ended, s)));
   }
 
   // -- at the edge: a library's way to wait as a work, and a program as what a library waits for

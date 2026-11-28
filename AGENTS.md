@@ -84,7 +84,10 @@ has ended (`done.value(x)`, `done.failure(why)`); `await(work)`; `blocking()` â€
 `start` gives back cancels it (a work that can be stopped says how: `done.whenCancelled(call::cancel)`). Functions
 of works, each waited for as any work (`await(all(works))`): `all(works)`, `first(works)` (the first to end,
 the others stopped), `within(work, Duration.ofSeconds(2))` (fails with `Async.TimedOut`; the limit may be any
-work), `after(time)` (a timer). A `CompletionStage` only at the edge: `stage(() -> ..)` is a work, `future(program)` a `CompletableFuture<A>`.
+work), `after(time)` (a timer), `onto(executor, work)` (its end told on the executor). Under `start` the
+program goes on on the thread that ended the work; `.handler(goingOn(executor))` says another, for every wait
+of a part. A `CompletionStage` only at the edge: `stage(() -> ..)` is a work, `future(program)` a
+`CompletableFuture<A>`.
 
 Loops and branches, instead of a recursion each time: `forEach(items, item -> program)`, `collect(items, body)`
 (a list of what each gave), `fold(items, initial, (state, item) -> program)`, `iterate(initial, goesOn, step)`,
@@ -104,7 +107,8 @@ variable first). A variable declared before a `$` cannot change after it.
 In a Spring Boot service, with the artifact `okay-tiny-spring` (docs/spring.md): `Transactions` is a bean â€”
 `transactions.transactional(part)` puts a transaction around a part of a program (`inNew(part)`: one of its own),
 where `@Transactional` on the method is not enough; `run(program, Seen.logged(log).andThen(Seen.counted(registry)))`
-logs and counts every operation. A use case that waits is run under `blocking()` inside `@Transactional`.
+logs and counts every operation. A use case that waits is run under `blocking()` inside `@Transactional`; as a
+future, with `goingOn(springsExecutor)` and no wait inside a `transactional(part)`.
 
 ### Rules
 

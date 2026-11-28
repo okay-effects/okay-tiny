@@ -160,6 +160,23 @@ await(within(sent, Duration.ofSeconds(2)))
 
 Under `blocking()` they mean the same: the thread waits no longer than the limit, and the work is stopped.
 
+## Where the program goes on
+
+Under `start` the rest of a program goes on on the thread that called the work's `done` — a client's, often
+one that must not be kept. Two words say another.
+
+```java
+await(onto(executor, sent))                                            // this work's end is told on the executor
+Fx.<Async, A>row().handler(goingOn(executor)).handle(part)             // every wait of the part
+```
+
+`onto(executor, work)` is a function of a work, as `within` is: the work, with `done` called on the executor.
+`goingOn(executor)` is a handler of `Async` that asks each work again, outside, as `onto(executor, work)` — so
+`Async` is still in the row, for `start` or `future`, and where a program goes on is said once, among its
+handlers. What is bound to a thread — a security context, an MDC — goes with the program if the executor carries
+it. An executor that refuses is a failure of the wait, not a wait that never ends
+(`theProgramGoesOnOnTheExecutorSaid`).
+
 ## At the edge
 
 A library that waits its own way meets the effect in a line, and only there:
@@ -221,8 +238,7 @@ but the rest itself. A program that waits a million times holds no more at the l
 
 - **After a wait under `start` the program is on another thread** — the one that called `done`. What a
   framework bound to the first thread is not there. A use case inside a transaction of Spring asks `Async`
-  under `blocking()`. A work that is to be gone on with elsewhere says so itself: a function of a work that
-  calls `done` on an executor.
+  under `blocking()`. Where it goes on can be said: `goingOn(executor)` ([above](#where-the-program-goes-on)).
 - **The handlers' states are values and move with the rest.** Mutable things a handler captured are reached
   from whichever thread goes on: one at a time, never two at once, but not the same one.
 - **A work that does not say how it is stopped is not stopped.** Cancelled, the program goes on at once; that work

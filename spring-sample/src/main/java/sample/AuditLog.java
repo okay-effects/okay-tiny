@@ -10,7 +10,15 @@ import org.springframework.stereotype.Component;
 public class AuditLog {
   private final List<Op<?, ?>> asked = new CopyOnWriteArrayList<>();
 
-  public void record(Op<?, ?> op) { asked.add(op); }
+  private volatile Thread on;
+
+  public void record(Op<?, ?> op) {
+    asked.add(op);
+    on = Thread.currentThread();
+  }
+
+  /** The thread the last operation was asked on. */
+  public Thread askedOn() { return on; }
 
   public List<Op<?, ?>> asked() { return List.copyOf(asked); }
 

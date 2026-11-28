@@ -23,6 +23,10 @@ public final class Payments {
     record Because(String why) implements Refuse, Op<Void, Refuse> {}
   }
 
+  public sealed interface Who {
+    record Current() implements Who, Op<String, Who> {}
+  }
+
   public record Receipt(String from, String to, long amount, long at) {}
 
   static <R extends Refuse> Comp<Void, R> require(boolean holds, String why) {
@@ -63,5 +67,13 @@ public final class Payments {
   /** The same question asked first: nothing is written until it is answered. */
   public static <R extends Refuse & Async> Comp<Void, R> confirmed(Work<Boolean> confirmation) {
     return await(confirmation).flatMap(confirmed -> require(confirmed, "the payment was not confirmed"));
+  }
+
+  /** A payment that waits to be confirmed, and is signed by who makes it — asked AFTER the wait. */
+  public static <R extends Accounts & Clock & Refuse & Async & Who> Comp<String, R> signed(
+      String from, String to, long amount, Work<Boolean> confirmation) {
+    return Payments.<R>confirmed(confirmation)
+        .flatMap(ok -> perform(new Who.Current()))
+        .flatMap(who -> Payments.<R>pay(from, to, amount).map(receipt -> who + " paid " + receipt.amount()));
   }
 }

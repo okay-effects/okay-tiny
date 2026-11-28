@@ -4,6 +4,7 @@ import static okay.tiny.Fx.defer;
 import static okay.tiny.Fx.ensuring;
 
 import java.util.Objects;
+import java.util.function.Supplier;
 import okay.tiny.Fx.Comp;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -26,12 +27,34 @@ import org.springframework.transaction.support.DefaultTransactionDefinition;
  * transaction cannot be ended twice. Put that handler inside the part, or a transaction in each way.
  * </ul>
  *
- * <p>In a Spring Boot application it is a bean wherever there is a `PlatformTransactionManager`.
+ * <p>In a Spring Boot application it is a bean; it takes the application's transaction manager when a part is
+ * first put in a transaction. An application with several makes one of these for each: `new Transactions(manager)`.
  */
 public final class Transactions {
-  private final PlatformTransactionManager manager;
+  private final Supplier<? extends PlatformTransactionManager> found;
+  private volatile PlatformTransactionManager manager;
 
-  public Transactions(PlatformTransactionManager manager) { this.manager = Objects.requireNonNull(manager); }
+  public Transactions(PlatformTransactionManager manager) {
+    this.manager = Objects.requireNonNull(manager);
+    this.found = () -> manager;
+  }
+
+  /** With a manager looked for when it is first needed: `found` gives it, or null where there is not exactly one. */
+  public Transactions(Supplier<? extends PlatformTransactionManager> found) {
+    this.found = Objects.requireNonNull(found);
+  }
+
+  private PlatformTransactionManager manager() {
+    PlatformTransactionManager known = manager;
+    if (known != null) return known;
+    known = found.get();
+    if (known == null) {
+      throw new IllegalStateException("transactional(..) found no single PlatformTransactionManager in the "
+          + "application: none is defined, or several and none of them primary. Make the bean yourself, of the "
+          + "one meant: new Transactions(manager)");
+    }
+    return manager = known;
+  }
 
   /** The part in a transaction of the defaults: joined to the one in force, if there is one. */
   public <A, R> Comp<A, R> transactional(Comp<A, R> part) {
@@ -43,6 +66,7 @@ public final class Transactions {
     Objects.requireNonNull(how);
     Objects.requireNonNull(part);
     return defer(() -> {
+      PlatformTransactionManager manager = manager();
       Begun begun = new Begun(manager, manager.getTransaction(how));
       return ensuring(part.map(value -> {
         begun.commit();

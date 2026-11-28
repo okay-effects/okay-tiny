@@ -3,7 +3,8 @@ package okay.tiny.spring;
 import static okay.tiny.Fx.*;
 import static okay.tiny.Std.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ch.qos.logback.classic.Level;
@@ -16,9 +17,8 @@ import okay.tiny.Fx;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** The observers, and the bean a Spring Boot application is given. */
 class SeenTest {
@@ -63,13 +63,28 @@ class SeenTest {
   }
 
   @Test
-  void transactionsIsABeanWhereThereIsATransactionManager() {
-    new ApplicationContextRunner()
-        .withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class,
-            DataSourceTransactionManagerAutoConfiguration.class, OkayTinyAutoConfiguration.class))
-        .run(context -> assertTrue(context.containsBean("okayTinyTransactions")));
-    new ApplicationContextRunner()
-        .withConfiguration(AutoConfigurations.of(OkayTinyAutoConfiguration.class))
-        .run(context -> assertFalse(context.containsBean("okayTinyTransactions")));
+  void transactionsIsABeanThatFindsTheApplicationsTransactionManager() {
+    ApplicationContextRunner application = new ApplicationContextRunner()
+        .withConfiguration(AutoConfigurations.of(OkayTinyAutoConfiguration.class));
+
+    // one manager: found when a part is first put in a transaction
+    application.withBean("manager", PlatformTransactionManager.class, TransactionsTest.Recorded::new)
+        .run(context -> assertEquals(1, run(context.getBean(Transactions.class).transactional(pure(1)))));
+
+    // none, or two and neither primary: the bean is there, and says so where it is used
+    application.run(context -> {
+      IllegalStateException none = assertThrows(IllegalStateException.class,
+          () -> run(context.getBean(Transactions.class).transactional(pure(1))));
+      assertTrue(none.getMessage().startsWith("transactional(..) found no single PlatformTransactionManager"));
+    });
+    application.withBean("one", PlatformTransactionManager.class, TransactionsTest.Recorded::new)
+        .withBean("other", PlatformTransactionManager.class, TransactionsTest.Recorded::new)
+        .run(context -> assertThrows(IllegalStateException.class,
+            () -> run(context.getBean(Transactions.class).transactional(pure(1)))));
+
+    // the application's own stands in its place
+    Transactions own = new Transactions(new TransactionsTest.Recorded());
+    application.withBean("own", Transactions.class, () -> own)
+        .run(context -> assertSame(own, context.getBean(Transactions.class)));
   }
 }

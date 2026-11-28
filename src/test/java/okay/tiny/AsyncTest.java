@@ -654,4 +654,37 @@ class AsyncTest {
     assertThrows(TimedOut.class, () -> run(Fx.<Integer>top().handler(blocking()).handle(program)));
     assertEquals(List.of("never"), prices.stopped);
   }
+
+  // ---- where the program goes on: on an executor said for a work, or once for every wait of a part
+
+  @Test
+  void theProgramGoesOnOnTheExecutorSaid() throws Exception {
+    java.util.concurrent.ExecutorService mine = java.util.concurrent.Executors.newSingleThreadExecutor(
+        task -> new Thread(task, "mine"));
+    try {
+      Work<Integer> elsewhere = done -> new Thread(() -> done.value(4), "elsewhere").start();
+      // as the work ends: on its thread
+      assertEquals("elsewhere", future(await(elsewhere).map(four -> Thread.currentThread().getName()))
+          .get(5, TimeUnit.SECONDS));
+      // one work, onto an executor
+      assertEquals("mine", future(await(onto(mine, elsewhere)).map(four -> Thread.currentThread().getName()))
+          .get(5, TimeUnit.SECONDS));
+      // every wait of a part, said once among the handlers; a failure goes on there too
+      Comp<String, Async> part = Fx.<Async, String>row().handler(goingOn(mine)).handle(
+          await(elsewhere).flatMap(four -> await(elsewhere)).map(four -> Thread.currentThread().getName()));
+      assertEquals("mine", future(part).get(5, TimeUnit.SECONDS));
+      Work<Integer> failing = done -> new Thread(() -> done.failure(new IllegalStateException("down"))).start();
+      List<String> closedOn = new ArrayList<>();
+      Comp<Integer, Async> failed = Fx.<Async, Integer>row().handler(goingOn(mine)).handle(
+          ensuring(await(failing), () -> closedOn.add(Thread.currentThread().getName())));
+      assertThrows(java.util.concurrent.ExecutionException.class, () -> future(failed).get(5, TimeUnit.SECONDS));
+      assertEquals(List.of("mine"), closedOn);
+    } finally {
+      mine.shutdown();
+    }
+    // an executor that refuses: the wait fails with the refusal, and does not hang
+    java.util.concurrent.ExecutionException refused = assertThrows(java.util.concurrent.ExecutionException.class,
+        () -> future(await(onto(mine, done -> done.value(1)))).get(5, TimeUnit.SECONDS));
+    assertEquals(java.util.concurrent.RejectedExecutionException.class, refused.getCause().getClass());
+  }
 }

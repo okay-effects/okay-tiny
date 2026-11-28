@@ -121,8 +121,9 @@ same `@ExceptionHandler` (`aControllerReturnsTheFuture`: 200 with a receipt, 409
 
 ```java
 public CompletableFuture<Receipt> payLater(String from, String to, long amount, Work<Boolean> confirmation) {
-  return future(Fx.<Async, Receipt>row().handler(handlers.refusing()).handler(handlers.clock())
-      .handler(handlers.accounts()).handle(later(handlers, from, to, amount, confirmation)));
+  return future(Fx.<Async, Receipt>row().handler(goingOn(executor)).handler(handlers.refusing())
+      .handler(handlers.clock()).handler(handlers.accounts())
+      .handle(later(transactions, from, to, amount, confirmation)), audit::record);
 }
 
 static <R extends Accounts & Clock & Refuse & Async> Comp<Receipt, R> later(..) {
@@ -131,8 +132,13 @@ static <R extends Accounts & Clock & Refuse & Async> Comp<Receipt, R> later(..) 
 }
 ```
 
-After the wait the program is on the thread that ended the work — here the client's — where nothing Spring
-bound to the request's thread is. So there is no `@Transactional` on the method: it would have ended when the
+**Where the program goes on is said: `goingOn(executor)`.** Without it the rest runs on the thread that ended
+the work — the client's, often an I/O thread that must not be kept at a database. `goingOn` is a handler of
+`Async` that hands every wait's end to an executor; here Spring's own, `applicationTaskExecutor`
+(`afterAWaitTheProgramIsOnSpringsExecutor`: a thread named `task-..`).
+
+That thread is not the request's, and nothing Spring bound to the request's thread is there. So there is no
+`@Transactional` on the method: it would have ended when the
 method returned the future. The part that writes is put in `transactional(..)`, a transaction begun and ended on
 the thread that runs that part, **with no wait inside it**
 (`aUseCaseAsAFutureWritesInATransactionOfItsOwnOnTheThreadThatGoesOn`). A wait inside `transactional(part)`
@@ -141,6 +147,27 @@ cannot do: `Transactions` refuses it, with an exception that says so. Under `blo
 
 A client that returns a `CompletionStage` — `HttpClient.sendAsync`, a `Mono` by `toFuture()` — is a work in a
 line: `stage(() -> client.sendAsync(request, handler))`.
+
+## Spring Security
+
+`SignedPayments` and `SignedPaymentTest`: method security (`@EnableMethodSecurity`), and who is signed in as an
+effect, `Who`, answered from `SecurityContextHolder`.
+
+- **The annotation guards the entry point as it guards any bean's.** `@PreAuthorize("hasRole('TELLER')")` on the
+  service method: with nobody signed in, or the wrong role, Spring refuses and nothing of the use case is run
+  (`theEntryPointIsGuardedByItsAnnotation`).
+- **Under `blocking()` who is signed in is known after a wait** — the security context is the thread's, and the
+  program is on the thread it began on (`whoIsSignedInIsKnownAfterAWaitWhenTheThreadWaits`).
+- **With no thread waiting it goes with the program where the executor carries it**, and only there:
+
+  ```java
+  goingOn(new DelegatingSecurityContextExecutor(executor, SecurityContextHolder.getContext()))
+  ```
+
+  The context of the call is taken at the entry point and held by the executor the program goes on on. On a
+  plain executor the same use case is signed by `nobody`
+  (`whoIsSignedInGoesWithTheProgramOnAnExecutorThatCarriesIt`). The same holds for anything bound to a thread
+  — an MDC, a tenant: the executor that carries it is the one given to `goingOn`.
 
 ## okay-tiny-spring
 
@@ -151,8 +178,11 @@ implementation("io.github.okay-effects:okay-tiny-spring:0.1.0")
 It depends on okay-tiny alone; Spring, SLF4J and Micrometer are the application's, and what is not there is not
 asked for. Three things are in it (`spring/`; `TransactionsTest`, `SeenTest`).
 
-**`Transactions`** — a bean wherever the application has a `PlatformTransactionManager` (an auto-configuration;
-or `new Transactions(manager)`):
+**`Transactions`** — a bean, by an auto-configuration. It takes the application's transaction manager when a
+part is first put in a transaction, so it does not depend on which of Spring Boot's auto-configurations made
+the manager: checked on Spring Boot 3.5 and 4.2, where those have other names. An application with several
+managers and none primary makes one for each — `new Transactions(manager)` — and the bean says so where it
+is used:
 
 | | |
 |---|---|
@@ -215,6 +245,6 @@ case Accounts.Move m -> {
   may as well be made once and kept in a field.
 - **Reactive stacks.** A program runs on one thread and blocks where a handler blocks. On WebFlux a program
   that reaches a database belongs on a scheduler for blocking work, like any blocking call.
-- **What was not tried:** lazy associations read after the transaction has ended, `@Async`, Spring Security's
-  method annotations, more than one data source. Nothing known stands in their way — they are bound to the
-  thread too — but nothing here runs them.
+- **What was not tried:** lazy associations read after the transaction has ended, `@Async`, a filter chain of
+  Spring Security (the sample has method security only), more than one data source. Nothing known stands in
+  their way — they are bound to the thread too — but nothing here runs them.

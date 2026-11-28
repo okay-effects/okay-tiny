@@ -2,10 +2,12 @@ package sample;
 
 import static okay.tiny.Async.blocking;
 import static okay.tiny.Async.future;
+import static okay.tiny.Async.goingOn;
 import static okay.tiny.Fx.run;
 
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import okay.tiny.Async;
 import okay.tiny.Async.Work;
 import okay.tiny.Fx;
@@ -14,6 +16,7 @@ import okay.tiny.spring.Seen;
 import okay.tiny.spring.Transactions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sample.Payments.Accounts;
@@ -29,11 +32,14 @@ public class PaymentService {
   private final Handlers handlers;
   private final Transactions transactions;      // okay-tiny-spring's: a bean wherever a transaction manager is
   private final AuditLog audit;
+  private final Executor executor;              // Spring's: where a program goes on after a wait
 
-  public PaymentService(Handlers handlers, Transactions transactions, AuditLog audit) {
+  public PaymentService(Handlers handlers, Transactions transactions, AuditLog audit,
+                        @Qualifier("applicationTaskExecutor") Executor executor) {
     this.handlers = handlers;
     this.transactions = transactions;
     this.audit = audit;
+    this.executor = executor;
   }
 
   /** The whole use case in the method's transaction: a refusal is an exception, and Spring rolls back. */
@@ -81,13 +87,15 @@ public class PaymentService {
 
   /**
    * The same question with no thread waiting: a future, which a controller may return. After the wait the program
-   * is on the thread that ended the work, where nothing Spring bound to the request's thread is — so the method
-   * is not transactional: the part that writes has a transaction of its own, begun and ended on that thread, and
-   * no wait inside it.
+   * is on another thread, where nothing Spring bound to the request's thread is — so the method is not
+   * transactional: the part that writes has a transaction of its own, begun and ended on that thread, and no wait
+   * inside it. Which thread is said here: goingOn(executor) — Spring's executor, not the thread of the client that
+   * ended the work, which is not ours to keep at a database.
    */
   public CompletableFuture<Receipt> payLater(String from, String to, long amount, Work<Boolean> confirmation) {
-    return future(Fx.<Async, Receipt>row().handler(handlers.refusing()).handler(handlers.clock())
-        .handler(handlers.accounts()).handle(later(transactions, from, to, amount, confirmation)));
+    return future(Fx.<Async, Receipt>row().handler(goingOn(executor)).handler(handlers.refusing())
+        .handler(handlers.clock()).handler(handlers.accounts())
+        .handle(later(transactions, from, to, amount, confirmation)), audit::record);
   }
 
   static <R extends Accounts & Clock & Refuse & Async> Comp<Receipt, R> later(
