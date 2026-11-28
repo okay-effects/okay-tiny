@@ -30,7 +30,7 @@ found again.
 Nothing is weakly typed where a type exists. What has several kinds is a sealed type of records, one for each
 kind — the nodes of a program, the steps of the machine. What must hide a type from the outside hides it as an
 existential: a sealed interface without that type, over private records with it — `Case` over `Answer<X, ..>`,
-`On<X, ..>` and `Leave` (the answer's type), `Handler` over `Fold<.., S, ..>` (the state's), and
+`On<X, ..>`, `Keep<X, ..>` and `Leave` (the answer's type), `Handler` over `Fold<.., S, ..>` (the state's), and
 what the machine is at, `At<Z>`, over `Run<A, Y, Z>`, `Give<A, Y, Z>`, `Answered<X, A, Y, Z>` and `Done<Z>`. Nothing in the machine is
 `Object`: `docs/machine.md` has the types and the few places taken on trust.
 

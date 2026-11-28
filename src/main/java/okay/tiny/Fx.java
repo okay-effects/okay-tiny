@@ -83,7 +83,7 @@ public final class Fx {
 
   /** The clause for the operation matched: the type of its answer is the operation's own. */
   public static <X, F, S, B, R> Case<F, S, B, R> on(Op<X, F> op, Clause<X, S, B, R> clause) {
-    return new On<>(Objects.requireNonNull(op), clause, false);
+    return new On<>(Objects.requireNonNull(op), clause);
   }
 
   /**
@@ -92,7 +92,7 @@ public final class Fx {
    * keeps it goes on with it, or what it was to close is never closed.
    */
   public static <X, F, S, B, R> Case<F, S, B, R> keep(Op<X, F> op, Clause<X, S, B, R> clause) {
-    return new On<>(Objects.requireNonNull(op), clause, true);
+    return new Keep<>(Objects.requireNonNull(op), clause);
   }
 
   /** The usual clause, on(op, (s, k) -> k.apply(answer, s)): answered where it is asked, nothing taken off. */
@@ -256,10 +256,10 @@ public final class Fx {
 
   // ---- a handler as data: what Case and Handler hide ----------------------------------------------------------------
 
-  // What a Case is: one of three, each with what it needs and no more.
+  // What a Case is: one of four, each with what it needs and no more.
 
   /**
-   * The two made for an operation: X is the type of its answer, which Case hides. It is opened in one place,
+   * The three made for an operation: X is the type of its answer, which Case hides. It is opened in one place,
    * from the side of the operation asked: where that is the very one the case was made for, its answer is X.
    * Where it is another, the case is no clause for the operation asked: none.
    */
@@ -273,13 +273,20 @@ public final class Fx {
   /** answer(op, value): answered where it is asked. */
   private record Answer<X, F, S, B, R>(Op<X, F> op, X answer) implements For<X, F, S, B, R> {}
 
+  /** The two with a clause, which is given the rest of the part, taken off, as k. */
+  private sealed interface With<X, F, S, B, R> extends For<X, F, S, B, R> {
+    Clause<X, S, B, R> clause();
+  }
+
+  /** on(op, clause): when the clause ends, a rest it did not go on with was left, and is closed. */
+  private record On<X, F, S, B, R>(Op<X, F> op, Clause<X, S, B, R> clause) implements With<X, F, S, B, R> {}
+
   /**
-   * on(op, clause) and keep(op, clause): the clause is given the rest of the part, taken off, as k. With on, when
-   * the clause ends, a rest it did not go on with was left, and is closed. With keep — `kept` — the rest is the
-   * clause's to go on with later: nothing is closed when the clause ends.
+   * keep(op, clause): the rest is the clause's to go on with later; nothing is closed when the clause ends. A
+   * record of its own, not a flag in On: one record for both was measured a fifth slower where a clause only
+   * goes on with its rest.
    */
-  private record On<X, F, S, B, R>(Op<X, F> op, Clause<X, S, B, R> clause, boolean kept)
-      implements For<X, F, S, B, R> {}
+  private record Keep<X, F, S, B, R>(Op<X, F> op, Clause<X, S, B, R> clause) implements With<X, F, S, B, R> {}
 
   /** leave(value): of any operation of the effect, so with no answer's type; the rest is left. */
   private record Leave<F, S, B, R>(B value) implements Case<F, S, B, R> {}
@@ -659,7 +666,7 @@ public final class Fx {
                                                    Around<Y, Z> around, int more) {
       return switch (own.cases.of(asks.op())) {
         case Answer<?, F, S, B, R> answer -> answered(own.outer, answer, asks, rest, around, more);
-        case On<?, F, S, B, R> on -> taken(own, on, asks, rest, around, more);
+        case With<?, F, S, B, R> with -> taken(own, with, asks, rest, around, more);
         case Leave<F, S, B, R> leave -> left(own, leave.value, rest, around);
       };
     }
@@ -674,14 +681,14 @@ public final class Fx {
     }
 
     /** A clause is given the rest, to the end of its handler's part. */
-    private <X, F, S, P, B, R, W, A, Y> At<Z> taken(In<F, S, P, B, R, W, Z> own, On<X, F, S, B, R> with,
+    private <X, F, S, P, B, R, W, A, Y> At<Z> taken(In<F, S, P, B, R, W, Z> own, With<X, F, S, B, R> with,
                                                     Asks<?, A> asks, Rest<A, Y> rest, Around<Y, Z> around,
                                                     int more) {
       Asks<X, A> asked = with.asked(asks);
       if (asked == null) return beyond(own.outer, asks, rest, around, more);
       K<X, A, Y, S, B, R> k = new K<>(asked, rest, around, own);
       Comp<B, R> does = with.clause().on(own.state, k);
-      Resume<X, S, B, R> only = with.kept ? null : k.only(does);
+      Resume<X, S, B, R> only = with instanceof Keep ? null : k.only(does);
       if (only != null) {
         // The clause only goes on with the rest: nothing was run between, so nothing is taken off or put back. The
         // state moves on where it is, and the answer is given as answer(op, value) gives one. It goes on within
@@ -693,7 +700,7 @@ public final class Fx {
       // The rest is taken off, with its parts: they are the rest's now, and run by no one — so a rest that is kept
       // always is. The clause is a program of what is around that part; under it, unless the rest is kept, a mark:
       // was the rest gone on with.
-      Rest<B, W> under = with.kept ? own.rest : new Left<B, W>(k, own.rest);
+      Rest<B, W> under = with instanceof Keep ? own.rest : new Left<B, W>(k, own.rest);
       return new Run<>(does, under, own.outer);
     }
 
