@@ -23,7 +23,9 @@ public final class Do {
   @SuppressWarnings("unchecked")
   public static <A, B, R> Comp<B, R> bind(Comp<A, ? super R> first,
                                            Function<? super A, ? extends Comp<B, ? super R>> next) {
-    return ((Comp<A, R>) first).flatMap(a -> (Comp<B, R>) next.apply(a));
+    // the function as it is, its row said anew — a row is a phantom — and not a function around it: every $ of
+    // every method would else go through that one function, one object and one call more each
+    return ((Comp<A, R>) first).flatMap((Function<? super A, ? extends Comp<B, R>>) next);
   }
 
   /** A row, as a type alone: no value is of it. The plugin gives a method's to every bind of that method. */

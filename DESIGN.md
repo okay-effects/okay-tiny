@@ -391,6 +391,12 @@ template's handler and by a search past the innermost one: eight kinds cost 12 n
 that both says `of` and is of a class effect is found by that effect's handler too, where it was not; it is
 said on `Op.of()` that such a record is not to be made.
 
+**Direct style: a `$` is a `flatMap` and nothing more.** `Do.bind(first, next)` gave `flatMap` a function of
+its own that called `next` — to say `next`'s row anew. One function for every `$` of every method: an object
+more at each, and a call that is of every `next` in the program, so never one the JIT can see through. A row
+is a phantom: `next` is given as it is. A `$` cost 15.5 ns and costs 10.5 (two operations a turn, answered in
+place).
+
 ## 6. What is not here
 
 - **Direct style, in the kernel.** Without threads or a transformation there is none in Java. It is beside the
