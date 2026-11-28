@@ -79,7 +79,8 @@ public class KindsBench {
   /** The same eight kinds, their handler the outermost of seven: it is looked for past six others. */
   @Benchmark public Object eightKindsOutermostOfSeven() {
     return run(Fx.<Long>top().handler(answering()).handler(Shop.clockAt(2)).handler(Shop.first())
-        .handler(Shop.stock(java.util.Map.of())).handler(Shop.priced()).handler(Shop.clockAt(1)).handler(Shop.counting())
+        .handler(Shop.stock(java.util.Map.of())).handler(Shop.priced()).handler(Shop.clockAt(1))
+        .handler(Shop.counting())
         .handle(asks(N, 0, 8)));
   }
 }

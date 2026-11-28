@@ -520,12 +520,11 @@ public final class Fx {
 
     private final Consumer<? super Op<?, ?>> see;
     private Op<?, ?> asked;                   // the operation asked last
-    // The last search and what it found: asked from these parts, an operation found by this — its class, or
-    // what it says it is of — is this part's. A program in a loop asks the same of the same parts again and
-    // again, and is then answered with no search, however deep its handler. Parts are never changed but in
-    // their state, so what was found among them stays found.
+    // The last search and what it found. An operation is of one effect: so one that the part found has, asked
+    // from the same parts, is that part's too — no nearer part has it — whatever kind of operation it is. A
+    // program in a loop asks the same parts again and again, and is then answered with no search, however deep
+    // its handler. Parts are never changed but in their state, so what was found among them stays found.
     private Around<?, Z> from;
-    private Object by;
     private In<?, ?, ?, ?, ?, ?, Z> found;
     private At<Z> failed;                     // where it failed, where that is not where the last move began
 
@@ -598,12 +597,10 @@ public final class Fx {
 
     /** The part further out whose handler has the operation: the one found last time, or the search. */
     private In<?, ?, ?, ?, ?, ?, Z> further(Op<?, ?> op, Around<?, Z> around) {
-      Object by = op.of();                              // what it says it is of; none: its class says
-      if (by == null) by = op.getClass();
-      if (around == from && by == this.by) return found;
+      if (around == from && found.cases.has(op)) return found;
       for (Around<?, Z> at = around; at instanceof In<?, ?, ?, ?, ?, ?, Z> part; at = part.outer) {
         if (part.cases.has(op)) {
-          from = around; this.by = by; found = part;
+          from = around; found = part;
           return part;
         }
       }
