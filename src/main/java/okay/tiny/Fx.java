@@ -493,6 +493,13 @@ public final class Fx {
 
     private final Consumer<? super Op<?, ?>> see;
     private Op<?, ?> asked;                   // the operation asked last
+    // The last search and what it found: asked from these parts, an operation found by this — its class, or
+    // what it says it is of — is this part's. A program in a loop asks the same of the same parts again and
+    // again, and is then answered with no search, however deep its handler. Parts are never changed but in
+    // their state, so what was found among them stays found.
+    private Around<?, Z> from;
+    private Object by;
+    private In<?, ?, ?, ?, ?, ?, Z> found;
     private At<Z> failed;                     // where it failed, where that is not where the last move began
 
     private Machine(Consumer<? super Op<?, ?>> see) { this.see = see; }
@@ -556,8 +563,22 @@ public final class Fx {
       asked = op;
       if (see != null) see.accept(op);
       Template<?> of = op.of();                         // what it says it is of; none: its class says
+      // the innermost part first, and of itself: it is most often that one, and then nothing is looked up
+      In<?, ?, ?, ?, ?, ?, Z> own;
+      if (around instanceof In<?, ?, ?, ?, ?, ?, Z> nearest && nearest.cases.has(op, of)) own = nearest;
+      else own = further(op, of, around);
+      return answer(own, asks, rest, around, more);
+    }
+
+    /** The part further out whose handler has the operation: the one found last time, or the search. */
+    private In<?, ?, ?, ?, ?, ?, Z> further(Op<?, ?> op, Template<?> of, Around<?, Z> around) {
+      Object by = of != null ? of : op.getClass();
+      if (around == from && by == this.by) return found;
       for (Around<?, Z> at = around; at instanceof In<?, ?, ?, ?, ?, ?, Z> part; at = part.outer) {
-        if (part.cases.has(op, of)) return answer(part, asks, rest, around, more);
+        if (part.cases.has(op, of)) {
+          from = around; this.by = by; found = part;
+          return part;
+        }
       }
       throw new IllegalStateException("no handler for " + op);
     }

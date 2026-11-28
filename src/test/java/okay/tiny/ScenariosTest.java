@@ -230,7 +230,8 @@ class ScenariosTest {
     Handler<Refusal, String, String, Object> notGoingOn = folding(Refusal.class, null, (s, a) -> a, op -> switch (op) {
       case Refusal.Invalid invalid -> on(invalid, (s, k) -> pure("left"));
     });
-    Handler<Refusal, String, String, Object> leaves = folding(Refusal.class, null, (s, a) -> a, op -> leave("left"));
+    Handler<Refusal, String, String, Object> leaves =
+        folding(Refusal.class, null, (s, a) -> a, op -> leave("left"));
     for (Handler<Refusal, String, String, Object> handler : List.of(leaves, notGoingOn)) {
       var log = new ArrayList<String>();
       Comp<String, Refusal> opened = ensuring(
@@ -261,6 +262,23 @@ class ScenariosTest {
     IllegalStateException none = assertThrows(IllegalStateException.class,
         () -> run(Fx.<Long>top().handler(clockOfAnother(7)).handle(asks)));
     assertEquals("no handler for Now[]", none.getMessage());
+  }
+
+  /** The clock asked, then asked under another clock put around a part, then asked again where it first was. */
+  static <R extends Clock & Counter> Comp<Long, R> askedInTwoPlaces() {
+    Comp<Long, R> now = perform(new Clock.Now());
+    Comp<Long, R> under = Fx.<R, Long>row().handler(clockAt(2)).handler(counting()).handle(now);
+    return now.flatMap(first -> under.flatMap(second -> now.map(third -> first * 100 + second * 10 + third)));
+  }
+
+  /**
+   * The machine keeps the handler it found last for an operation asked from the same parts. Asked from other
+   * parts — a handler of the same effect put nearer — the same operation finds that one; and the first again,
+   * where it is asked from the first parts again. Each clock is beyond another handler, so each is looked for.
+   */
+  @Test
+  void theHandlerFoundLastIsThatOfItsOwnPartsOnly() {
+    assertEquals(121L, run(Fx.<Long>top().handler(clockAt(1)).handler(counting()).handle(askedInTwoPlaces())));
   }
 
   /** Thrown on as it is, with a note of where the program was. */

@@ -124,8 +124,8 @@ JMH, Temurin 21, Apple silicon (`./gradlew jmh`); ns an operation:
 
 | | ns |
 |---|---|
-| `answer`, the handler the innermost of seven / the outermost | 6 / 15 |
-| a clause that goes on, with a state that moves on: alone / the innermost of seven / the outermost of seven | 7 / 8 / 16 |
+| `answer`, the handler the innermost of seven / the outermost | 6 / 6 |
+| a clause that goes on, with a state that moves on: alone / the innermost of seven / the outermost of seven | 7 / 8 / 10 |
 | each `map` | 5 to 8 |
 
 `DESIGN.md` has the table in full and what was given up for it.

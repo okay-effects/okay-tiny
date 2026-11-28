@@ -80,7 +80,8 @@ the Java stack, and its depth is in `rest`. Two things keep a move from costing 
 - **`Pure`** — there is a value: give it to the steps.
 - **`FlatMap`, `Mapped`** — put the function on the steps, go into `first`.
 - **`Perform`, `Asking`** — find the nearest part whose handler's effect the operation is of (by what it
-  says it is of, `of()`, where it says; else by its class), ask its `cases`
+  says it is of, `of()`, where it says; else by its class): the innermost part first; further out, the part
+  found last time for the same operation asked from the same parts, and only else a search. Ask its `cases`
   for the clause. If it is an `answer`, there is a value at once and nothing moves: `Perform` gives it to the
   steps, `Asking` runs the program `next` makes of it. Otherwise the rest is taken (below).
 - **`Ensure`** — put a mark on the steps that holds `after`, go into the part.

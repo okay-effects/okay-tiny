@@ -1,6 +1,6 @@
 # The design, and why
 
-The kernel is `src/main/java/okay/tiny/Fx.java`, 409 lines of code. This page records what was decided, what in
+The kernel is `src/main/java/okay/tiny/Fx.java`, 423 lines of code. This page records what was decided, what in
 Java forced the shape of it, what was tried and left, and what an operation costs — so that none of it has to be
 found again.
 
@@ -168,15 +168,15 @@ JMH 1.37, Temurin 21, Apple silicon; ns an operation, each ± under 0.5 (`./grad
 | | ns |
 |---|---|
 | `answer`, the handler the innermost of seven | 5.7 |
-| `answer`, the handler the outermost of seven | 14.5 |
+| `answer`, the handler the outermost of seven | 6.3 |
 | an answer and two `map` | 17 to 22 |
 | a counter (a state that moves on at every operation), alone | 7.3 |
 | the counter the innermost of seven | 7.6 |
-| the counter the outermost of three | 10.0 |
-| the counter the outermost of seven | 15.6 |
+| the counter the outermost of three | 9.6 |
+| the counter the outermost of seven | 9.6 |
 | a state said of `Std`'s template, alone | 13.0 |
-| that state the outermost of seven | 13.8 |
-| that state outside four other effects said of templates | 15.5 |
+| that state the outermost of seven | 12.9 |
+| that state outside four other effects said of templates | 12.8 |
 
 A free monad makes five or six small objects for an operation; that is the floor. Next to a query to a database
 it is nothing. `ensuring` and the note of where a program failed cost one to two of these nanoseconds: a mark
@@ -332,7 +332,19 @@ left: the move that goes on as a loop in `run` in place of a call of `run` — a
 asked is returned as a `Run` of the same steps and parts, and `run` goes on with its program. The parameter
 `more` leaves five methods and the rule of the innermost part goes; but the `Run` is then made at every
 operation, and every lane is about 3 ns slower (an answer 9, not 6). `-XX:MaxInlineLevel` and
-`-XX:FreqInlineSize` change nothing. It is open.
+`-XX:FreqInlineSize` change nothing. What ended it is the next paragraph: the search is no longer in the way
+of a program that loops, and the slow start with it.
+
+**The handler found last is not looked for again.** A search went from the innermost part outwards at every
+operation — an answer from the outermost of seven cost 14 ns where the innermost cost 6. But a program that
+loops asks the same operation from the same parts again and again. The machine keeps one search and what it
+found: asked from these very parts (the same object), an operation found by this — its class, or what it says
+it is of — is this part's. Parts are never changed but in their state, so what was found among them stays
+found; parts made anew for a rest gone on with are other objects, and are searched
+(`ScenariosTest.theHandlerFoundLastIsThatOfItsOwnPartsOnly`). The innermost part is asked first and of
+itself, with nothing kept or compared: kept for every operation, the comparison cost a counter with no depth
+1.5 ns. An answer from the outermost of seven costs 6.3 ns, a counter there 9.6 (it was 15.6, or 32 to 43 in
+three starts of ten), a template's state 12.9 (13.8); with no depth, the same as before.
 
 ## 6. What is not here
 
