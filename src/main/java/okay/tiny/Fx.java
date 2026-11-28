@@ -356,8 +356,13 @@ public final class Fx {
 
   /** The steps of a part: from a value of A to the value of the part, Z. */
   private sealed interface Rest<A, Z> {
-    /** Where there are no steps left, the value is the part's: A is Z. Only End says so. */
-    default Z end(A value) { throw new IllegalStateException("steps are left: " + this); }
+    /**
+     * A value is given to these steps: the machine's to do, whatever they are. Only End does it itself — with no
+     * steps left the value is the part's, A is Z, and it is End that says so.
+     */
+    default <W> At<W> take(Machine<W> machine, A value, Around<Z, W> around, int more) {
+      return machine.give(value, this, around, more);
+    }
   }
 
   /** flatMap: a program of the value so far. */
@@ -387,13 +392,18 @@ public final class Fx {
 
   /** No steps: the value is the part's. */
   private record End<A>() implements Rest<A, A> {
-    @Override public A end(A value) { return value; }
+    @Override public <W> At<W> take(Machine<W> machine, A value, Around<A, W> around, int more) {
+      return machine.ended(value, around, more);
+    }
   }
 
   /** The parts being run: the innermost gives A, the whole program Z. */
   private sealed interface Around<A, Z> {
-    /** Where no part is around, the value is the program's: A is Z. Only Top says so. */
-    default Z result(A value) { throw new IllegalStateException("parts are left: " + this); }
+    /**
+     * The innermost part has ended with this value: the machine's to do. Only Top does it itself — with no part
+     * around, the value is the program's, A is Z, and it is Top that says so.
+     */
+    default At<Z> end(Machine<Z> machine, A value, int more) { return machine.ended(value, this, more); }
 
     /**
      * The parts a rest was taken with, anew, from this one to that rest's own: each with the state it had, its
@@ -425,7 +435,7 @@ public final class Fx {
 
   /** No part: the value is the program's. */
   private record Top<A>() implements Around<A, A> {
-    @Override public A result(A value) { return value; }
+    @Override public At<A> end(Machine<A> machine, A value, int more) { return new Done<>(value); }
     @Override public <S, B, Y, W> Around<A, W> anew(K<?, ?, ?, S, B, ?> k, S state, Rest<B, Y> rest, Around<Y, W> now) {
       throw new IllegalStateException("a rest without its handler's part");
     }
@@ -642,7 +652,7 @@ public final class Fx {
           failed = null;
           yield next;
         }
-        case End<?> none -> ended(rest.end(value), around, more);
+        case End<?> none -> rest.take(this, value, around, more);
       };
     }
 
@@ -659,7 +669,7 @@ public final class Fx {
     private <Y> At<Z> ended(Y value, Around<Y, Z> around, int more) {
       return switch (around) {
         case In<?, ?, Y, ?, ?, ?, Z> part -> ret(part, value, more);
-        case Top<?> none -> new Done<>(around.result(value));
+        case Top<?> none -> around.end(this, value, more);
       };
     }
 
