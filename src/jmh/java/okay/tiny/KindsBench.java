@@ -121,4 +121,23 @@ public class KindsBench {
 
   /** An operation, a value, a call put off, an operation with a map, in turn: nodes of every usual kind. */
   @Benchmark public Object nodesOfManyKinds() { return run(Fx.<Long>top().handler(answering()).handle(nodes(N, 0))); }
+
+  // ---- a handler put around a small part again and again, as a try around every item is
+
+  interface Miss { Std.Fail<String, Miss> fail = Std.Fail.of(Miss.class); }
+
+  static <R extends Kinds & Miss> Comp<Long, R> item(int i) {
+    return (i & 15) == 0 ? Miss.fail.with("none") : perform(new Kinds.A(1));
+  }
+
+  static <R extends Kinds> Comp<Long, R> tried(int left, long sum) {
+    return left == 0 ? pure(sum)
+        : Fx.<R, java.util.Optional<Long>>row().handler(Miss.fail.option()).handle(KindsBench.item(left))
+            .flatMap(got -> tried(left - 1, sum + got.orElse(0L)));
+  }
+
+  /** Each item under a handler of its own, which one in sixteen leaves: a part more a turn. */
+  @Benchmark public Object aHandlerAroundEveryItem() {
+    return run(Fx.<Long>top().handler(answering()).handle(tried(N, 0)));
+  }
 }
