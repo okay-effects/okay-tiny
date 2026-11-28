@@ -114,7 +114,10 @@ future, with `goingOn(springsExecutor)` and no wait inside a `transactional(part
 transaction (`Reactive.transactional(operator, part)`) and `ReactiveSecurityContextHolder` work inside. On a
 whole effect, put inside the handler that answers:
 `Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance)` (Spring's cache, the operation the
-key), `Seen.timed(registry, Accounts.class)` (each operation's time).
+key), `Seen.timed(registry, Accounts.class)` (each operation's time), `Seen.observed(observations, Accounts.class)`
+(Micrometer's observation: metrics and a span). What a use case tells of becomes Spring's events with
+`Events.emit.to(publisher::publishEvent)`; a listener or a `@Scheduled` method is an entry point like a
+service's.
 
 ### Rules
 

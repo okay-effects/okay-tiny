@@ -4,6 +4,8 @@ import static okay.tiny.Fx.ensuring;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.function.Consumer;
 import okay.tiny.Fx.Comp;
 import okay.tiny.Fx.Handler;
@@ -49,6 +51,30 @@ public final class Seen {
         Timer.Sample started = Timer.start(registry);
         return ensuring(asked, () -> started.stop(registry.timer("okay.tiny.operation",
             "effect", effect.getSimpleName(), "operation", op.getClass().getSimpleName())));
+      }
+    });
+  }
+
+  /**
+   * Each operation of an effect as an observation of Micrometer's — what Spring Boot makes its metrics AND its
+   * traces of: a timer and a span named `okay.tiny.operation` (`Accounts.Move` in a trace), with `effect`,
+   * `operation` and `outcome` — `answered`, or `not answered` where the asking failed or the part was left. Put
+   * as `timed` is, inside the handler that answers. The observation is not made the current one: what that
+   * handler does is not a child of it — a program may go on on another thread, and a scope is a thread's.
+   */
+  public static <F, B, R extends F> Handler<F, B, B, R> observed(ObservationRegistry registry, Class<F> effect) {
+    return Each.of(effect, new Each.Around<F>() {
+      @Override public <X, Q extends F> Comp<X, Q> around(Op<X, F> op, Comp<X, Q> asked) {
+        String operation = op.getClass().getSimpleName();
+        Observation observation = Observation.createNotStarted("okay.tiny.operation", registry)
+            .contextualName(effect.getSimpleName() + "." + operation)
+            .lowCardinalityKeyValue("effect", effect.getSimpleName())
+            .lowCardinalityKeyValue("operation", operation).start();
+        boolean[] answered = {false};
+        return ensuring(asked.map(answer -> {
+          answered[0] = true;
+          return answer;
+        }), () -> observation.lowCardinalityKeyValue("outcome", answered[0] ? "answered" : "not answered").stop());
       }
     });
   }

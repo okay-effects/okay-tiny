@@ -7,6 +7,7 @@ import okay.tiny.Async;
 import okay.tiny.Async.Work;
 import okay.tiny.Fx.Comp;
 import okay.tiny.Fx.Op;
+import okay.tiny.Std.Emit;
 
 /** The business logic: programs over declared effects. Nothing of Spring is known here. */
 public final class Payments {
@@ -26,6 +27,9 @@ public final class Payments {
   public sealed interface Who {
     record Current() implements Who, Op<String, Who> {}
   }
+
+  /** What a use case tells of on its way: here, that a payment was made. */
+  public interface Events { Emit<Receipt, Events> emit = Emit.of(Events.class); }
 
   public record Receipt(String from, String to, long amount, long at) {}
 
@@ -75,5 +79,20 @@ public final class Payments {
     return Payments.<R>confirmed(confirmation)
         .flatMap(ok -> perform(new Who.Current()))
         .flatMap(who -> Payments.<R>pay(from, to, amount).map(receipt -> who + " paid " + receipt.amount()));
+  }
+
+  /** A payment told of. */
+  public static <R extends Accounts & Clock & Refuse & Events> Comp<Receipt, R> payAndTell(
+      String from, String to, long amount) {
+    return Payments.<R>pay(from, to, amount).flatMap(receipt -> Events.emit.tell(receipt).map(told -> receipt));
+  }
+
+  /** Told of, and then found wrong: the money is moved, the payment told of, the receiver closed. */
+  public static <R extends Accounts & Clock & Refuse & Events> Comp<Receipt, R> tellAndFail(
+      String from, String to, long amount) {
+    return perform(new Accounts.Move(from, to, amount))
+        .flatMap(moved -> Events.emit.tell(new Receipt(from, to, amount, 0)))
+        .flatMap(told -> require(false, "the account " + to + " is closed"))
+        .map(never -> new Receipt(from, to, amount, 0));
   }
 }

@@ -6,8 +6,8 @@ and it is all run:
 `spring-sample/` is a Spring Boot service on Java 21 — built and tested on two lines of it, 3.5 (Spring 6,
 Hibernate 6) and 4.2 (Spring 7, Hibernate 7), the same sources on both — with a database (H2, through
 `JdbcTemplate` and through JPA), Spring's transactions and a controller; `PaymentServiceTest`,
-`JpaPaymentServiceTest`, `WaitingPaymentTest`, `SignedPaymentTest` and `VirtualThreadsTest` start the container
-and check each claim below.
+`JpaPaymentServiceTest`, `WaitingPaymentTest`, `SignedPaymentTest`, `SignedOverHttpTest`, `ListenersTest` and
+`VirtualThreadsTest` start the container and check each claim below.
 
 ## The shape
 
@@ -156,6 +156,28 @@ okay-tiny's effect, so in a file that has both, one is written in full —
 A client that returns a `CompletionStage` — `HttpClient.sendAsync`, a `Mono` by `toFuture()` — is a work in a
 line: `stage(() -> client.sendAsync(request, handler))`.
 
+## Events, listeners, schedules
+
+`Listeners` and `ListenersTest`.
+
+**What a use case tells of is published as Spring's events.** The program tells — `Events.emit.tell(receipt)` —
+and the handler is Spring's publisher:
+
+```java
+.handler(Events.emit.to(events::publishEvent))
+```
+
+Who listens, and when, is Spring's to say with its own annotations: an `@EventListener` hears it at once, inside
+the use case's transaction; a `@TransactionalEventListener` after the commit, and not at all if the use case is
+rolled back (`aListenerOfTheCommitDoesNotHearWhatWasRolledBack`). `Transactions.afterCommit`
+([below](#okay-tiny-spring)) says the same in a handler, where there is no event to publish.
+
+**A listener is an entry point.** A method that Spring calls — for an event, on a schedule, for a message of a
+queue — runs a use case as a service's method does: it calls the service, or `run`. An `@EventListener` of a
+request for a payment makes it (`aListenerIsAnEntryPoint`); a `@Scheduled` method runs a program on Spring's
+scheduler each time (`aScheduleIsAnEntryPoint`). A `@KafkaListener` or a `@JmsListener` is the same method with
+another annotation; no broker is run here.
+
 ## Spring Security
 
 `Security` is what any service has: a filter chain — `/signed/**` asks who it is, by HTTP Basic — and method
@@ -288,7 +310,13 @@ run(program, Seen.logged(log).andThen(Seen.counted(registry)));
 counts it in `okay.tiny.operations`, tagged with `effect` and `operation`. An observer sees an operation before it
 is answered, so how long it took is a handler's to say: `.handler(Seen.timed(registry, Accounts.class))`, put
 inside the one that answers, times each operation of the effect from asked to answered — the timer
-`okay.tiny.operation`, a failure timed too (`everyOperationOfAnEffectIsTimed`). They are `Consumer`s, so they go
+`okay.tiny.operation`, a failure timed too (`everyOperationOfAnEffectIsTimed`).
+
+`Seen.observed(observationRegistry, Accounts.class)` is the same as an **observation** — what Spring Boot makes
+both its metrics and its traces of: a timer, and a span named `Accounts.Move` in a trace, tagged with how it
+ended (`outcome`: `answered`, `not answered`). The registry is Boot's bean. The observation is not the current
+one while the handler works: a program may go on on another thread, and a scope is a thread's
+(`everyOperationOfAnEffectIsAnObservation`). They are `Consumer`s, so they go
 together with an application's own (`.andThen(audit::record)`).
 
 ## JPA
@@ -330,5 +358,5 @@ case Accounts.Move m -> {
   may as well be made once and kept in a field.
 - **Reactive stacks.** A program runs on one thread and blocks where a handler blocks. On WebFlux a program
   that reaches a database belongs on a scheduler for blocking work, like any blocking call.
-- **What was not tried:** listeners as entry points — Kafka, JMS, `@Scheduled`. They are methods that call
-  `run`, as a service's are, but nothing here runs them.
+- **What was not tried:** a broker — a `@KafkaListener` is an entry point as the listeners above are, but none
+  is run here; a native image (Spring AOT, GraalVM).

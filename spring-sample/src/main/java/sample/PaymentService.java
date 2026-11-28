@@ -17,10 +17,12 @@ import okay.tiny.spring.Transactions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sample.Payments.Accounts;
 import sample.Payments.Clock;
+import sample.Payments.Events;
 import sample.Payments.Receipt;
 import sample.Payments.Refuse;
 
@@ -33,13 +35,16 @@ public class PaymentService {
   private final Transactions transactions;      // okay-tiny-spring's: a bean wherever a transaction manager is
   private final AuditLog audit;
   private final Executor executor;              // Spring's: where a program goes on after a wait
+  private final ApplicationEventPublisher events;
 
   public PaymentService(Handlers handlers, Transactions transactions, AuditLog audit,
-                        @Qualifier("applicationTaskExecutor") Executor executor) {
+                        @Qualifier("applicationTaskExecutor") Executor executor,
+                        ApplicationEventPublisher events) {
     this.handlers = handlers;
     this.transactions = transactions;
     this.audit = audit;
     this.executor = executor;
+    this.events = events;
   }
 
   /** The whole use case in the method's transaction: a refusal is an exception, and Spring rolls back. */
@@ -116,6 +121,17 @@ public class PaymentService {
     return CompletableFuture.completedFuture(run(Fx.<Receipt>top().handler(blocking())
         .handler(handlers.refusing()).handler(handlers.clock()).handler(handlers.accounts())
         .handle(Payments.payConfirmed(from, to, amount, confirmation))));
+  }
+
+  /**
+   * What a use case tells of is published as Spring's events: the handler of `Events` is the publisher. Who
+   * listens, and when — at once, or after the commit — is Spring's to say, with its own annotations.
+   */
+  @Transactional
+  public Receipt payAndTell(String from, String to, long amount, boolean fails) {
+    return run(Fx.<Receipt>top().handler(handlers.refusing()).handler(handlers.clock()).handler(handlers.accounts())
+        .handler(Events.emit.to(events::publishEvent))
+        .handle(fails ? Payments.tellAndFail(from, to, amount) : Payments.payAndTell(from, to, amount)));
   }
 
   private static String said(Optional<Receipt> receipt) {

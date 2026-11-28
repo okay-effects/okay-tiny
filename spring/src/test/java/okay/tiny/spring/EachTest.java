@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationHandler;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -96,5 +99,29 @@ class EachTest {
     assertThrows(IllegalArgumentException.class, () -> run(Fx.<Void>top().handler(bank.accounts())
         .handler(Seen.timed(registry, Accounts.class)).handle(perform(new Accounts.Move("ann", "bob", -1)))));
     assertEquals(2, registry.timer("okay.tiny.operation", "effect", "Accounts", "operation", "Move").count());
+  }
+
+  /** An observation is what Spring Boot makes metrics and traces of: one for each operation, with how it ended. */
+  @Test
+  void everyOperationOfAnEffectIsAnObservation() {
+    Bank bank = new Bank();
+    List<String> stopped = new ArrayList<>();
+    ObservationRegistry registry = ObservationRegistry.create();
+    registry.observationConfig().observationHandler(new ObservationHandler<Observation.Context>() {
+      @Override public boolean supportsContext(Observation.Context context) { return true; }
+
+      @Override public void onStop(Observation.Context context) {
+        stopped.add(context.getContextualName() + " " + context.getLowCardinalityKeyValue("outcome").getValue());
+      }
+    });
+    run(Fx.<List<Long>>top().handler(bank.accounts()).handler(Seen.observed(registry, Accounts.class))
+        .handle(twiceThenMoveThenAgain()));
+    assertEquals(List.of("Accounts.Balance answered", "Accounts.Balance answered", "Accounts.Move answered",
+        "Accounts.Balance answered"), stopped);
+
+    stopped.clear();
+    assertThrows(IllegalArgumentException.class, () -> run(Fx.<Void>top().handler(bank.accounts())
+        .handler(Seen.observed(registry, Accounts.class)).handle(perform(new Accounts.Move("ann", "bob", -1)))));
+    assertEquals(List.of("Accounts.Move not answered"), stopped);
   }
 }
