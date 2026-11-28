@@ -77,7 +77,7 @@ class TckTest {
 
   /** Not its own: asked again outside, and the rest goes on with what that answered. */
   static <X, F, S, B, R extends F> Case<F, S, B, R> pass(Op<X, F> op) {
-    return on(op, (state, k) -> Fx.<X, F, R>perform(op).flatMap(answer -> k.apply(answer, state)));
+    return on(op, (state, k) -> perform(op).flatMap(answer -> k.apply(answer, state)));
   }
 
   record Summed(int sum, int value) {}
@@ -140,9 +140,9 @@ class TckTest {
   static <R extends Log & Store & Fail & Choose> Comp<Integer, R> build(T t) {
     return switch (t) {
       case Pure pure -> pure(pure.n());
-      case Tell tell -> Fx.<Void, Log, R>perform(new Log.TellOp(tell.e(), tell.n())).map(done -> tell.n());
+      case Tell tell -> perform(new Log.TellOp(tell.e(), tell.n())).map(done -> tell.n());
       case Get get -> perform(new Store.GetOp(get.e()));
-      case Put put -> Fx.<Void, Store, R>perform(new Store.PutOp(put.e(), put.n())).map(done -> put.n());
+      case Put put -> perform(new Store.PutOp(put.e(), put.n())).map(done -> put.n());
       case Among among -> perform(new Choose.AmongOp(among.ns()));
       case Raise raise -> perform(new Fail.RaiseOp(raise.e(), raise.n()));
       case Seq seq -> TckTest.<R>build(seq.a()).flatMap(first -> build(seq.b()));

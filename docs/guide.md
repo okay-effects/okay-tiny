@@ -310,8 +310,8 @@ That is the shape of a transaction (commit after the rest), a timer, a retry.
 gave:
 
 ```java
-Comp<String, Std.Choice> outfit = Std.<String, Std.Choice>choose(List.of("tea", "cup")).flatMap(sku ->
-    Std.<Integer, Std.Choice>choose(List.of(1, 2)).map(qty -> qty + " " + sku));
+Comp<String, Std.Choice> outfit = choose(List.of("tea", "cup")).flatMap(sku ->
+    choose(List.of(1, 2)).map(qty -> qty + " " + sku));
 
 run(Fx.<List<String>>top().handler(all()).handle(outfit)); // [1 tea, 2 tea, 1 cup, 2 cup]
 ```
@@ -496,9 +496,9 @@ written as a recursion each time:
 
 ```java
 static <R extends Count & Log> Comp<Integer, R> basket(List<String> items) {
-  return Std.<String, R>forEach(items, StdTest::<R>take)
+  return forEach(items, StdTest::<R>take)
       .flatMap(x -> Count.state.get())
-      .flatMap(sum -> Std.<R>when(sum > 5, Log.emit.tell("heavy")).map(x -> sum));
+      .flatMap(sum -> when(sum > 5, Log.emit.tell("heavy")).map(x -> sum));
 }
 
 static <R extends Count & Log> Comp<Void, R> take(String item) {
@@ -509,8 +509,8 @@ static <R extends Count & Log> Comp<Void, R> take(String item) {
 Each is a program: nothing of a body is run when it is made, and a long loop takes no stack. A body may ask
 less than the whole does (`length` only tells; `lengths` also has a state). Under a rest gone on with twice
 each way goes through the items from where it was, with what it had collected (`StdTest.aLoopInEveryWay`).
-Where one of them is what a method returns, javac infers its types; where a chain begins with it, they are
-said: `Std.<String, R>forEach(..).flatMap(..)`.
+javac infers their types, where a chain begins with one too: a row inferred narrow there widens at the
+`flatMap`. Only a value's type that nothing but a lambda could say is said (`Async.<Long, R>await(done -> ..)`).
 
 ## 12. An entry point of an application
 

@@ -159,7 +159,7 @@ class AsyncTest {
   @Test
   void aFailureAsAValue() {
     IllegalStateException down = new IllegalStateException("down");
-    Comp<String, Async> program = Fx.<Ended<Integer>, Async, Async>perform(new Async.Await<>(failing(down)))
+    Comp<String, Async> program = perform(new Async.Await<>(failing(down)))
         .map(ended -> ended.failure() == null ? "ok" : "failed: " + ended.failure().getMessage());
     assertEquals("failed: down", future(program).join());
   }
@@ -445,8 +445,8 @@ class AsyncTest {
   void aCancellingTakenAsAValue() {
     Prices prices = new Prices();
     End<String> end = new End<>();
-    Comp<String, Async> program = Fx.<Ended<Integer>, Async, Async>perform(new Async.Await<>(prices.of("a")))
-        .flatMap(first -> Fx.<Ended<Integer>, Async, Async>perform(new Async.Await<>(prices.of("b")))
+    Comp<String, Async> program = perform(new Async.Await<>(prices.of("a")))
+        .flatMap(first -> perform(new Async.Await<>(prices.of("b")))
             .map(second -> (first.failure() instanceof CancellationException ? "cancelled" : "ok") + ", then "
                 + (second.failure() instanceof CancellationException ? "cancelled" : "ok")));
     Runnable cancel = start(program, end);

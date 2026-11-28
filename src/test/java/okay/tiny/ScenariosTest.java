@@ -205,7 +205,7 @@ class ScenariosTest {
   void whatIsToBeClosedIsClosedWhenThePartEnds() {
     var log = new ArrayList<String>();
     Comp<String, Object> inOrder = ensuring(
-        ensuring(Fx.<String, Object>pure("in").map(x -> { log.add(x); return x; }), () -> log.add("inner closed")),
+        ensuring(pure("in").map(x -> { log.add(x); return x; }), () -> log.add("inner closed")),
         () -> log.add("outer closed")).map(x -> { log.add("after"); return x; });
     assertEquals("in", run(inOrder));
     assertEquals(List.of("in", "inner closed", "outer closed", "after"), log);

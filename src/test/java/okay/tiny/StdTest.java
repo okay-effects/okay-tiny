@@ -78,7 +78,7 @@ class StdTest {
   }
 
   static <R extends Log & Choice> Comp<Integer, R> toldOnEachWay() {
-    return Log.emit.<R>tell("before").flatMap(told -> Std.<Integer, R>choose(List.of(1, 2)))
+    return Log.emit.<R>tell("before").flatMap(told -> choose(List.of(1, 2)))
         .flatMap(n -> Log.emit.<R>tell("way " + n).map(told -> n));
   }
 
@@ -92,8 +92,8 @@ class StdTest {
 
   @Test
   void everyWay() {
-    Comp<String, Choice> pairs = Std.<String, Choice>choose(List.of("a", "b")).flatMap(letter ->
-        Std.<Integer, Choice>choose(List.of(1, 2)).map(digit -> letter + digit));
+    Comp<String, Choice> pairs = choose(List.of("a", "b")).flatMap(letter ->
+        choose(List.of(1, 2)).map(digit -> letter + digit));
     assertEquals(List.of("a1", "a2", "b1", "b2"), run(Fx.<List<String>>top().handler(all()).handle(pairs)));
   }
 
@@ -128,16 +128,16 @@ class StdTest {
   }
 
   static <R extends Count & Choice> Comp<Integer, R> countedWay() {
-    return Std.<Boolean, R>choose(List.of(true, false)).flatMap(way -> Count.state.update(n -> n + 1))
+    return choose(List.of(true, false)).flatMap(way -> Count.state.update(n -> n + 1))
         .flatMap(x -> Count.state.get());
   }
 
   // ---- the usual shapes of a program
 
   static <R extends Count & Log> Comp<Integer, R> basket(List<String> items) {
-    return Std.<String, R>forEach(items, StdTest::<R>take)
+    return forEach(items, StdTest::<R>take)
         .flatMap(x -> Count.state.get())
-        .flatMap(sum -> Std.<R>when(sum > 5, Log.emit.tell("heavy")).map(x -> sum));
+        .flatMap(sum -> when(sum > 5, Log.emit.tell("heavy")).map(x -> sum));
   }
 
   static <R extends Count & Log> Comp<Void, R> take(String item) {
@@ -177,7 +177,7 @@ class StdTest {
 
   @Test
   void oneThenTheOtherAndAValueOfBoth() {
-    Comp<String, Given> both = zip(Given.env.ask(), Fx.<String, Given>pure("x"),
+    Comp<String, Given> both = zip(Given.env.ask(), pure("x"),
         (n, word) -> word + n);
     assertEquals("x7", run(Fx.<String>top().handler(Given.env.given(7)).handle(both)));
   }
@@ -203,7 +203,7 @@ class StdTest {
   @Test
   void aLoopInEveryWay() {
     Comp<List<String>, Choice> words = collect(List.of("a", "b"),
-        letter -> Std.<Integer, Choice>choose(List.of(1, 2)).map(digit -> letter + digit));
+        letter -> choose(List.of(1, 2)).map(digit -> letter + digit));
     assertEquals(List.of(List.of("a1", "b1"), List.of("a1", "b2"), List.of("a2", "b1"), List.of("a2", "b2")),
         run(Fx.<List<List<String>>>top().handler(all()).handle(words)));
   }

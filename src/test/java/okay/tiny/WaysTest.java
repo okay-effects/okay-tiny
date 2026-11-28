@@ -89,7 +89,7 @@ class WaysTest {
         case 0 -> asks;
         case 1 -> asks.map(x -> x);
         case 2 -> asks.flatMap(Fx::pure);
-        default -> Fx.<Integer, Object>pure(0).flatMap(none -> asks);
+        default -> pure(0).flatMap(none -> asks);
       };
     }
 
@@ -98,19 +98,19 @@ class WaysTest {
         case Lit lit -> switch (way.nextInt(3)) {
           case 0 -> pure(lit.n);
           case 1 -> defer(() -> pure(lit.n));
-          default -> Fx.<Integer, Object>pure(lit.n).map(x -> x);
+          default -> pure(lit.n).map(x -> x);
         };
         case Note note -> defer(() -> {
           notes.add("note " + note.id);
           return pure(note.id);
         });
-        case Get get -> asked(any(Fx.<Integer, St, St>perform(new St.Get())));
-        case Put put -> asked(any(Fx.<Integer, St, St>perform(new St.Put(put.n))));
-        case Pick pick -> asked(any(Fx.<Integer, Ch, Ch>perform(new Ch.Pick(pick.one, pick.other))));
-        case Miss miss -> asked(any(Fx.<Integer, Fl, Fl>perform(new Fl.Miss())));
+        case Get get -> asked(any(perform(new St.Get())));
+        case Put put -> asked(any(perform(new St.Put(put.n))));
+        case Pick pick -> asked(any(perform(new Ch.Pick(pick.one, pick.other))));
+        case Miss miss -> asked(any(perform(new Fl.Miss())));
         case Boom boom -> way.nextBoolean()
             ? defer(() -> { throw new IllegalStateException("boom"); })
-            : Fx.<Integer, Object>pure(0).map(x -> { throw new IllegalStateException("boom"); });
+            : pure(0).map(x -> { throw new IllegalStateException("boom"); });
         case Seq seq -> {
           Comp<Integer, Object> first = of(seq.first), then = of(seq.then);
           yield way.nextBoolean() ? first.flatMap(x -> then) : first.flatMap(x -> defer(() -> then));
@@ -148,7 +148,7 @@ class WaysTest {
         case 0 -> on(put, (s, k) -> k.apply(s, put.state));
         case 1 -> on(put, (s, k) -> k.apply(s, put.state).flatMap(Fx::pure));
         case 2 -> keep(put, (s, k) -> k.apply(s, put.state));
-        default -> on(put, (s, k) -> Fx.<Integer, Object>pure(0).flatMap(none -> k.apply(s, put.state)));
+        default -> on(put, (s, k) -> pure(0).flatMap(none -> k.apply(s, put.state)));
       };
     });
   }
