@@ -49,7 +49,7 @@ other program.
 | `T x = $(p); rest` | `bind(p, (T x) -> { rest })` |
 | `$(p); rest` | `bind(p, ignored -> { rest })` |
 | `f($(p), $(q))` in any statement | `bind(p, a -> bind(q, b -> { .. f(a, b) .. }))`: every `$` of a statement first, in the order written |
-| `if (c) { .. $ .. } else { .. } rest` | the `if` as a program, then `rest`; where a branch has a `return`, `rest` is a part of each branch |
+| `if (c) { .. $ .. } else { .. } rest` | the `if` as a program, then `rest`; where a branch has a `return`, `rest` is a function made before the `if`, which the branches that go on call |
 | `for (T x : items) { .. $ .. } rest` | `bind(forEach(items, (T x) -> { .. }), ignored -> { rest })` |
 | `try { .. $ .. } finally { f } rest` | `bind(ensuring(.., () -> { f }), ignored -> { rest })` |
 | the whole body | `return defer(() -> { .. });` |
