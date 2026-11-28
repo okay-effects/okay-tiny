@@ -53,8 +53,8 @@ class AsyncTest {
 
   /** One price, then two at once. */
   static <R extends Async> Comp<Integer, R> total(Work<Integer> a, Work<Integer> b, Work<Integer> c) {
-    return Async.<Integer, R>await(a).flatMap(first ->
-        Async.<List<Integer>, R>await(all(List.of(b, c))).map(two -> first + two.get(0) + two.get(1)));
+    return await(a).flatMap(first ->
+        await(all(List.of(b, c))).map(two -> first + two.get(0) + two.get(1)));
   }
 
   @Test
@@ -91,7 +91,7 @@ class AsyncTest {
   @Test
   void theRestGoesOnOnTheThreadThatEndedTheWork() throws Exception {
     Prices prices = new Prices();
-    CompletableFuture<String> where = future(Async.<Integer, Async>await(prices.of("a"))
+    CompletableFuture<String> where = future(await(prices.of("a"))
         .map(price -> Thread.currentThread().getName()));
     Thread other = new Thread(() -> prices.pending.get(0).value(1), "the one that answered");
     other.start();
@@ -112,7 +112,7 @@ class AsyncTest {
   }
 
   static <R extends Async & Count> Comp<Integer, R> countedPrice(Work<Integer> price) {
-    return Count.state.update(n -> n + 1).flatMap(x -> Async.<Integer, R>await(price))
+    return Count.state.update(n -> n + 1).flatMap(x -> await(price))
         .flatMap(p -> Count.state.update(n -> n + p)).map(x -> 0);
   }
 
@@ -124,7 +124,7 @@ class AsyncTest {
     Prices prices = new Prices();
     List<String> log = new ArrayList<>();
     End<Integer> price = new End<>();
-    start(ensuring(Async.<Integer, Async>await(prices.of("a")), () -> log.add("closed")), price);
+    start(ensuring(await(prices.of("a")), () -> log.add("closed")), price);
     assertEquals(List.of(), log);
     prices.pending.get(0).value(7);
     assertEquals(7, price.value);
@@ -136,13 +136,13 @@ class AsyncTest {
     IllegalStateException down = new IllegalStateException("down");
     List<String> log = new ArrayList<>();
 
-    Comp<Integer, Async> part = ensuring(Async.<Integer, Async>await(failing(down)), () -> log.add("closed"));
+    Comp<Integer, Async> part = ensuring(await(failing(down)), () -> log.add("closed"));
     assertSame(down, assertThrows(IllegalStateException.class,
         () -> run(Fx.<Integer>top().handler(blocking()).handle(part))));
     assertEquals(List.of("closed"), log);
 
     Prices prices = new Prices();
-    Comp<Integer, Async> later = ensuring(Async.<Integer, Async>await(prices.of("a")), () -> log.add("closed later"));
+    Comp<Integer, Async> later = ensuring(await(prices.of("a")), () -> log.add("closed later"));
     End<Integer> failed = new End<>();
     start(later, failed);
     prices.pending.get(0).failure(down);
@@ -170,10 +170,10 @@ class AsyncTest {
     IllegalStateException down = new IllegalStateException("no connection");
     Work<Integer> broken = done -> { throw down; };
     End<Integer> end = new End<>();
-    start(Async.<Integer, Async>await(broken), end);
+    start(await(broken), end);
     assertSame(down, end.failure);
     assertSame(down, assertThrows(IllegalStateException.class,
-        () -> run(Fx.<Integer>top().handler(blocking()).handle(Async.<Integer, Async>await(broken)))));
+        () -> run(Fx.<Integer>top().handler(blocking()).handle(await(broken)))));
   }
 
   /** A failure of the program itself, after a wait, is told to its end too: nothing is thrown at who called back. */
@@ -182,7 +182,7 @@ class AsyncTest {
     Prices prices = new Prices();
     IllegalStateException bug = new IllegalStateException("bug");
     End<Integer> end = new End<>();
-    start(Async.<Integer, Async>await(prices.of("a")).map(price -> { throw bug; }), end);
+    start(await(prices.of("a")).map(price -> { throw bug; }), end);
     prices.pending.get(0).value(1);                           // does not throw here
     assertSame(bug, end.failure);
   }
@@ -192,7 +192,7 @@ class AsyncTest {
   void aSecondCallIsNotHeard() {
     Prices prices = new Prices();
     End<Integer> end = new End<>();
-    start(Async.<Integer, Async>await(prices.of("a")).map(price -> price + 1), end);
+    start(await(prices.of("a")).map(price -> price + 1), end);
     prices.pending.get(0).value(1);
     prices.pending.get(0).value(100);
     prices.pending.get(0).failure(new IllegalStateException("late"));
@@ -237,11 +237,11 @@ class AsyncTest {
   @Test
   void twoProgramsSideBySide() {
     Prices prices = new Prices();
-    Comp<Integer, Async> one = Async.<Integer, Async>await(prices.of("a")).flatMap(a ->
-        Async.<Integer, Async>await(prices.of("a2")).map(b -> a + b));
-    Comp<Integer, Async> other = Async.<Integer, Async>await(prices.of("b")).map(b -> b * 10);
+    Comp<Integer, Async> one = await(prices.of("a")).flatMap(a ->
+        await(prices.of("a2")).map(b -> a + b));
+    Comp<Integer, Async> other = await(prices.of("b")).map(b -> b * 10);
     End<List<Integer>> end = new End<>();
-    start(Async.<List<Integer>, Async>await(all(List.of(work(one), work(other)))), end);
+    start(await(all(List.of(work(one), work(other)))), end);
     assertEquals(List.of("a", "b"), prices.asked);            // both have begun
     prices.pending.get(1).value(4);                           // the other ends first
     prices.pending.get(0).value(1);
@@ -259,7 +259,7 @@ class AsyncTest {
   }
 
   static <R extends Async> Comp<Integer, R> counting(int from, int to) {
-    return from == to ? pure(from) : Async.<Integer, R>await(ready(from + 1)).flatMap(next -> counting(next, to));
+    return from == to ? pure(from) : await(ready(from + 1)).flatMap(next -> counting(next, to));
   }
 
   @Test
@@ -278,7 +278,7 @@ class AsyncTest {
   }
 
   static <R extends Async> Comp<Long, R> sum(int left, long sum, Work<Long> work) {
-    return left == 0 ? pure(sum) : Async.<Long, R>await(work).flatMap(one -> sum(left - 1, sum + one, work));
+    return left == 0 ? pure(sum) : await(work).flatMap(one -> sum(left - 1, sum + one, work));
   }
 
   /**
@@ -327,13 +327,13 @@ class AsyncTest {
   @Test
   void aStageIsAWorkAndAProgramAFuture() {
     CompletableFuture<Integer> price = new CompletableFuture<>();
-    CompletableFuture<Integer> twice = future(Async.<Integer, Async>await(stage(() -> price)).map(p -> p * 2));
+    CompletableFuture<Integer> twice = future(await(stage(() -> price)).map(p -> p * 2));
     assertFalse(twice.isDone());
     price.complete(21);
     assertEquals(42, twice.join());
 
     IllegalStateException down = new IllegalStateException("down");
-    CompletableFuture<Integer> failed = future(Async.<Integer, Async>await(stage(() -> CompletableFuture.supplyAsync(
+    CompletableFuture<Integer> failed = future(await(stage(() -> CompletableFuture.supplyAsync(
         () -> { throw down; }))));
     assertSame(down, assertThrows(CompletionException.class, failed::join).getCause());
   }
@@ -347,8 +347,8 @@ class AsyncTest {
     Prices prices = new Prices();
     List<String> log = new ArrayList<>();
     End<Integer> end = new End<>();
-    Runnable cancel = start(ensuring(Async.<Integer, Async>await(prices.of("a")), () -> log.add("closed"))
-        .flatMap(a -> Async.<Integer, Async>await(prices.of("b"))), end);
+    Runnable cancel = start(ensuring(await(prices.of("a")), () -> log.add("closed"))
+        .flatMap(a -> await(prices.of("b"))), end);
     assertEquals(List.of(), prices.stopped);
 
     cancel.run();
@@ -369,9 +369,9 @@ class AsyncTest {
     Prices prices = new Prices();
     End<Integer> end = new End<>();
     Runnable[] cancel = new Runnable[1];
-    Comp<Integer, Async> program = Async.<Integer, Async>await(prices.of("a")).flatMap(a -> {
+    Comp<Integer, Async> program = await(prices.of("a")).flatMap(a -> {
       cancel[0].run();                                        // while the program runs, between its waits
-      return Async.<Integer, Async>await(prices.of("b"));
+      return await(prices.of("b"));
     });
     cancel[0] = start(program, end);
     prices.pending.get(0).value(1);
@@ -384,7 +384,7 @@ class AsyncTest {
   void aProgramThatHasEndedIsNotCancelled() {
     Prices prices = new Prices();
     End<Integer> end = new End<>();
-    Runnable cancel = start(Async.<Integer, Async>await(prices.of("a")), end);
+    Runnable cancel = start(await(prices.of("a")), end);
     prices.pending.get(0).value(1);
     cancel.run();
     assertEquals(1, end.value);
@@ -403,7 +403,7 @@ class AsyncTest {
       cancel[0].run();                                        // cancelled while this work is being started
       done.whenCancelled(() -> log.add("stopped"));
     };
-    cancel[0] = start(Async.<Integer, Async>await(prices.of("a")).flatMap(a -> Async.<Integer, Async>await(slowToSay)),
+    cancel[0] = start(await(prices.of("a")).flatMap(a -> await(slowToSay)),
         end);
     prices.pending.get(0).value(1);
     assertEquals(List.of("stopped"), log);
@@ -415,7 +415,7 @@ class AsyncTest {
   void manyAtOnceCancelledStopsEachThatHasNotEnded() {
     Prices prices = new Prices();
     End<List<Integer>> end = new End<>();
-    Runnable cancel = start(Async.<List<Integer>, Async>await(
+    Runnable cancel = start(await(
         all(List.of(prices.of("a"), prices.of("b"), prices.of("c")))),
         end);
     prices.pending.get(1).value(2);                           // b has ended
@@ -430,10 +430,10 @@ class AsyncTest {
   void programsSideBySideAreCancelledTogether() {
     Prices prices = new Prices();
     List<String> log = new ArrayList<>();
-    Comp<Integer, Async> one = ensuring(Async.<Integer, Async>await(prices.of("a")), () -> log.add("one closed"));
-    Comp<Integer, Async> other = ensuring(Async.<Integer, Async>await(prices.of("b")), () -> log.add("other closed"));
+    Comp<Integer, Async> one = ensuring(await(prices.of("a")), () -> log.add("one closed"));
+    Comp<Integer, Async> other = ensuring(await(prices.of("b")), () -> log.add("other closed"));
     End<List<Integer>> end = new End<>();
-    Runnable cancel = start(Async.<List<Integer>, Async>await(all(List.of(work(one), work(other)))), end);
+    Runnable cancel = start(await(all(List.of(work(one), work(other)))), end);
     cancel.run();
     assertEquals(List.of("a", "b"), prices.stopped);
     assertEquals(List.of("one closed", "other closed"), log);
@@ -464,7 +464,7 @@ class AsyncTest {
     Work<Integer> price = done -> { prices.of("a").start(done); started.countDown(); };
     Thread waits = new Thread(() -> {
       try {
-        run(Fx.<Integer>top().handler(blocking()).handle(Async.<Integer, Async>await(price)));
+        run(Fx.<Integer>top().handler(blocking()).handle(await(price)));
       } catch (Throwable failure) {
         thrown.set(failure);
       }
@@ -482,13 +482,13 @@ class AsyncTest {
   @Test
   void aFutureCancelledCancelsItsProgramAndAStage() {
     Prices prices = new Prices();
-    CompletableFuture<Integer> price = future(Async.<Integer, Async>await(prices.of("a")));
+    CompletableFuture<Integer> price = future(await(prices.of("a")));
     assertTrue(price.cancel(true));
     assertEquals(List.of("a"), prices.stopped);
 
     CompletableFuture<Integer> stage = new CompletableFuture<>();
     End<Integer> end = new End<>();
-    Runnable cancel = start(Async.<Integer, Async>await(stage(() -> stage)), end);
+    Runnable cancel = start(await(stage(() -> stage)), end);
     cancel.run();
     assertTrue(stage.isCancelled());
     assertTrue(end.failure instanceof CancellationException);
@@ -508,7 +508,7 @@ class AsyncTest {
         var pending = new java.util.concurrent.atomic.AtomicReference<Done<Integer>>();
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         CompletableFuture<Object> end = new CompletableFuture<>();
-        Runnable cancel = start(Async.<Integer, Async>await(pending::set), Done.of(
+        Runnable cancel = start(await(pending::set), Done.of(
             value -> { calls.incrementAndGet(); end.complete(value); },
             why -> { calls.incrementAndGet(); end.complete(why); }));
         var ends = other.submit(() -> pending.get().value(7));
@@ -532,7 +532,7 @@ class AsyncTest {
   void theFirstOfSeveral() {
     Prices prices = new Prices();
     End<Integer> end = new End<>();
-    start(Async.<Integer, Async>await(first(List.of(prices.of("a"), prices.of("b"), prices.of("c")))), end);
+    start(await(first(List.of(prices.of("a"), prices.of("b"), prices.of("c")))), end);
     assertEquals(List.of("a", "b", "c"), prices.asked);       // all started
     prices.pending.get(1).value(2);
     assertEquals(2, end.value);
@@ -548,7 +548,7 @@ class AsyncTest {
     Prices prices = new Prices();
     IllegalStateException down = new IllegalStateException("down");
     End<Integer> end = new End<>();
-    start(Async.<Integer, Async>await(first(List.of(prices.of("a"), prices.of("b")))), end);
+    start(await(first(List.of(prices.of("a"), prices.of("b")))), end);
     prices.pending.get(0).failure(down);
     assertSame(down, end.failure);
     assertEquals(List.of("b"), prices.stopped);
@@ -563,14 +563,14 @@ class AsyncTest {
     assertEquals(7, end.value);
     assertEquals(List.of("a"), prices.asked);
     assertEquals(List.of("a"), prices.stopped);
-    assertThrows(IllegalArgumentException.class, () -> Async.<Integer>first(List.of()));
+    assertThrows(IllegalArgumentException.class, () -> first(List.of()));
   }
 
   @Test
   void theFirstOfSeveralCancelledStopsThemAll() {
     Prices prices = new Prices();
     End<Integer> end = new End<>();
-    Runnable cancel = start(Async.<Integer, Async>await(first(List.of(prices.of("a"), prices.of("b")))), end);
+    Runnable cancel = start(await(first(List.of(prices.of("a"), prices.of("b")))), end);
     cancel.run();
     assertEquals(List.of("a", "b"), prices.stopped);
     assertTrue(end.failure instanceof CancellationException);
@@ -581,11 +581,11 @@ class AsyncTest {
   void theFirstOfTwoPrograms() {
     Prices prices = new Prices();
     List<String> log = new ArrayList<>();
-    Comp<String, Async> slow = ensuring(Async.<Integer, Async>await(prices.of("slow")).map(p -> "slow " + p),
+    Comp<String, Async> slow = ensuring(await(prices.of("slow")).map(p -> "slow " + p),
         () -> log.add("slow closed"));
-    Comp<String, Async> quick = Async.<Integer, Async>await(prices.of("quick")).map(p -> "quick " + p);
+    Comp<String, Async> quick = await(prices.of("quick")).map(p -> "quick " + p);
     End<String> end = new End<>();
-    start(Async.<String, Async>await(first(List.of(work(slow), work(quick)))), end);
+    start(await(first(List.of(work(slow), work(quick)))), end);
     prices.pending.get(1).value(3);
     assertEquals("quick 3", end.value);
     assertEquals(List.of("slow"), prices.stopped);
@@ -599,7 +599,7 @@ class AsyncTest {
     Prices prices = new Prices();
     Prices limits = new Prices();
     End<Integer> inTime = new End<>();
-    start(Async.<Integer, Async>await(within(prices.of("a"), limits.of("limit"))), inTime);
+    start(await(within(prices.of("a"), limits.of("limit"))), inTime);
     prices.pending.get(0).value(5);
     assertEquals(5, inTime.value);
     assertEquals(List.of("limit"), limits.stopped);
@@ -607,7 +607,7 @@ class AsyncTest {
 
     List<String> log = new ArrayList<>();
     End<Integer> late = new End<>();
-    start(ensuring(Async.<Integer, Async>await(within(prices.of("b"), limits.of("limit 2"))), () -> log.add("closed")),
+    start(ensuring(await(within(prices.of("b"), limits.of("limit 2"))), () -> log.add("closed")),
         late);
     limits.pending.get(1).value(0);                           // the limit ends first
     assertTrue(late.failure instanceof TimedOut, String.valueOf(late.failure));
@@ -621,16 +621,16 @@ class AsyncTest {
   @Test
   void aWorkWithinATime() throws Exception {
     Prices prices = new Prices();
-    CompletableFuture<Integer> late = future(Async.<Integer, Async>await(
+    CompletableFuture<Integer> late = future(await(
         within(prices.of("never"), java.time.Duration.ofMillis(30))));
     Throwable why = assertThrows(java.util.concurrent.ExecutionException.class,
         () -> late.get(10, TimeUnit.SECONDS)).getCause();
     assertTrue(why instanceof TimedOut, String.valueOf(why));
     assertEquals(List.of("never"), prices.stopped);
 
-    assertEquals(4, future(Async.<Integer, Async>await(within(ready(4), java.time.Duration.ofSeconds(30))))
+    assertEquals(4, future(await(within(ready(4), java.time.Duration.ofSeconds(30))))
         .get(10, TimeUnit.SECONDS));
-    assertEquals("after", future(Async.<Void, Async>await(after(java.time.Duration.ofMillis(10))).map(none -> "after"))
+    assertEquals("after", future(await(after(java.time.Duration.ofMillis(10))).map(none -> "after"))
         .get(10, TimeUnit.SECONDS));
   }
 
@@ -638,7 +638,7 @@ class AsyncTest {
   @Test
   void aTimerCancelled() throws Exception {
     End<Void> end = new End<>();
-    Runnable cancel = start(Async.<Void, Async>await(after(java.time.Duration.ofSeconds(60))), end);
+    Runnable cancel = start(await(after(java.time.Duration.ofSeconds(60))), end);
     assertFalse(end.called());
     cancel.run();
     assertTrue(end.failure instanceof CancellationException);
@@ -649,7 +649,7 @@ class AsyncTest {
   @Test
   void aLimitUnderTheHandlerThatWaits() {
     Prices prices = new Prices();
-    Comp<Integer, Async> program = Async.<Integer, Async>await(within(prices.of("never"),
+    Comp<Integer, Async> program = await(within(prices.of("never"),
         java.time.Duration.ofMillis(30)));
     assertThrows(TimedOut.class, () -> run(Fx.<Integer>top().handler(blocking()).handle(program)));
     assertEquals(List.of("never"), prices.stopped);

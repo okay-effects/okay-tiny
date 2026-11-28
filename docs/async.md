@@ -31,8 +31,8 @@ Work<Integer> ready = done -> done.value(4);                                    
 
 ```java
 static <R extends Async> Comp<Integer, R> total(Work<Integer> a, Work<Integer> b, Work<Integer> c) {
-  return Async.<Integer, R>await(a).flatMap(first ->
-      Async.<List<Integer>, R>await(all(List.of(b, c))).map(two -> first + two.get(0) + two.get(1)));
+  return await(a).flatMap(first ->
+      await(all(List.of(b, c))).map(two -> first + two.get(0) + two.get(1)));
 }
 ```
 
