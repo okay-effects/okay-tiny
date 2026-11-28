@@ -241,7 +241,8 @@ class ScenariosTest {
           }),
           () -> log.add("outer"));
       Comp<String, Object> around = ensuring(Fx.<String>top().handler(handler).handle(opened), () -> log.add("around"));
-      assertEquals("the inner closing fails", assertThrows(IllegalStateException.class, () -> run(around)).getMessage());
+      IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> run(around));
+      assertEquals("the inner closing fails", thrown.getMessage());
       assertEquals(List.of("inner", "outer", "around"), log);
     }
   }
