@@ -42,6 +42,10 @@ public final class Fx {
     @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
       return new Asking<>(op, next);
     }
+    /** And with map: the answer's value, of the function, is what follows it. */
+    @Override public <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> f) {
+      return new Asking<A, B, Q>(op, answer -> new Pure<>(f.apply(answer)));
+    }
     @Override public Comp<A, R> given(A answer) { return new Pure<>(answer); }
   }
   /** An operation asked, and the program of its answer: the node a free monad is named for. */

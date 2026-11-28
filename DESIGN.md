@@ -1,6 +1,6 @@
 # The design, and why
 
-The kernel is `src/main/java/okay/tiny/Fx.java`, 423 lines of code. This page records what was decided, what in
+The kernel is `src/main/java/okay/tiny/Fx.java`, 426 lines of code. This page records what was decided, what in
 Java forced the shape of it, what was tried and left, and what an operation costs — so that none of it has to be
 found again.
 
@@ -169,7 +169,7 @@ JMH 1.37, Temurin 21, Apple silicon; ns an operation, each ± under 0.5 (`./grad
 |---|---|
 | `answer`, the handler the innermost of seven | 5.7 |
 | `answer`, the handler the outermost of seven | 6.3 |
-| an answer and two `map` | 17 to 22 |
+| an answer and two `map` | 17.5 |
 | a counter (a state that moves on at every operation), alone | 7.3 |
 | the counter the innermost of seven | 7.6 |
 | the counter the outermost of three | 9.6 |
@@ -204,6 +204,8 @@ alike: two kernels are compared by runs taken in turn, several of each, and by t
 free monad is named for — not a `FlatMap` of a `Perform`. Where the operation is answered in place the machine
 gives the answer to `next` at once: no step is put on the stack and taken off it, and one object less is made.
 An answer cost 10.1 ns and costs 6.9 (the innermost of seven), 15.2 and 12.3 (the outermost).
+`perform(op).map(f)` is that node too — what follows the answer is the value `f` gives of it — and not a
+`Mapped` of a `Perform`: a node and a step less, an answer and two `map` 17.5 ns where it was 21.
 
 **A clause that only goes on is answered in place.** `on(op, (s, k) -> k.apply(answer, next))` gives the machine
 `k` applied, and nothing else: the machine sees that what the clause gave is its own rest gone on with, and
