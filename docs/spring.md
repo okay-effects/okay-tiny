@@ -2,8 +2,8 @@
 
 okay-tiny needs nothing of Spring and Spring nothing of it. This page is what was tried, and it is all run:
 `spring-sample/` is a Spring Boot 3.5 service on Java 21 with a database (H2, through `JdbcTemplate` and
-through JPA), Spring's transactions and a controller; `PaymentServiceTest` and `JpaPaymentServiceTest` start the
-container and check each claim below.
+through JPA), Spring's transactions and a controller; `PaymentServiceTest`, `JpaPaymentServiceTest`,
+`WaitingPaymentTest` and `VirtualThreadsTest` start the container and check each claim below.
 
 ## The shape
 
@@ -14,6 +14,7 @@ container and check each claim below.
 | `PaymentService` | a `@Service` whose methods put the handlers and `run` | yes |
 | `PaymentController` | a `@RestController` that calls the service | yes |
 | `JpaHandlers`, `JpaPaymentService` | the accounts answered through JPA: an entity, a repository | yes |
+| `Confirmations` | a client that answers later, by a callback on a thread of its own: what it gives is a `Work` | yes |
 
 Callers, the container and the controller see an ordinary service. The only new thing is inside its methods.
 
@@ -97,6 +98,57 @@ pass the proxy.
 values (`everyOperationOfAUseCaseIsInTheAuditLog`: `Balance[ann]`, `Move[ann, bob, 30]`, `Now[]`). No aspect,
 and nothing that a private method or a lambda can walk past.
 
+## A use case that waits
+
+`Payments.payConfirmed` moves the money, asks the receiver's bank to confirm — a call that ends later, on
+another thread — and refuses the payment if it does not. It asks `Async`; what waiting means is said at the entry
+point, and there are two.
+
+**The thread waits: `blocking()`.** The use case stays an ordinary `@Transactional` method.
+
+```java
+@Transactional
+public Receipt payConfirmed(String from, String to, long amount, Work<Boolean> confirmation) {
+  return run(Fx.<Receipt>top().handler(blocking()).handler(handlers.refusing()).handler(handlers.clock())
+      .handler(handlers.accounts()).handle(Payments.payConfirmed(from, to, amount, confirmation)));
+}
+```
+
+The program is on one thread from beginning to end, the wait included, so the transaction is there after the
+wait as before it: what was written before the wait is rolled back by a refusal after it
+(`whatWasWrittenBeforeAWaitIsRolledBackByARefusalAfterIt`). This is the one to use.
+
+**With `spring.threads.virtual.enabled=true` that wait holds no thread of the platform.** Every request is then
+on a virtual thread; the program waits on it, the transaction stays bound to it, and the same rollback holds
+(`VirtualThreadsTest`, a real server). On Java 21 this is the whole of asynchrony a servlet service needs: the
+code above, and a property.
+
+**No thread waits: a future.** `Async.future(program)` gives a `CompletableFuture`, and a controller may
+return it — Spring MVC lets the request's thread go and answers when the future has ended; a failure reaches the
+same `@ExceptionHandler` (`aControllerReturnsTheFuture`: 200 with a receipt, 409 with the reason).
+
+```java
+public CompletableFuture<Receipt> payLater(String from, String to, long amount, Work<Boolean> confirmation) {
+  return future(Fx.<Async, Receipt>row().handler(handlers.refusing()).handler(handlers.clock())
+      .handler(handlers.accounts()).handle(later(handlers, from, to, amount, confirmation)));
+}
+
+static <R extends Accounts & Clock & Refuse & Async> Comp<Receipt, R> later(..) {
+  return Payments.<R>confirmed(confirmation)
+      .flatMap(ok -> handlers.transactional(Payments.pay(from, to, amount)));
+}
+```
+
+After the wait the program is on the thread that ended the work — here the client's — where nothing Spring
+bound to the request's thread is. So there is no `@Transactional` on the method: it would have ended when the
+method returned the future. The part that writes is put in `transactional(..)`, a transaction begun and ended on
+the thread that runs that part, **with no wait inside it**
+(`aUseCaseAsAFutureWritesInATransactionOfItsOwnOnTheThreadThatGoesOn`). A wait inside `transactional(part)` under `future` would begin the transaction on one thread and end it on
+another, which Spring's transactions cannot do; under `blocking()` it is fine.
+
+A client that returns a `CompletionStage` — `HttpClient.sendAsync`, a `Mono` by `toFuture()` — is a work in a
+line: `stage(() -> client.sendAsync(request, handler))`.
+
 ## JPA
 
 The accounts have a second handler, `JpaHandlers.accounts()`, over an entity `Account` and a Spring Data
@@ -133,10 +185,6 @@ case Accounts.Move m -> {
 - **`transactional` above is for a rest that is gone on with once.** Its `committed` flag is shared by every
   way of a rest gone on with twice; a part under a handler like `Std.all()` needs a transaction for each way,
   and this one is not that.
-- **Asynchrony.** A use case that asks `Async` inside a transaction is run under `blocking()`: the thread
-  waits, and the transaction is still bound to it. `Async.future` gives a `CompletableFuture`, which a controller
-  may return; after its first wait the program is on another thread, where nothing Spring bound is. Neither is
-  run in the sample.
 - **Reactive stacks.** A program runs on one thread and blocks where a handler blocks. On WebFlux a program
   that reaches a database belongs on a scheduler for blocking work, like any blocking call.
 - **What was not tried:** lazy associations read after the transaction has ended, `@Async`, Spring Security's

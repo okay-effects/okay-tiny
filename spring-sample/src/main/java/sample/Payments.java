@@ -1,7 +1,10 @@
 package sample;
 
+import static okay.tiny.Async.await;
 import static okay.tiny.Fx.*;
 
+import okay.tiny.Async;
+import okay.tiny.Async.Work;
 import okay.tiny.Fx.Comp;
 import okay.tiny.Fx.Op;
 
@@ -42,5 +45,23 @@ public final class Payments {
         .flatMap(moved -> require(false, "the account " + to + " is closed"))
         .flatMap(never -> perform(new Clock.Now()))
         .map(at -> new Receipt(from, to, amount, at));
+  }
+
+  /**
+   * A use case that waits in the middle: the money is moved, the receiver's bank is asked to confirm — a call that
+   * ends later — and unconfirmed, the payment is refused. What waiting means is the handler's.
+   */
+  public static <R extends Accounts & Clock & Refuse & Async> Comp<Receipt, R> payConfirmed(
+      String from, String to, long amount, Work<Boolean> confirmation) {
+    return perform(new Accounts.Move(from, to, amount))
+        .flatMap(moved -> await(confirmation))
+        .flatMap(confirmed -> require(confirmed, "the payment was not confirmed"))
+        .flatMap(ok -> perform(new Clock.Now()))
+        .map(at -> new Receipt(from, to, amount, at));
+  }
+
+  /** The same question asked first: nothing is written until it is answered. */
+  public static <R extends Refuse & Async> Comp<Void, R> confirmed(Work<Boolean> confirmation) {
+    return await(confirmation).flatMap(confirmed -> require(confirmed, "the payment was not confirmed"));
   }
 }
