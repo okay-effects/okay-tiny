@@ -62,4 +62,24 @@ public class LoopBench {
     return run(Fx.<Long>top().handler(prices())
         .handle(Std.iterate(0L, sum -> sum < N, sum -> perform(new Price.Of(0)).map(p -> sum + p))));
   }
+
+  // ---- the usual small idioms
+
+  interface Count { Std.State<Long, Count> state = Std.State.of(Count.class); }
+
+  static <R extends Count> Comp<Long, R> updated(int left) {
+    return left == 0 ? Count.state.get() : Count.state.<R>update(n -> n + 1).flatMap(done -> updated(left - 1));
+  }
+
+  /** A state changed by a function of itself, each turn. */
+  @Benchmark public Object update() {
+    return run(Fx.<Std.Final<Long, Long>>top().handler(Count.state.from(0L)).handle(updated(N)));
+  }
+
+  static Comp<Long, Object> valuesBound(int left, long sum) {
+    return left == 0 ? pure(sum) : Fx.<Long, Object>pure(1L).flatMap(one -> valuesBound(left - 1, sum + one));
+  }
+
+  /** A value, and a function of it that gives the next program: pure(x).flatMap(f). */
+  @Benchmark public Object aValueThenAFunction() { return run(valuesBound(N, 0)); }
 }
