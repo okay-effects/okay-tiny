@@ -121,7 +121,7 @@ used as they are:
 | Effect | Asked with | Handler | The part gives |
 |---|---|---|---|
 | `Choice` | `choose(options)` | `all()` | `List<A>`: every way |
-| `Async` | `await(start)`, `awaitAll(starts)` | `blocking()`; or `start(program)` | `A`; a `CompletableFuture<A>` |
+| `Async` | `await(work)`, `awaitAll(works)` | `blocking()`; or `start(program, done)` | `A`; nothing: `done` is called |
 
 And the usual shapes of a program, so that a loop is not a recursion each time: `forEach`, `collect`, `fold`,
 `iterate`, `when`, `zip`.

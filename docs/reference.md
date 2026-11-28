@@ -74,7 +74,7 @@ handler there with `row()`.
 | `Emit<T, F>` | `Tell` | `.tell(item)` | `.told()`: `Told<T, A>` |
 | `Env<E, F>` | `Ask` | `.ask()` | `.given(value)`: `A` |
 | `Choice` | `Of<X>` | `choose(options)` | `all()`: `List<A>` |
-| `Async` | `Await<X>` | `await(start)`, `awaitAll(starts)` | `blocking()`: `A`; `start(program)`, `start(program, see)`: runs a `Comp<A, Async>`, gives a `CompletableFuture<A>` |
+| `Async` | `Await<X>` holds a `Work<X>` (`done -> ..`), answered with `Ended<X>` | `await(work)`, `awaitAll(works)`; `all(works)`, `work(program)`: works | `blocking()`: `A`; `start(program, done)`, `start(program, done, see)`: runs a `Comp<A, Async>`, calls `done`. At the edge: `stage(() -> stage)`, `future(program)` |
 
 | The shape | |
 |---|---|

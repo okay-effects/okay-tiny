@@ -3,6 +3,7 @@ package okay.tiny;
 import static okay.tiny.Fx.*;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -10,6 +11,10 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -184,27 +189,107 @@ public final class Std {
   }
 
   /**
-   * Work that ends later. Many at once is one operation that holds a list: its handler starts them all before it
-   * waits for any. The answer is the stages, done: `await` reads them, so a failure is thrown in the program, where
-   * what was to be closed is.
+   * Work that ends later. The effect is plain functions: a work is a function given what to call when it has ended,
+   * and the one operation holds it. There is no future, no stage and no thread in the effect; a library's own way to
+   * wait — a `CompletionStage`, a client's callback, a timer — becomes a work in a line (`stage`, at the end).
    */
   public sealed interface Async {
-    record Await<X>(List<Supplier<CompletionStage<X>>> starts)
-        implements Async, Op<List<CompletableFuture<X>>, Async> {}
+    record Await<X>(Work<X> work) implements Async, Op<Ended<X>, Async> {}
   }
 
-  /** The work is started when this is asked, not when the program is made. */
-  public static <X, R extends Async> Comp<X, R> await(Supplier<CompletionStage<X>> start) {
-    return Std.<X, R>awaitAll(List.of(start)).map(all -> all.get(0));
+  /** Given what to call, it starts; nothing is started when it is made. It calls `done` once, from any thread. */
+  @FunctionalInterface
+  public interface Work<X> {
+    void start(Done<X> done);
   }
+
+  /** What a work calls when it has ended: with what it gave, or with why it failed. A second call is not heard. */
+  public interface Done<X> {
+    void value(X value);
+
+    void failure(Throwable why);
+
+    static <X> Done<X> of(Consumer<? super X> value, Consumer<? super Throwable> failure) {
+      return new Done<>() {
+        public void value(X given) { value.accept(given); }
+        public void failure(Throwable why) { failure.accept(why); }
+      };
+    }
+  }
+
+  /** What a work ended with: the answer of `Await`. `await` reads it; a program that wants a failure as a value asks
+   * `Await` itself. */
+  public record Ended<X>(X value, Throwable failure) {
+    /** What it gave; its failure thrown as it was, where it is not a checked one. */
+    public X get() {
+      if (failure == null) return value;
+      if (failure instanceof RuntimeException unchecked) throw unchecked;
+      if (failure instanceof Error error) throw error;
+      throw new CompletionException(failure);
+    }
+  }
+
+  /** The work is started when this is asked, not when the program is made. Its failure is thrown here, in the
+   * program, where what was to be closed is. */
+  public static <X, R extends Async> Comp<X, R> await(Work<X> work) {
+    return Std.<Ended<X>, Async, R>ask(new Async.Await<>(Objects.requireNonNull(work))).map(Ended::get);
+  }
+
+  private static <A, F, R extends F> Comp<A, R> ask(Op<A, F> op) { return perform(op); }
 
   /** All are started, then all waited for: what they gave, in their order; or the first failure, in that order. */
-  public static <X, R extends Async> Comp<List<X>, R> awaitAll(List<Supplier<CompletionStage<X>>> starts) {
-    return perform(new Async.Await<>(List.copyOf(starts))).map(done -> {
-      List<X> given = new ArrayList<>();
-      for (CompletableFuture<X> one : done) given.add(got(one));
-      return Collections.unmodifiableList(given);
-    });
+  public static <X, R extends Async> Comp<List<X>, R> awaitAll(List<Work<X>> works) { return await(all(works)); }
+
+  /**
+   * Many at once is one work, made of the others by a plain function: each is started before any is waited for,
+   * and it ends when the last of them has. The kernel's rule for many at once — one operation that holds them all —
+   * with nothing said to the handler: it waits for one work.
+   */
+  public static <X> Work<List<X>> all(List<Work<X>> works) {
+    List<Work<X>> each = List.copyOf(works);
+    return done -> {
+      int count = each.size();
+      if (count == 0) {
+        done.value(List.of());
+        return;
+      }
+      Object[] given = new Object[count];
+      Throwable[] failed = new Throwable[count];
+      AtomicInteger left = new AtomicInteger(count);
+      for (int i = 0; i < count; i++) {
+        int at = i;
+        Runnable ended = () -> {
+          if (left.decrementAndGet() != 0) return;
+          for (Throwable why : failed) {
+            if (why != null) {
+              done.failure(why);
+              return;
+            }
+          }
+          @SuppressWarnings("unchecked") // each slot holds what its work of X gave
+          List<X> all = (List<X>) Collections.unmodifiableList(Arrays.asList(given));
+          done.value(all);
+        };
+        begin(each.get(at), once(Done.of(value -> { given[at] = value; ended.run(); },
+            why -> { failed[at] = why; ended.run(); })));
+      }
+    };
+  }
+
+  /** The work started; one that throws where it starts is a work that failed. */
+  private static <X> void begin(Work<X> work, Done<X> done) {
+    try {
+      work.start(done);
+    } catch (Throwable thrown) {
+      done.failure(thrown);
+    }
+  }
+
+  /** A `done` that hears its first call only. */
+  private static <X> Done<X> once(Done<X> done) {
+    AtomicBoolean called = new AtomicBoolean();
+    return Done.of(value -> { if (called.compareAndSet(false, true)) done.value(value); },
+        why -> { if (called.compareAndSet(false, true)) done.failure(why); });
   }
 
   /** One meaning: the thread that runs the program waits. A handler like any other, anywhere among the others. */
@@ -215,81 +300,96 @@ public final class Std {
   }
 
   private static <X, B, R> Case<Async, Void, B, R> waited(Async.Await<X> await) {
-    List<CompletableFuture<X>> started = started(await);
-    all(started).join();
-    return answer(await, started);
+    AtomicReference<Ended<X>> ended = new AtomicReference<>();
+    CountDownLatch called = new CountDownLatch(1);
+    begin(await.work(), once(Done.of(value -> { ended.set(new Ended<>(value, null)); called.countDown(); },
+        why -> { ended.set(new Ended<>(null, why)); called.countDown(); })));
+    try {
+      called.await();
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      return answer(await, new Ended<>(null, interrupted));
+    }
+    return answer(await, ended.get());
   }
 
   /**
    * The other: no thread waits. The program is run to where it first has to wait; its rest goes on, each time, on
-   * the thread that ends the work waited for. Only `Async` may be left in the row: the other handlers are in the
-   * program, and go on with it. A failure, of the program or of the work, is the stage's.
+   * the thread that calls the work's `done`. The program's own end is a call of `done` — what it gave, or why it
+   * failed, the work's failure or its own — so `start` gives nothing back and throws nothing. Only `Async` may be
+   * left in the row: the other handlers are in the program, and go on with it.
    */
-  public static <A> CompletableFuture<A> start(Comp<A, Async> program) { return start(program, null); }
+  public static <A> void start(Comp<A, Async> program, Done<? super A> done) { start(program, done, null); }
 
   /** With an observer, as `run(program, see)`. */
-  public static <A> CompletableFuture<A> start(Comp<A, Async> program, Consumer<? super Op<?, ?>> see) {
-    Handler<Async, A, CompletableFuture<A>, Object> later =
-        folding(Async.class, null, (s, a) -> CompletableFuture.completedFuture(a), op -> switch (op) {
-          case Async.Await<?> await -> later(await, see);
-        });
+  public static <A> void start(Comp<A, Async> program, Done<? super A> done, Consumer<? super Op<?, ?>> see) {
+    Objects.requireNonNull(done);
+    Handler<Async, A, Void, Object> later = folding(Async.class, null, (s, a) -> {
+      done.value(a);
+      return null;
+    }, op -> switch (op) {
+      case Async.Await<?> await -> later(await, done, see);
+    });
+    go(Fx.<Void>top().handler(later).handle(program), done, see);
+  }
+
+  /** A program is a work: so programs side by side are works side by side — `awaitAll(List.of(work(p), work(q)))`. */
+  public static <A> Work<A> work(Comp<A, Async> program) { return done -> start(program, done); }
+
+  /** A part of the program run to its next wait or to its end; what it throws is the program's failure. */
+  private static void go(Comp<Void, Object> part, Done<?> done, Consumer<? super Op<?, ?>> see) {
     try {
-      return run(Fx.<CompletableFuture<A>>top().handler(later).handle(program), see);
+      run(part, see);
     } catch (Throwable thrown) {
-      return CompletableFuture.failedFuture(thrown);
+      done.failure(thrown);
     }
   }
 
-  private static <X, A> Case<Async, Void, CompletableFuture<A>, Object> later(Async.Await<X> await,
-                                                                              Consumer<? super Op<?, ?>> see) {
-    List<CompletableFuture<X>> started = started(await);
-    CompletableFuture<Void> all = all(started);
-    if (all.isDone()) return answer(await, started);              // nothing to wait for: answered where it is asked
-    // Else the rest is kept, and goes on in a run of its own, on the thread that ends the work. Work that ends just
-    // now has its callback called as it is given, here, inside this clause: the rest is then gone on with by this
-    // run, as a program — a run inside the clause would be a call in a call for every such wait.
+  private static final int STARTING = 0, ENDED_AS_IT_STARTED = 1, WAITING = 2, ENDED = 3;
+
+  /**
+   * The clause keeps the rest and starts the work. Who goes on with the rest is settled once, between the one that
+   * starts the work and the one that ends it, whatever threads they are: a work that has ended by the time it is
+   * started — it called `done` at once, or another thread was that fast — leaves the rest to the one that started
+   * it, who goes on here, in this run; any later, the starter has left, and the rest goes on where `done` is
+   * called, in a run of its own. So the rest is never run inside this clause, and never by two.
+   */
+  private static <X, A> Case<Async, Void, Void, Object> later(Async.Await<X> await, Done<? super A> done,
+                                                              Consumer<? super Op<?, ?>> see) {
     return keep(await, (s, k) -> {
-      Thread giver = Thread.currentThread();
-      boolean[] giving = {true}, ended = {false};
-      CompletableFuture<A> later = all.thenCompose(done -> {
-        if (Thread.currentThread() == giver && giving[0]) {
-          ended[0] = true;
-          return CompletableFuture.completedFuture(null);         // of no one: the clause gives the rest itself
-        }
-        return run(k.apply(started, null), see);
-      });
-      giving[0] = false;
-      return ended[0] ? k.apply(started, null) : pure(later);
+      AtomicInteger at = new AtomicInteger(STARTING);
+      AtomicReference<Ended<X>> with = new AtomicReference<>();
+      Consumer<Ended<X>> ended = how -> {
+        if (!with.compareAndSet(null, how)) return;                          // a second call is not heard
+        if (at.compareAndSet(STARTING, ENDED_AS_IT_STARTED)) return;         // the starter goes on with it
+        if (at.compareAndSet(WAITING, ENDED)) go(k.apply(how, null), done, see);
+      };
+      begin(await.work(), Done.of(value -> ended.accept(new Ended<>(value, null)),
+          why -> ended.accept(new Ended<>(null, why))));
+      if (at.compareAndSet(STARTING, WAITING)) return pure(null);            // this run ends here: the work will call
+      return k.apply(with.get(), null);
     });
   }
 
-  /** Each started; one that throws where it starts is a stage that failed. */
-  private static <X> List<CompletableFuture<X>> started(Async.Await<X> await) {
-    List<CompletableFuture<X>> started = new ArrayList<>();
-    for (Supplier<CompletionStage<X>> start : await.starts()) {
-      try {
-        started.add(start.get().toCompletableFuture());
-      } catch (Throwable thrown) {
-        started.add(CompletableFuture.failedFuture(thrown));
-      }
-    }
-    return started;
+  // -- at the edge: a library's way to wait as a work, and a program as what a library waits for
+
+  /** A stage as a work: started when the work is, its failure the work's (out of the `CompletionException` a stage
+   * wraps it in). */
+  public static <X> Work<X> stage(Supplier<? extends CompletionStage<X>> start) {
+    return done -> start.get().whenComplete((value, why) -> {
+      if (why == null) done.value(value);
+      else done.failure(why instanceof CompletionException wrapped && wrapped.getCause() != null
+          ? wrapped.getCause() : why);
+    });
   }
 
-  /** Done when each is, whatever it ended with. */
-  private static CompletableFuture<Void> all(List<? extends CompletableFuture<?>> stages) {
-    return CompletableFuture.allOf(stages.toArray(new CompletableFuture<?>[0])).handle((done, failed) -> null);
-  }
+  /** A program started, as a future of what it gives. */
+  public static <A> CompletableFuture<A> future(Comp<A, Async> program) { return future(program, null); }
 
-  /** What a stage that is done gave; its failure thrown as it was, where it is not a checked one. */
-  private static <X> X got(CompletableFuture<X> done) {
-    try {
-      return done.join();
-    } catch (CompletionException wrapped) {
-      if (wrapped.getCause() instanceof RuntimeException failure) throw failure;
-      if (wrapped.getCause() instanceof Error failure) throw failure;
-      throw wrapped;
-    }
+  public static <A> CompletableFuture<A> future(Comp<A, Async> program, Consumer<? super Op<?, ?>> see) {
+    CompletableFuture<A> given = new CompletableFuture<>();
+    start(program, Done.of(given::complete, given::completeExceptionally), see);
+    return given;
   }
 
   // ---- the usual shapes of a program: what a loop and an `if` are in a chain. Each is a program, and nothing of

@@ -136,9 +136,9 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
 - `keep(op, clause)` is `on` without the mark under the clause: the rest is not taken for left when the clause
   ends. Its keeper goes on with it later, in a run of its own — `run(k.apply(x, s))`: `k` is a value, and the
   parts taken with it go back on top of an empty stack as on any other. It is all the kernel has for
-  asynchrony: `Std.Async` (an operation that holds the work to start; `blocking()`, where the thread waits, and
-  `start`, where the rest goes on from the callback of a `CompletableFuture`) is written with it and nothing
-  else. That a kept rest asks nothing outside is not in the types for a handler put by hand; `start` takes a
+  asynchrony: `Std.Async` (an operation that holds the work to start — a plain function given what to call when
+  it has ended; `blocking()`, where the thread waits, and `start`, where the rest goes on from that call) is
+  written with it and nothing else. That a kept rest asks nothing outside is not in the types for a handler put by hand; `start` takes a
   `Comp<A, Async>` and puts the handler itself, so there it is.
 
 ## 4. Tried, and left
@@ -269,6 +269,17 @@ ends quickly the stack only grew — measured, 27 frames at a wait became 86 to 
 waits, and a `StackOverflowError` in a stack of 256k. The clause now tells that case and goes on with the
 rest as a program of its own run: 27 to 31 frames, however many waits.
 
+**Asynchrony on plain functions.** The effect held a `Supplier<CompletionStage<X>>` and `start` gave a
+`CompletableFuture`: a library's type in the effect, and a chain of `thenCompose` that grew by a link at every
+wait — measured, a loop of real waits kept about 60 bytes a wait to its end (62 MB at 10^6), and cost 750 to
+1300 ns a wait. It is a function now: `Work<X>` is given `Done<X>` to call, the one operation holds one work, and
+the program's own end is a call of `done`. Many at once is a function of works (`all`), a program is a work
+(`work(program)`), a stage is a work at the edge (`stage`), and the future is a `done` (`future`). Each stretch
+between two waits is a run that ends: a loop of 10^6 waits holds 1 MB at its last as at its first, at about 130
+ns a wait. Who goes on with the rest — the one that started the work, if it had ended by then, or the one that
+ends it — is settled by one atomic step, whatever the threads; the test of the thread that the callback of a
+`CompletableFuture` needed is gone.
+
 **Every closing is done, whatever another throws.** Where a part was left — by `leave`, or by a clause that
 did not go on with its rest — the first closing that threw stopped the others of that rest: an `ensuring`
 around one that failed was never run (`ScenariosTest.aClosingThatFailsKeepsNoOtherFromClosing`). Closing
@@ -288,8 +299,8 @@ same effect further out answers, and the slip is not told.
 - **Direct style, in the kernel.** Without threads or a transformation there is none in Java. It is beside the
   kernel, as a plugin of javac that rewrites a method into the chain it stands for before its types are checked
   (`direct/`, `docs/direct.md`): the kernel does not know of it, and what runs is `flatMap`.
-- **Cancelling, timeouts, and programs run side by side.** `Async` waits for work; it does not stop it, and two
-  programs at once are two `start`.
+- **Cancelling.** `Async` waits for work; it does not stop it. (A timeout is a function of a work, and programs
+  side by side are works side by side — `work(program)` — since the effect is plain functions.)
 - **Finalizers that ask.** `ensuring(part, after)` runs a `Runnable`: it closes, and asks no operation.
 - **The laws.** That `ret` and the clauses of a handler make a lawful monad is their author's: a clause that
   applies `k` twice and keeps one result passes the types.

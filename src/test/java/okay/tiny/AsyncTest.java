@@ -4,6 +4,7 @@ import static okay.tiny.Fx.*;
 import static okay.tiny.Std.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,38 +13,42 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
-/** Asynchrony as an effect: one program, a handler that waits and one that does not. */
+/** Asynchrony as an effect, on plain functions: one program, a handler that waits and one that does not. */
 class AsyncTest {
   interface Count { State<Integer, Count> state = State.of(Count.class); }
 
-  /** A service that answers later: each call is a stage the test ends when it likes. */
+  /** A service that answers later: each call keeps what to call, and the test calls it when it likes. */
   static final class Prices {
     final List<String> asked = new ArrayList<>();
-    final List<CompletableFuture<Integer>> pending = new ArrayList<>();
+    final List<Done<Integer>> pending = new ArrayList<>();
 
-    Supplier<CompletionStage<Integer>> of(String item) {
-      return () -> {
+    Work<Integer> of(String item) {
+      return done -> {
         asked.add(item);
-        CompletableFuture<Integer> price = new CompletableFuture<>();
-        pending.add(price);
-        return price;
+        pending.add(done);
       };
     }
   }
 
-  static Supplier<CompletionStage<Integer>> ready(int value) {
-    return () -> CompletableFuture.completedFuture(value);
+  /** Where a program ended: what `start` is given to call. */
+  static final class End<A> implements Done<A> {
+    A value;
+    Throwable failure;
+    int calls;
+
+    public void value(A given) { value = given; calls++; }
+    public void failure(Throwable why) { failure = why; calls++; }
+    boolean called() { return calls > 0; }
   }
 
+  static Work<Integer> ready(int value) { return done -> done.value(value); }
+
   /** One price, then two at once. */
-  static <R extends Async> Comp<Integer, R> total(Supplier<CompletionStage<Integer>> a,
-                                                  Supplier<CompletionStage<Integer>> b,
-                                                  Supplier<CompletionStage<Integer>> c) {
+  static <R extends Async> Comp<Integer, R> total(Work<Integer> a, Work<Integer> b, Work<Integer> c) {
     return Std.<Integer, R>await(a).flatMap(first ->
         Std.<Integer, R>awaitAll(List.of(b, c)).map(two -> first + two.get(0) + two.get(1)));
   }
@@ -53,29 +58,38 @@ class AsyncTest {
     assertEquals(6, run(Fx.<Integer>top().handler(blocking()).handle(total(ready(1), ready(2), ready(3)))));
   }
 
+  /** Under the handler that waits, a work may call back from another thread: the thread of the program waits for it. */
+  @Test
+  void theThreadWaitsForAWorkThatCallsFromAnother() {
+    Work<Integer> elsewhere = done -> ForkJoinPool.commonPool().execute(() -> done.value(5));
+    assertEquals(15, run(Fx.<Integer>top().handler(blocking()).handle(total(elsewhere, elsewhere, elsewhere))));
+  }
+
   @Test
   void orNoThreadWaits() {
     Prices prices = new Prices();
-    CompletableFuture<Integer> total = start(total(prices.of("a"), prices.of("b"), prices.of("c")));
-    assertFalse(total.isDone());
+    End<Integer> total = new End<>();
+    start(total(prices.of("a"), prices.of("b"), prices.of("c")), total);
+    assertFalse(total.called());
     assertEquals(List.of("a"), prices.asked);
 
-    prices.pending.get(0).complete(1);                        // the rest goes on, on the thread that ended it
-    assertEquals(List.of("a", "b", "c"), prices.asked);       // many at once: both started before either is done
-    assertFalse(total.isDone());
+    prices.pending.get(0).value(1);                           // the rest goes on, on the thread that called
+    assertEquals(List.of("a", "b", "c"), prices.asked);       // many at once: both started before either has ended
+    assertFalse(total.called());
 
-    prices.pending.get(2).complete(3);
-    assertFalse(total.isDone());
-    prices.pending.get(1).complete(2);
-    assertEquals(6, total.join());
+    prices.pending.get(2).value(3);
+    assertFalse(total.called());
+    prices.pending.get(1).value(2);
+    assertEquals(6, total.value);
+    assertEquals(1, total.calls);
   }
 
   @Test
   void theRestGoesOnOnTheThreadThatEndedTheWork() throws Exception {
     Prices prices = new Prices();
-    CompletableFuture<String> where = start(Std.<Integer, Async>await(prices.of("a"))
+    CompletableFuture<String> where = future(Std.<Integer, Async>await(prices.of("a"))
         .map(price -> Thread.currentThread().getName()));
-    Thread other = new Thread(() -> prices.pending.get(0).complete(1), "the one that answered");
+    Thread other = new Thread(() -> prices.pending.get(0).value(1), "the one that answered");
     other.start();
     assertEquals("the one that answered", where.get(5, TimeUnit.SECONDS));
   }
@@ -87,30 +101,29 @@ class AsyncTest {
     Comp<Integer, Async> counted = Fx.<Async, Final<Integer, Integer>>row().handler(Count.state.from(10))
         .handle(countedPrice(prices.of("a")))
         .map(Final::state);
-    CompletableFuture<Integer> state = start(counted);
-    prices.pending.get(0).complete(5);
-    assertEquals(16, state.join());
+    End<Integer> state = new End<>();
+    start(counted, state);
+    prices.pending.get(0).value(5);
+    assertEquals(16, state.value);
   }
 
-  static <R extends Async & Count> Comp<Integer, R> countedPrice(Supplier<CompletionStage<Integer>> price) {
+  static <R extends Async & Count> Comp<Integer, R> countedPrice(Work<Integer> price) {
     return Count.state.update(n -> n + 1).flatMap(x -> Std.<Integer, R>await(price))
         .flatMap(p -> Count.state.update(n -> n + p)).map(x -> 0);
   }
 
-  static Supplier<CompletionStage<Integer>> failing(RuntimeException failure) {
-    return () -> CompletableFuture.failedFuture(failure);
-  }
+  static Work<Integer> failing(RuntimeException failure) { return done -> done.failure(failure); }
 
   /** What was to be closed is closed once, when the part has ended — not where the program first waited. */
   @Test
   void whatIsOpenStaysOpenAcrossAWait() {
     Prices prices = new Prices();
     List<String> log = new ArrayList<>();
-    CompletableFuture<Integer> price = start(ensuring(Std.<Integer, Async>await(prices.of("a")),
-        () -> log.add("closed")));
+    End<Integer> price = new End<>();
+    start(ensuring(Std.<Integer, Async>await(prices.of("a")), () -> log.add("closed")), price);
     assertEquals(List.of(), log);
-    prices.pending.get(0).complete(7);
-    assertEquals(7, price.join());
+    prices.pending.get(0).value(7);
+    assertEquals(7, price.value);
     assertEquals(List.of("closed"), log);
   }
 
@@ -126,28 +139,119 @@ class AsyncTest {
 
     Prices prices = new Prices();
     Comp<Integer, Async> later = ensuring(Std.<Integer, Async>await(prices.of("a")), () -> log.add("closed later"));
-    CompletableFuture<Integer> failed = start(later);
-    prices.pending.get(0).completeExceptionally(down);
-    assertTrue(failed.isCompletedExceptionally());
-    assertSame(down, assertThrows(CompletionException.class, failed::join).getCause());
+    End<Integer> failed = new End<>();
+    start(later, failed);
+    prices.pending.get(0).failure(down);
+    assertSame(down, failed.failure);                         // the program's end is told why, as it was
+    assertNull(failed.value);
     assertEquals(List.of("closed", "closed later"), log);
 
-    assertSame(down, assertThrows(CompletionException.class, () -> start(part).join()).getCause());
+    End<Integer> atOnce = new End<>();
+    start(part, atOnce);
+    assertSame(down, atOnce.failure);
+  }
+
+  /** A program can take the failure as a value: it asks the operation itself, and reads what the work ended with. */
+  @Test
+  void aFailureAsAValue() {
+    IllegalStateException down = new IllegalStateException("down");
+    Comp<String, Async> program = Fx.<Ended<Integer>, Async, Async>perform(new Async.Await<>(failing(down)))
+        .map(ended -> ended.failure() == null ? "ok" : "failed: " + ended.failure().getMessage());
+    assertEquals("failed: down", future(program).join());
   }
 
   /** Work that throws where it starts is work that failed. */
   @Test
   void aStartThatThrowsIsAFailureToo() {
     IllegalStateException down = new IllegalStateException("no connection");
-    Supplier<CompletionStage<Integer>> broken = () -> { throw down; };
-    assertSame(down, assertThrows(CompletionException.class, () -> start(Std.<Integer, Async>await(broken)).join())
-        .getCause());
+    Work<Integer> broken = done -> { throw down; };
+    End<Integer> end = new End<>();
+    start(Std.<Integer, Async>await(broken), end);
+    assertSame(down, end.failure);
+    assertSame(down, assertThrows(IllegalStateException.class,
+        () -> run(Fx.<Integer>top().handler(blocking()).handle(Std.<Integer, Async>await(broken)))));
   }
 
-  /** Work that is done already is not waited for: a long program of it takes no stack. */
+  /** A failure of the program itself, after a wait, is told to its end too: nothing is thrown at who called back. */
+  @Test
+  void aFailureOfTheProgramAfterAWaitIsItsEnds() {
+    Prices prices = new Prices();
+    IllegalStateException bug = new IllegalStateException("bug");
+    End<Integer> end = new End<>();
+    start(Std.<Integer, Async>await(prices.of("a")).map(price -> { throw bug; }), end);
+    prices.pending.get(0).value(1);                           // does not throw here
+    assertSame(bug, end.failure);
+  }
+
+  /** A work calls `done` once: a second call, of either kind, is not heard. */
+  @Test
+  void aSecondCallIsNotHeard() {
+    Prices prices = new Prices();
+    End<Integer> end = new End<>();
+    start(Std.<Integer, Async>await(prices.of("a")).map(price -> price + 1), end);
+    prices.pending.get(0).value(1);
+    prices.pending.get(0).value(100);
+    prices.pending.get(0).failure(new IllegalStateException("late"));
+    assertEquals(2, end.value);
+    assertEquals(1, end.calls);
+    assertNull(end.failure);
+  }
+
+  /** Many at once is a plain function of works: it can be used with no program at all. */
+  @Test
+  void manyAtOnceIsOneWork() {
+    Prices prices = new Prices();
+    End<List<Integer>> end = new End<>();
+    all(List.of(prices.of("a"), prices.of("b"), ready(3))).start(end);
+    assertEquals(List.of("a", "b"), prices.asked);
+    prices.pending.get(1).value(2);
+    assertFalse(end.called());
+    prices.pending.get(0).value(1);
+    assertEquals(List.of(1, 2, 3), end.value);
+
+    End<List<Integer>> none = new End<>();
+    Std.<Integer>all(List.of()).start(none);
+    assertEquals(List.of(), none.value);
+  }
+
+  /** All are waited for, and the failure told is the first in their order, whichever failed first. */
+  @Test
+  void theFirstFailureInTheirOrder() {
+    Prices prices = new Prices();
+    IllegalStateException first = new IllegalStateException("first"), second = new IllegalStateException("second");
+    End<List<Integer>> end = new End<>();
+    all(List.of(prices.of("a"), prices.of("b"), prices.of("c"))).start(end);
+    prices.pending.get(1).failure(second);
+    assertFalse(end.called());
+    prices.pending.get(0).failure(first);
+    assertFalse(end.called());
+    prices.pending.get(2).value(3);
+    assertSame(first, end.failure);
+  }
+
+  /** A program is a work — its end is a call of `done` — so programs side by side are works side by side. */
+  @Test
+  void twoProgramsSideBySide() {
+    Prices prices = new Prices();
+    Comp<Integer, Async> one = Std.<Integer, Async>await(prices.of("a")).flatMap(a ->
+        Std.<Integer, Async>await(prices.of("a2")).map(b -> a + b));
+    Comp<Integer, Async> other = Std.<Integer, Async>await(prices.of("b")).map(b -> b * 10);
+    End<List<Integer>> end = new End<>();
+    start(Std.<Integer, Async>awaitAll(List.of(work(one), work(other))), end);
+    assertEquals(List.of("a", "b"), prices.asked);            // both have begun
+    prices.pending.get(1).value(4);                           // the other ends first
+    prices.pending.get(0).value(1);
+    assertEquals(List.of("a", "b", "a2"), prices.asked);
+    prices.pending.get(2).value(2);
+    assertEquals(List.of(3, 40), end.value);
+  }
+
+  /** Work that has ended as it is started is not waited for: a long program of it takes no stack. */
   @Test
   void workThatIsDoneTakesNoStack() {
-    assertEquals(200_000, start(AsyncTest.<Async>counting(0, 200_000)).join());
+    End<Integer> end = new End<>();
+    start(AsyncTest.<Async>counting(0, 200_000), end);
+    assertEquals(200_000, end.value);
   }
 
   static <R extends Async> Comp<Integer, R> counting(int from, int to) {
@@ -161,45 +265,43 @@ class AsyncTest {
     Comp<Integer, Async> program = Fx.<Async, Final<Integer, Integer>>row().handler(Count.state.from(0))
         .handle(countedPrice(prices.of("a")))
         .map(Final::state);
-    CompletableFuture<Integer> state = start(program, op -> seen.add(op.getClass().getSimpleName()));
+    End<Integer> state = new End<>();
+    start(program, state, op -> seen.add(op.getClass().getSimpleName()));
     assertEquals(List.of("Get", "Put", "Await"), seen);
-    prices.pending.get(0).complete(5);
-    assertEquals(6, state.join());
+    prices.pending.get(0).value(5);
+    assertEquals(6, state.value);
     assertEquals(List.of("Get", "Put", "Await", "Get", "Put"), seen);
   }
 
-  static <R extends Async> Comp<Long, R> sum(int left, long sum, Supplier<CompletionStage<Long>> work) {
+  static <R extends Async> Comp<Long, R> sum(int left, long sum, Work<Long> work) {
     return left == 0 ? pure(sum) : Std.<Long, R>await(work).flatMap(one -> sum(left - 1, sum + one, work));
   }
 
   /**
-   * Work that another thread ends as soon as it sees it, twenty thousand times over: now it is done before the
-   * program asks, and now just after — when its callback is called as it is given, inside the clause that keeps
-   * the rest. The rest is not run there, a call in a call for every such wait: the stack is no deeper at the
-   * last wait than at the first.
+   * Work that another thread ends as soon as it sees it, twenty thousand times over: now it has ended before the
+   * one that started it has left, and now just after. Either way the rest is gone on with by one of the two, once,
+   * and never inside the clause that keeps it: the stack is no deeper at the last wait than at the first.
    */
   @Test
-  void workThatEndsAsItIsWaitedForLeavesNoCallInACall() throws Exception {
-    var given = new java.util.concurrent.atomic.AtomicReference<CompletableFuture<Long>>();
+  void workThatEndsAsItIsStartedLeavesNoCallInACall() throws Exception {
+    var given = new java.util.concurrent.atomic.AtomicReference<Done<Long>>();
     var going = new java.util.concurrent.atomic.AtomicBoolean(true);
     var first = new java.util.concurrent.atomic.AtomicInteger();
     var deepest = new java.util.concurrent.atomic.AtomicInteger();
     Thread ends = new Thread(() -> {
       while (going.get()) {
-        CompletableFuture<Long> work = given.getAndSet(null);
-        if (work != null) work.complete(1L); else Thread.onSpinWait();
+        Done<Long> done = given.getAndSet(null);
+        if (done != null) done.value(1L); else Thread.onSpinWait();
       }
     });
     ends.setDaemon(true);
     ends.start();
     try {
-      CompletableFuture<Long> sum = start(sum(20_000, 0, () -> {
+      CompletableFuture<Long> sum = future(sum(20_000, 0, done -> {
         int depth = StackWalker.getInstance().walk(frames -> (int) frames.count());
         first.compareAndSet(0, depth);
         deepest.accumulateAndGet(depth, Math::max);
-        CompletableFuture<Long> work = new CompletableFuture<>();
-        given.set(work);
-        return work;
+        given.set(done);
       }));
       assertEquals(20_000L, sum.get(60, TimeUnit.SECONDS));
       assertTrue(deepest.get() <= first.get() + 20, "the stack grew from " + first + " frames to " + deepest);
@@ -208,10 +310,27 @@ class AsyncTest {
     }
   }
 
-  /** And on a pool, where it is also waited for. */
+  /** And on a pool, where the work is also waited for. */
   @Test
   void workThatEndsOnAnotherThreadAtAnyMoment() throws Exception {
-    CompletableFuture<Long> sum = start(sum(20_000, 0, () -> CompletableFuture.supplyAsync(() -> 1L)));
+    CompletableFuture<Long> sum =
+        future(sum(20_000, 0, done -> ForkJoinPool.commonPool().execute(() -> done.value(1L))));
     assertEquals(20_000L, sum.get(60, TimeUnit.SECONDS));
+  }
+
+  // ---- at the edge: a library's stage as a work, a program as a future
+
+  @Test
+  void aStageIsAWorkAndAProgramAFuture() {
+    CompletableFuture<Integer> price = new CompletableFuture<>();
+    CompletableFuture<Integer> twice = future(Std.<Integer, Async>await(stage(() -> price)).map(p -> p * 2));
+    assertFalse(twice.isDone());
+    price.complete(21);
+    assertEquals(42, twice.join());
+
+    IllegalStateException down = new IllegalStateException("down");
+    CompletableFuture<Integer> failed = future(Std.<Integer, Async>await(stage(() -> CompletableFuture.supplyAsync(
+        () -> { throw down; }))));
+    assertSame(down, assertThrows(CompletionException.class, failed::join).getCause());
   }
 }

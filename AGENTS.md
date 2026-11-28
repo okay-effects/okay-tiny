@@ -70,8 +70,10 @@ interface Count { State<Integer, Count> state = State.of(Count.class); }
 `State<S, F>` (`Count.state.get()`, `.put(s)`, `.update(f)`; handler `.from(initial)`), `Fail<E, F>` (`.with(error)`;
 `.option()`, `.result()`), `Emit<T, F>` (`.tell(item)`; `.told()`), `Env<E, F>` (`.ask()`; `.given(value)`). And two
 effects used as they are: `Choice`
-(`choose(options)`; `all()`), `Async` (`await(() -> stage)`, `awaitAll(starts)`; `blocking()` — the thread waits; or
-`start(program)` for a `Comp<A, Async>` — no thread waits, a `CompletableFuture<A>`).
+(`choose(options)`; `all()`), `Async`, on plain functions: a work is `done -> ..`, a function given what to call when it
+has ended (`done.value(x)`, `done.failure(why)`); `await(work)`, `awaitAll(works)`; `blocking()` — the thread waits; or
+`start(program, done)` for a `Comp<A, Async>` — no thread waits, the program's end is a call of `done`. A
+`CompletionStage` only at the edge: `stage(() -> ..)` is a work, `future(program)` a `CompletableFuture<A>`.
 
 Loops and branches, instead of a recursion each time: `forEach(items, item -> program)`, `collect(items, body)`
 (a list of what each gave), `fold(items, initial, (state, item) -> program)`, `iterate(initial, goesOn, step)`,
