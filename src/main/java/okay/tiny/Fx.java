@@ -101,16 +101,14 @@ public final class Fx {
 
   /**
    * The three made for an operation: X is the type of its answer, which Case hides. It is opened in one place,
-   * from the side of the operation asked: that is the very one the case was made for, so its answer is X.
+   * from the side of the operation asked: where that is the very one the case was made for, its answer is X.
+   * Where it is another, the case is no clause for the operation asked: none.
    */
   private sealed interface For<X, F, S, B, R> extends Case<F, S, B, R> {
     Op<X, F> op();
 
     @SuppressWarnings("unchecked")
-    default <A> Asks<X, A> asked(Asks<?, A> asks) {
-      if (asks.op() == op()) return (Asks<X, A>) asks;
-      throw new IllegalStateException("a clause made for " + op() + ", asked was " + asks.op());
-    }
+    default <A> Asks<X, A> asked(Asks<?, A> asks) { return asks.op() == op() ? (Asks<X, A>) asks : null; }
   }
 
   /** answer(op, value): answered where it is asked. */
@@ -553,19 +551,37 @@ public final class Fx {
       throw new IllegalStateException("no handler for " + op);
     }
 
-    /** This part answers: the operation is its handler's. */
+    /**
+     * The same search, from the part `from` outwards: for an operation whose nearer handler gave no clause for it.
+     * It is a search of its own, and not the one above from another start, so that the one above is as short as
+     * it can be: a call more in it was measured, a nanosecond an operation.
+     */
+    private <A, Y> At<Z> beyond(Around<?, Z> from, Asks<?, A> asks, Rest<A, Y> rest, Around<Y, Z> around, int more) {
+      Template<?> of = asks.op().of();
+      for (Around<?, Z> at = from; at instanceof In<?, ?, ?, ?, ?, ?, Z> part; at = part.outer) {
+        if (part.cases.has(asks.op(), of)) return answer(part, asks, rest, around, more);
+      }
+      throw new IllegalStateException("no handler for " + asks.op());
+    }
+
+    /**
+     * This part answers: the operation is its handler's. A clause that handler made for another operation is no
+     * clause for this one: the search then goes on from the part around.
+     */
     private <F, S, P, B, R, W, A, Y> At<Z> answer(In<F, S, P, B, R, W, Z> own, Asks<?, A> asks, Rest<A, Y> rest,
                                                   Around<Y, Z> around, int more) {
       return switch (own.cases.of(asks.op())) {
-        case Answer<?, F, S, B, R> answer -> answered(answer, asks, rest, around, more);
+        case Answer<?, F, S, B, R> answer -> answered(own.outer, answer, asks, rest, around, more);
         case With<?, F, S, B, R> with -> taken(own, with, asks, rest, around, more);
         case Leave<F, S, B, R> leave -> left(own, leave.value, rest, around);
       };
     }
 
-    private <X, A, Y> At<Z> answered(Answer<X, ?, ?, ?, ?> answer, Asks<?, A> asks, Rest<A, Y> rest,
-                                     Around<Y, Z> around, int more) {
-      Comp<A, ?> now = answer.asked(asks).given(answer.answer);
+    private <X, A, Y> At<Z> answered(Around<?, Z> outer, Answer<X, ?, ?, ?, ?> answer, Asks<?, A> asks,
+                                     Rest<A, Y> rest, Around<Y, Z> around, int more) {
+      Asks<X, A> asked = answer.asked(asks);
+      if (asked == null) return beyond(outer, asks, rest, around, more);
+      Comp<A, ?> now = asked.given(answer.answer);
       // a program that is a value — nothing follows the operation — is given, not run: no node is made for it
       return now instanceof Pure<A, ?> pure ? give(pure.value(), rest, around) : on(now, rest, around, more);
     }
@@ -575,6 +591,7 @@ public final class Fx {
                                                     Asks<?, A> asks, Rest<A, Y> rest, Around<Y, Z> around,
                                                     int more) {
       Asks<X, A> asked = with.asked(asks);
+      if (asked == null) return beyond(own.outer, asks, rest, around, more);
       K<X, A, Y, S, B, R> k = new K<>(asked, rest, around, own);
       Comp<B, R> does = with.clause().on(own.state, k);
       Resume<X, S, B, R> only = with instanceof Keep ? null : k.only(does);

@@ -245,6 +245,24 @@ class ScenariosTest {
     }
   }
 
+  /** A slip: the clause is made for an operation of its own making, not for the one matched. */
+  static <B, R> Handler<Clock, B, B, R> clockOfAnother(long time) {
+    return handling(Clock.class, op -> switch (op) { case Clock.Now now -> answer(new Clock.Now(), time); });
+  }
+
+  /**
+   * A clause made for another operation than the one asked is no clause for it: the handler has none, and the
+   * one around it is asked — or, with none around, no handler is found.
+   */
+  @Test
+  void aClauseMadeForAnotherOperationIsNoClauseForThisOne() {
+    Comp<Long, Clock> asks = perform(new Clock.Now());
+    assertEquals(5L, run(Fx.<Long>top().handler(clockAt(5)).handler(clockOfAnother(7)).handle(asks)));
+    IllegalStateException none = assertThrows(IllegalStateException.class,
+        () -> run(Fx.<Long>top().handler(clockOfAnother(7)).handle(asks)));
+    assertEquals("no handler for Now[]", none.getMessage());
+  }
+
   /** Thrown on as it is, with a note of where the program was. */
   @Test
   void whatIsToBeClosedIsClosedUnderAnException() {

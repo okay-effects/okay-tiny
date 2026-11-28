@@ -593,7 +593,9 @@ Three things a test can check that a mock cannot easily:
 
 - An exception thrown in a program, a clause or an observer is thrown on as it is. It carries one suppressed
   `Fx.Where`: the operation asked last, and the handlers in force, the nearest first.
-- `a clause made for X, asked was Y`: `on` or `answer` was given another operation than the one matched.
+- `no handler for X`, of an operation whose handler is there: its clause was made for another operation —
+  `on` or `answer` was given another than the one matched. Such a clause is none for `X`, and the handlers
+  around are asked: where one of them is of the same effect, it answers.
 
 **Worth knowing:**
 

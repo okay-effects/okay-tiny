@@ -1,6 +1,6 @@
 # The design, and why
 
-The kernel is `src/main/java/okay/tiny/Fx.java`, 398 lines of code. This page records what was decided, what in
+The kernel is `src/main/java/okay/tiny/Fx.java`, 405 lines of code. This page records what was decided, what in
 Java forced the shape of it, what was tried and left, and what an operation costs — so that none of it has to be
 found again.
 
@@ -274,6 +274,14 @@ did not go on with its rest — the first closing that threw stopped the others 
 around one that failed was never run (`ScenariosTest.aClosingThatFailsKeepsNoOtherFromClosing`). Closing
 goes through every mark now; what the first throws is thrown on when all are closed, the others added to it.
 And it cannot go round for ever on steps that are not there, as it once did on a rest without its steps.
+
+**A clause made for another operation is no clause.** `on(op, clause)` reads the answer's type off `op`, and
+the machine opens that type for the operation asked only where the two are one object. Where a handler gives
+a clause made for another — `on(new Now(), ..)` for the `now` it matched — the machine once threw, from
+inside the place that opens the type. It has no clause for that operation now, and the search goes on to
+the handlers around; with none of them of that effect it ends as any search does, `no handler for Now`
+(`ScenariosTest.aClauseMadeForAnotherOperationIsNoClauseForThisOne`). What is given up: a handler of the
+same effect further out answers, and the slip is not told.
 
 ## 6. What is not here
 

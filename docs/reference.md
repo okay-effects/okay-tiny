@@ -115,9 +115,8 @@ interface Count { State<Integer, Count> state = State.of(Count.class); }
 
 | | |
 |---|---|
-| `a clause made for X, asked was Y` | `on` or `answer` was given another operation than the one matched |
 | `NullPointerException` naming it | a null operation, effect class, `ret`, clauses, or handler |
-| `no handler for X` | cannot be reached by a program javac accepted without an unchecked cast |
+| `no handler for X` | a handler gave, for `X`, a clause made for another operation — `on` or `answer` given another than the one matched: that is no clause for `X`, the handlers around are asked, and none had one. Otherwise not reached by a program javac accepted without an unchecked cast |
 
 ## Costs
 
