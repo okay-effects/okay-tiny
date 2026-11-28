@@ -85,7 +85,12 @@ And javac's own, of what was written:
 - **Every `$` of a statement is run before the statement.** In `log(a()) + $(p)` the program `p` is run first,
   and then `a()`: put what must come first in a statement of its own.
 - **An editor without the plugin** sees `$` as an ordinary method and the code as ordinary Java, and is content.
-- **A bare block `{ .. }` with a `$`** is rewritten as if its braces were not there.
+- **A bare block `{ .. }` with a `$`** is rewritten as if its braces were not there, and a branch of an `if`
+  that may end the method has what follows the `if` inside it. So a name such a block or branch declares
+  would, in what follows, be its own — not the field or the other variable of that name. The plugin refuses
+  that at the block or the `if`, and says which name: give one of the two another.
+- **In a for-each with a `$`**, a `break` or a `continue` of a loop inside it, and a `break` of a `switch`
+  inside it, are their own and stay; one of the for-each itself, like a `return`, is refused.
 - **Called without the plugin**, `$` throws and says so.
 
 ## Using it

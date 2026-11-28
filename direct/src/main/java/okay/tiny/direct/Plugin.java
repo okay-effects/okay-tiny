@@ -203,6 +203,9 @@ public final class Plugin implements com.sun.source.util.Plugin {
         }
         if (returns(branch.thenpart) || (branch.elsepart != null && returns(branch.elsepart))) {
           // a branch may end the method: what follows the if is a part of each branch
+          Name met = meets(yes, rest) != null ? meets(yes, rest) : meets(no, rest);
+          if (met != null) return refuse(branch, "a branch that has a $ declares " + met + ", a name used after the if:"
+              + " there it would be the branch's. Give one of them another name");
           List<JCStatement> again = new TreeCopier<Void>(make).copy(rest);
           branch.thenpart = make.at(branch.pos).Block(0, block(completes(yes) ? yes.appendList(again) : yes, unit));
           branch.elsepart = make.at(branch.pos).Block(0, block(completes(no) ? no.appendList(rest) : no, unit));
@@ -226,7 +229,12 @@ public final class Plugin implements com.sun.source.util.Plugin {
             lambda(loop.pos + 2, List.of(item), body.toList()));
         return chain(hoist, List.of(then(loop.pos, each, rest, unit)));
       }
-      if (statement instanceof JCBlock inner) return block(inner.stats.appendList(rest), unit);
+      if (statement instanceof JCBlock inner) {            // what follows the block is run inside it
+        Name met = meets(inner.stats, rest);
+        if (met != null) return refuse(inner, "a block that has a $ declares " + met + ", a name used after the block:"
+            + " there it would be the block's. Give one of them another name");
+        return block(inner.stats.appendList(rest), unit);
+      }
       if (statement instanceof JCTry attempt) {
         if (attempt.catchers.nonEmpty() || attempt.resources.nonEmpty() || attempt.finalizer == null) {
           return refuse(attempt, "a $ in a try with a catch or with resources: only try-finally is rewritten");
@@ -383,15 +391,46 @@ public final class Plugin implements com.sun.source.util.Plugin {
       return found[0];
     }
 
-    /** Has a return, a break or a continue. */
+    /** Has a return, or a break or a continue that is not of a loop or a switch inside it. */
     private static boolean leaves(JCTree tree) {
       boolean[] found = {false};
       new OfTheMethod() {
+        int loops, switches;
         @Override public void visitReturn(JCReturn returned) { found[0] = true; }
-        @Override public void visitBreak(JCBreak left) { found[0] = true; }
-        @Override public void visitContinue(JCContinue left) { found[0] = true; }
+        @Override public void visitBreak(JCBreak left) { found[0] |= left.label != null || loops + switches == 0; }
+        @Override public void visitContinue(JCContinue left) { found[0] |= left.label != null || loops == 0; }
+        @Override public void visitWhileLoop(JCTree.JCWhileLoop loop) { loops++; super.visitWhileLoop(loop); loops--; }
+        @Override public void visitDoLoop(JCTree.JCDoWhileLoop loop) { loops++; super.visitDoLoop(loop); loops--; }
+        @Override public void visitForLoop(JCTree.JCForLoop loop) { loops++; super.visitForLoop(loop); loops--; }
+        @Override public void visitForeachLoop(JCEnhancedForLoop loop) {
+          loops++;
+          super.visitForeachLoop(loop);
+          loops--;
+        }
+        @Override public void visitSwitch(JCTree.JCSwitch chosen) { switches++; super.visitSwitch(chosen); switches--; }
       }.scan(tree);
       return found[0];
+    }
+
+    /**
+     * A name these statements declare that what follows them uses or declares. What follows is to be run inside
+     * them, as the rest of a function: there such a name would be theirs — not the field, or the other variable,
+     * that was meant.
+     */
+    private static Name meets(List<JCStatement> statements, List<JCStatement> rest) {
+      java.util.Set<Name> declared = new java.util.HashSet<>();
+      for (JCStatement statement : statements) if (statement instanceof JCVariableDecl local) declared.add(local.name);
+      Name[] met = {null};
+      if (!declared.isEmpty()) {
+        new TreeScanner() {
+          @Override public void visitIdent(JCIdent used) { if (declared.contains(used.name)) met[0] = used.name; }
+          @Override public void visitVarDef(JCVariableDecl local) {
+            if (declared.contains(local.name)) met[0] = local.name;
+            super.visitVarDef(local);
+          }
+        }.scan(rest);
+      }
+      return met[0];
     }
 
     /** What follows these statements can be reached: by what is written, as far as a return and a throw say. */

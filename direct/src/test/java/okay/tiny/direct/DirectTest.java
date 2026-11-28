@@ -45,6 +45,12 @@ class DirectTest {
     assertEquals(List.of(), why);
   }
 
+  @Test
+  void loopsAndSwitchesInsideAForEachKeepTheirBreaks() {
+    assertEquals(new Told<>(List.of("item 1", "item 4"), 1 + 100 + 1 + 3 + 1000),
+        run(Fx.<Told<String, Integer>>top().handler(Log.emit.told()).handle(loopsInside(List.of(1, 4)))));
+  }
+
   /** The handler leaves the part at the first refusal: nothing after that $ is run. */
   @Test
   void theRestAfterADollarIsTheRestOfTheHandler() {

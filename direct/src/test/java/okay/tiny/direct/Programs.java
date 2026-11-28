@@ -54,6 +54,28 @@ final class Programs {
     return pure(twice);
   }
 
+  /** A break and a continue of a loop inside a for-each are that loop's, and a break of a switch its own. */
+  @Direct
+  static <R extends Log> Comp<Integer, R> loopsInside(List<Integer> items) {
+    int[] sum = {0};
+    for (Integer item : items) {
+      for (int i = 0; i < 10; i++) {
+        if (i % 2 == 0) continue;
+        if (i > item) break;
+        sum[0] += i;
+      }
+      switch (item) {
+        case 1:
+          sum[0] += 100;
+          break;
+        default:
+          sum[0] += 1000;
+      }
+      $(Log.emit.tell("item " + item));
+    }
+    return pure(sum[0]);
+  }
+
   /** A branch that ends the method, and one that goes on. */
   @Direct
   static <R extends Count & Log> Comp<String, R> branches(int n) {
