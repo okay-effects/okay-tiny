@@ -10,6 +10,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * A transaction of Spring around a part of a program: begun when the part is reached, committed when it ends with a
@@ -78,6 +80,23 @@ public final class Transactions {
   /** The part in a transaction of its own, whatever is in force: it is committed or rolled back alone. */
   public <A, R> Comp<A, R> inNew(Comp<A, R> part) {
     return transactional(new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW), part);
+  }
+
+  /**
+   * `then` is run when the transaction in force on this thread has been committed — and not at all if it is rolled
+   * back; with none in force, at once. For what cannot be taken back: a message sent, an event published. A handler
+   * says it where it would have acted: {@code Mail.emit.to(mail -> afterCommit(() -> sender.send(mail)))}. It is
+   * the method's `@Transactional` or a `transactional(part)` around it, whichever is in force.
+   */
+  public static void afterCommit(Runnable then) {
+    Objects.requireNonNull(then);
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      then.run();
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+      @Override public void afterCommit() { then.run(); }
+    });
   }
 
   /** One transaction that was begun: who began it, and whether it has been ended. */

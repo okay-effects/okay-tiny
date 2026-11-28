@@ -152,8 +152,13 @@ line: `stage(() -> client.sendAsync(request, handler))`.
 
 ## Spring Security
 
-`SignedPayments` and `SignedPaymentTest`: method security (`@EnableMethodSecurity`), and who is signed in as an
-effect, `Who`, answered from `SecurityContextHolder`.
+`Security` is what any service has: a filter chain — `/signed/**` asks who it is, by HTTP Basic — and method
+security on the beans. `SignedPayments` is the use case: who is signed in is an effect, `Who`, answered from
+`SecurityContextHolder`. `SignedPaymentTest` calls the service; `SignedOverHttpTest` a real server.
+
+- **From the request to the effect.** The chain signs the request in, and the program's `Who` is answered with
+  the one who asked: `tess paid 30` (`whoAskedIsWhoTheUseCaseIsSignedBy`). Nobody signed in is stopped by the
+  chain (401), the wrong role by the method's annotation (403), and nothing of the use case is run.
 
 - **The annotation guards the entry point as it guards any bean's.** `@PreAuthorize("hasRole('TELLER')")` on the
   service method: with nobody signed in, or the wrong role, Spring refuses and nothing of the use case is run
@@ -168,7 +173,9 @@ effect, `Who`, answered from `SecurityContextHolder`.
 
   The context of the call is taken at the entry point and held by the executor the program goes on on. On a
   plain executor the same use case is signed by `nobody`
-  (`whoIsSignedInGoesWithTheProgramOnAnExecutorThatCarriesIt`). The same holds for anything bound to a thread
+  (`whoIsSignedInGoesWithTheProgramOnAnExecutorThatCarriesIt`). Over HTTP too: a controller returns the future,
+  the request's thread is let go, and the answer is still `tess paid 30`
+  (`whoAskedGoesWithTheProgramAcrossAWaitThatHoldsNoThread`). The same holds for anything bound to a thread
   — an MDC, a tenant: the executor that carries it is the one given to `goingOn`.
 
 ## okay-tiny-spring
@@ -177,8 +184,8 @@ effect, `Who`, answered from `SecurityContextHolder`.
 implementation("io.github.okay-effects:okay-tiny-spring:0.1.0")
 ```
 
-It depends on okay-tiny alone; Spring, SLF4J and Micrometer are the application's, and what is not there is not
-asked for. Three things are in it (`spring/`; `TransactionsTest`, `SeenTest`).
+It depends on okay-tiny alone; Spring, SLF4J, Micrometer and Reactor are the application's, and what is not there is not
+asked for. Three things are in it (`spring/`; `TransactionsTest`, `SeenTest`, `ReactiveTest`).
 
 **`Transactions`** — a bean, by an auto-configuration. It takes the application's transaction manager when a
 part is first put in a transaction, so it does not depend on which of Spring Boot's auto-configurations made
@@ -201,6 +208,31 @@ it happens, by an `IllegalStateException` that says what to do:
 - **the part ends twice** — a rest gone on with twice inside it by a handler outside it, as `Std.all()` around
   the transaction. One transaction is not ended twice: put that handler inside the part, or a transaction in
   each way (`aRestGoneOnWithTwiceInsideThePartIsRefused`).
+
+**What cannot be taken back is done after the commit.** A message sent or an event published by a handler has
+happened even if the use case is then rolled back. `Transactions.afterCommit(then)` runs `then` when the
+transaction in force has been committed, not at all if it is rolled back, and at once where there is none — the
+method's `@Transactional` or a `transactional(part)`, whichever is around:
+
+```java
+Mail.emit.to(mail -> Transactions.afterCommit(() -> sender.send(mail)))
+```
+
+The program tells its mail where the use case says so; the handler decides it is sent only when what was written
+with it is (`whatIsSaidAfterCommitIsDoneOnlyIfTheTransactionIsCommitted`).
+
+**Two databases are two of them**: `new Transactions(ordersManager)`, `new Transactions(auditManager)`, each
+ended alone (`twoManagersAreTwoTransactions`).
+
+**`Reactive`** — Reactor at the edge, both ways:
+
+| | |
+|---|---|
+| `await(work(mono))` | a `Mono` as a work: a `WebClient` call, a reactive repository. Subscribed when the work is started; empty gives null; cancelled, it is disposed |
+| `mono(program)` | a `Comp<A, Async>` as a `Mono`: what a WebFlux controller returns. Started at each subscription; the subscription cancelled, the program is, and what it had open is closed |
+
+Nothing of Reactor is in the program between them. Reactor's `Context` is not carried into a program: what a
+handler needs of it — who is signed in, on WebFlux — is read before, at the edge.
 
 **`Seen`** — observers for `run(program, see)`:
 
@@ -247,6 +279,5 @@ case Accounts.Move m -> {
   may as well be made once and kept in a field.
 - **Reactive stacks.** A program runs on one thread and blocks where a handler blocks. On WebFlux a program
   that reaches a database belongs on a scheduler for blocking work, like any blocking call.
-- **What was not tried:** lazy associations read after the transaction has ended, `@Async`, a filter chain of
-  Spring Security (the sample has method security only), more than one data source. Nothing known stands in
-  their way — they are bound to the thread too — but nothing here runs them.
+- **What was not tried:** lazy associations read after the transaction has ended, `@Async`, a WebFlux server
+  (`Reactive` is run with Reactor alone). Nothing known stands in their way, but nothing here runs them.

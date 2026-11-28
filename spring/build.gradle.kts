@@ -21,7 +21,7 @@ repositories {
 // the Spring Boot it is built and tested with: the default, or -PspringBoot=4.2.0. CI runs both lines
 val springBoot = (findProperty("springBoot") ?: "3.5.16").toString()
 
-// Spring, SLF4J and Micrometer are the application's: compiled against, never brought. The artifact depends on
+// Spring, SLF4J, Micrometer and Reactor are the application's: compiled against, never brought. The artifact depends on
 // okay-tiny alone.
 dependencies {
     api(project(":"))
@@ -30,10 +30,12 @@ dependencies {
     compileOnly("org.springframework.boot:spring-boot-autoconfigure")
     compileOnly("org.slf4j:slf4j-api")
     compileOnly("io.micrometer:micrometer-core")
+    compileOnly("io.projectreactor:reactor-core")
     testImplementation(platform("org.springframework.boot:spring-boot-dependencies:$springBoot"))
     testImplementation("org.springframework.boot:spring-boot-starter-jdbc")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("io.micrometer:micrometer-core")
+    testImplementation("io.projectreactor:reactor-core")
     testRuntimeOnly("com.h2database:h2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
@@ -58,7 +60,7 @@ publishing {
             pom {
                 name = "okay-tiny-spring"
                 description = "okay-tiny in a Spring Boot service: a transaction around a part of a program, " +
-                    "the operations of a use case in a log and in the metrics."
+                    "what is done after the commit, Reactor at the edge, the operations in a log and in the metrics."
                 url = "https://github.com/okay-effects/okay-tiny"
                 licenses {
                     license {

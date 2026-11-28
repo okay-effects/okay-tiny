@@ -17,10 +17,8 @@ import okay.tiny.Fx.Comp;
 import okay.tiny.Fx.Handler;
 import okay.tiny.spring.Transactions;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.concurrent.DelegatingSecurityContextExecutor;
-import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -36,10 +34,6 @@ import sample.Payments.Who;
  */
 @Service
 public class SignedPayments {
-  @Configuration
-  @EnableMethodSecurity
-  static class MethodSecurity {}
-
   private final Handlers handlers;
   private final Transactions transactions;
   private final Executor executor;

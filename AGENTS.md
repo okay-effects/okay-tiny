@@ -108,7 +108,9 @@ In a Spring Boot service, with the artifact `okay-tiny-spring` (docs/spring.md):
 `transactions.transactional(part)` puts a transaction around a part of a program (`inNew(part)`: one of its own),
 where `@Transactional` on the method is not enough; `run(program, Seen.logged(log).andThen(Seen.counted(registry)))`
 logs and counts every operation. A use case that waits is run under `blocking()` inside `@Transactional`; as a
-future, with `goingOn(springsExecutor)` and no wait inside a `transactional(part)`.
+future, with `goingOn(springsExecutor)` and no wait inside a `transactional(part)`. What cannot be taken back
+(a mail, an event) a handler does in `Transactions.afterCommit(() -> ..)`. Reactor at the edge:
+`await(Reactive.work(mono))`, `Reactive.mono(program)`.
 
 ### Rules
 

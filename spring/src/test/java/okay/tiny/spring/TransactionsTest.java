@@ -113,6 +113,58 @@ class TransactionsTest {
     assertEquals(List.of("b"), written());
   }
 
+  // ---- what cannot be taken back is done when the transaction has been committed, and not if it is rolled back
+
+  interface Mail { Emit<String, Mail> emit = Emit.of(Mail.class); }
+
+  static <R extends Notes & Mail & Wrong> Comp<String, R> writeAndMail(String note, boolean fails) {
+    return perform(new Notes.Write(note)).flatMap(written -> Mail.emit.tell("about " + note))
+        .flatMap(told -> fails ? Wrong.fail.with("after the mail") : pure(note));
+  }
+
+  @Test
+  void whatIsSaidAfterCommitIsDoneOnlyIfTheTransactionIsCommitted() {
+    List<String> sent = new ArrayList<>();
+    for (boolean fails : new boolean[] {false, true}) {
+      List<String> duringThePart = new ArrayList<>();
+      run(Fx.<Optional<String>>top().handler(notes()).handler(Wrong.fail.option())
+          .handler(Mail.emit.to(mail -> Transactions.afterCommit(() -> sent.add(mail))))
+          .handle(transactions.transactional(writeAndMail(fails ? "lost" : "kept", fails)
+              .map(note -> { duringThePart.addAll(sent); return note; }))));
+      if (!fails) assertEquals(List.of(), duringThePart);          // told inside the part, sent only after it
+    }
+    assertEquals(List.of("about kept"), sent);
+    assertEquals(List.of("kept"), written());
+
+    // with no transaction in force: at once
+    Transactions.afterCommit(() -> sent.add("at once"));
+    assertEquals(List.of("about kept", "at once"), sent);
+  }
+
+  /** An application with two databases makes a `Transactions` for each manager: each ends its own. */
+  @Test
+  void twoManagersAreTwoTransactions() {
+    EmbeddedDatabase second = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2)
+        .generateUniqueName(true).build();
+    JdbcTemplate other = new JdbcTemplate(second);
+    other.execute("create table notes (note varchar(40))");
+    Transactions others = new Transactions(new DataSourceTransactionManager(second));
+    Handler<Notes, String, String, Object> both = handling(Notes.class, op -> switch (op) {
+      case Notes.Write write -> {
+        jdbc.update("insert into notes values (?)", write.note());
+        other.update("insert into notes values (?)", write.note());
+        yield answer(write, null);
+      }
+    });
+    // the first database's transaction is committed, the second's — around it — rolled back by the failure
+    assertThrows(IllegalStateException.class, () -> run(Fx.<String>top().handler(both).handle(
+        others.transactional(transactions.transactional(TransactionsTest.<Notes>write("a"))
+            .map(note -> { throw new IllegalStateException("after the first has been committed"); })))));
+    assertEquals(List.of("a"), written());
+    assertEquals(List.of(), other.queryForList("select note from notes", String.class));
+    second.shutdown();
+  }
+
   // ---- the two things that would break it, refused where they happen. With a manager that only records: nothing
   // real is left open on the thread of the test.
 
