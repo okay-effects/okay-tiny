@@ -313,6 +313,19 @@ the handlers around; with none of them of that effect it ends as any search does
 (`ScenariosTest.aClauseMadeForAnotherOperationIsNoClauseForThisOne`). What is given up: a handler of the
 same effect further out answers, and the slip is not told.
 
+**At a depth of seven the same code is fast or slow from one start of the JVM to the next.** A counter whose
+handler is the outermost of seven costs 17 ns in seven starts of ten and 32 to 43 in three
+(`StateBench.counterOutermostOfSeven`, ten forks). The JIT's own record says why (`-XX:+PrintInlining`): in a
+slow start `Machine.ask` has been compiled by itself first, into much code — it has the answer, the clause
+and, through the move that goes on, `run` again inside it — and is then not inlined into `run`: *already
+compiled into a big method*. Which of the two is compiled first is chance. With C2 alone
+(`-XX:-TieredCompilation`) the slow form comes every time, 28 ns, so it can be studied. Tried against it and
+left: the move that goes on as a loop in `run` in place of a call of `run` — an answer given where it was
+asked is returned as a `Run` of the same steps and parts, and `run` goes on with its program. The parameter
+`more` leaves five methods and the rule of the innermost part goes; but the `Run` is then made at every
+operation, and every lane is about 3 ns slower (an answer 9, not 6). `-XX:MaxInlineLevel` and
+`-XX:FreqInlineSize` change nothing. It is open.
+
 ## 6. What is not here
 
 - **Direct style, in the kernel.** Without threads or a transformation there is none in Java. It is beside the
