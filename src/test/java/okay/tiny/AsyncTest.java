@@ -271,10 +271,10 @@ class AsyncTest {
         .map(Final::state);
     End<Integer> state = new End<>();
     start(program, state, op -> seen.add(op.getClass().getSimpleName()));
-    assertEquals(List.of("Get", "Put", "Await"), seen);
+    assertEquals(List.of("Update", "Await"), seen);
     prices.pending.get(0).value(5);
     assertEquals(6, state.value);
-    assertEquals(List.of("Get", "Put", "Await", "Get", "Put"), seen);
+    assertEquals(List.of("Update", "Await", "Update"), seen);
   }
 
   static <R extends Async> Comp<Long, R> sum(int left, long sum, Work<Long> work) {

@@ -41,6 +41,8 @@ public final class Std {
     private sealed interface Asked<S, F> {}
     public record Get<S, F>(State<S, F> of) implements Asked<S, F>, Op<S, F> {}
     public record Put<S, F>(State<S, F> of, S state) implements Asked<S, F>, Op<Void, F> {}
+    /** The state changed by a function of itself: one operation, not a get and a put. */
+    public record Update<S, F>(State<S, F> of, Function<S, S> f) implements Asked<S, F>, Op<Void, F> {}
 
     private final Class<F> effect;
 
@@ -54,9 +56,7 @@ public final class Std {
 
     public <R extends F> Comp<Void, R> put(S state) { return perform(new Put<>(this, state)); }
 
-    public <R extends F> Comp<Void, R> update(Function<S, S> f) {
-      return this.<R>get().flatMap(s -> put(f.apply(s)));
-    }
+    public <R extends F> Comp<Void, R> update(Function<S, S> f) { return perform(new Update<>(this, f)); }
 
     /** Its handler: the part is run from this state, and gives its value with the state it ended in. */
     public <A, R> Handler<F, A, Final<S, A>, R> from(S initial) { return from(initial, Final::new); }
@@ -68,6 +68,7 @@ public final class Std {
       return by(this, initial, ret, (Asked<S, F> op) -> switch (op) {
         case Get<S, F> get -> on(get, (s, k) -> k.apply(s, s));
         case Put<S, F> put -> on(put, (s, k) -> k.apply(null, put.state()));
+        case Update<S, F> update -> on(update, (s, k) -> k.apply(null, update.f().apply(s)));
       });
     }
   }

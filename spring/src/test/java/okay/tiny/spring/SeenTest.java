@@ -58,8 +58,8 @@ class SeenTest {
         lines.list.stream().map(ILoggingEvent::getFormattedMessage).limit(3).toList());
     assertEquals(2.0, registry.counter("okay.tiny.operations", "effect", "Accounts", "operation", "Balance").count());
     assertEquals(1.0, registry.counter("okay.tiny.operations", "effect", "Accounts", "operation", "Move").count());
-    // a template's operations — the state's get and put — are counted under the template
-    assertEquals(1.0, registry.counter("okay.tiny.operations", "effect", "State", "operation", "Get").count());
+    // a template's operations — here the state's update — are counted under the template
+    assertEquals(1.0, registry.counter("okay.tiny.operations", "effect", "State", "operation", "Update").count());
   }
 
   @Test
