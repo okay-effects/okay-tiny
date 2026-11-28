@@ -16,7 +16,8 @@ Hibernate 6) and 4.2 (Spring 7, Hibernate 7), the same sources on both — with 
 | `Payments` | the business logic: effects, and programs that ask them | no |
 | `Handlers` | a `@Component` that holds `JdbcTemplate`, and makes the handlers | yes |
 | `Transactions` | okay-tiny-spring's bean: a transaction around a part of a program | yes |
-| `PaymentService` | a `@Service` whose methods put the handlers and `run` | yes |
+| `Boundaries` | the handlers put once, as beans: `Ledger<?>`, `WaitingLedger<?>` | yes |
+| `PaymentService` | a `@Service` whose methods run a program under them | yes |
 | `PaymentController` | a `@RestController` that calls the service | yes |
 | `JpaHandlers`, `JpaPaymentService` | the accounts answered through JPA: an entity, a repository | yes |
 | `Confirmations` | a client that answers later, by a callback on a thread of its own: what it gives is a `Work` | yes |
@@ -26,16 +27,34 @@ Callers, the container and the controller see an ordinary service. The only new 
 ```java
 @Service
 public class PaymentService {
-  private final Handlers handlers;
+  private final Ledger<?> ledger;
   private final AuditLog audit;
 
   @Transactional
   public Receipt pay(String from, String to, long amount) {
-    return run(Fx.<Receipt>top().handler(handlers.refusing()).handler(handlers.clock()).handler(handlers.accounts())
-        .handle(Payments.pay(from, to, amount)), audit::record);
+    return ledger.run(Payments.pay(from, to, amount), audit::record);
   }
 }
 ```
+
+The handlers are put once, as a bean (`Boundaries`; [the guide, 12](guide.md#12-an-entry-point-of-an-application)):
+
+```java
+/** What a use case of the ledger may ask. */
+public static final class Ledger<V extends Accounts & Clock & Refuse> extends Boundary.Named<V> {
+  Ledger(Boundary.Fixed<? extends V> handlers) { super(handlers); }
+}
+
+@Bean
+Ledger<?> ledger(Handlers handlers) {
+  return Boundary.top().handler(handlers::refusing).handler(handlers::clock).handler(handlers::accounts)
+      .as(Ledger::new);
+}
+```
+
+javac refuses a `Ledger` whose row names an effect no handler was put for, and a `ledger.run(..)` of a program
+that asks more. A use case that needs a handler of its own — a refusal as an `Optional`, a transaction around
+a part — still writes its chain, as `payBoth` below does.
 
 A handler is where a bean is used:
 

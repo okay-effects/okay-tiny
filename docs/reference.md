@@ -60,6 +60,7 @@ the row `R`, so it may `perform` what stays outside its part.
 | | |
 |---|---|
 | `run(program)` | runs a program with nothing left to ask, and gives its value |
+| `Boundary.top().handler(h::accounts).handler(..)` | the handlers of an application put once, each as what makes it for every type of result (`Boundary.Maker`: a method reference); `.run(program)`, `.run(program, see)`; `.as(Shop::new)` names the row — `class Shop<V extends A & B> extends Boundary.Named<V>`, held as `Shop<?>` — and `shop.run(program)` is an entry point |
 | `run(program, see)` | the same; `see` is given every operation asked before it is answered, and stops the program by throwing |
 
 `run` is called at an entry point. A program does not call it: to answer an effect inside a program, put a

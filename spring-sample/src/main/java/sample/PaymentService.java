@@ -1,6 +1,5 @@
 package sample;
 
-import static okay.tiny.Async.blocking;
 import static okay.tiny.Async.future;
 import static okay.tiny.Async.goingOn;
 import static okay.tiny.Fx.run;
@@ -20,6 +19,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import sample.Boundaries.Ledger;
+import sample.Boundaries.WaitingLedger;
 import sample.Payments.Accounts;
 import sample.Payments.Clock;
 import sample.Payments.Events;
@@ -36,28 +37,30 @@ public class PaymentService {
   private final AuditLog audit;
   private final Executor executor;              // Spring's: where a program goes on after a wait
   private final ApplicationEventPublisher events;
+  private final Ledger<?> ledger;               // the handlers, put once: Boundaries
+  private final WaitingLedger<?> waiting;
 
   public PaymentService(Handlers handlers, Transactions transactions, AuditLog audit,
                         @Qualifier("applicationTaskExecutor") Executor executor,
-                        ApplicationEventPublisher events) {
+                        ApplicationEventPublisher events, Ledger<?> ledger, WaitingLedger<?> waiting) {
     this.handlers = handlers;
     this.transactions = transactions;
     this.audit = audit;
     this.executor = executor;
     this.events = events;
+    this.ledger = ledger;
+    this.waiting = waiting;
   }
 
   /** The whole use case in the method's transaction: a refusal is an exception, and Spring rolls back. */
   @Transactional
   public Receipt pay(String from, String to, long amount) {
-    return run(Fx.<Receipt>top().handler(handlers.refusing()).handler(handlers.clock()).handler(handlers.accounts())
-        .handle(Payments.pay(from, to, amount)), Seen.logged(log).andThen(audit::record));
+    return ledger.run(Payments.pay(from, to, amount), Seen.logged(log).andThen(audit::record));
   }
 
   @Transactional
   public Receipt payToClosed(String from, String to, long amount) {
-    return run(Fx.<Receipt>top().handler(handlers.refusing()).handler(handlers.clock()).handler(handlers.accounts())
-        .handle(Payments.payToClosed(from, to, amount)));
+    return ledger.run(Payments.payToClosed(from, to, amount));
   }
 
   /**
@@ -86,8 +89,7 @@ public class PaymentService {
    */
   @Transactional
   public Receipt payConfirmed(String from, String to, long amount, Work<Boolean> confirmation) {
-    return run(Fx.<Receipt>top().handler(blocking()).handler(handlers.refusing()).handler(handlers.clock())
-        .handler(handlers.accounts()).handle(Payments.payConfirmed(from, to, amount, confirmation)));
+    return waiting.run(Payments.payConfirmed(from, to, amount, confirmation));
   }
 
   /**
@@ -118,9 +120,7 @@ public class PaymentService {
   @Transactional
   public CompletableFuture<Receipt> payInTheBackground(String from, String to, long amount,
                                                        Work<Boolean> confirmation) {
-    return CompletableFuture.completedFuture(run(Fx.<Receipt>top().handler(blocking())
-        .handler(handlers.refusing()).handler(handlers.clock()).handler(handlers.accounts())
-        .handle(Payments.payConfirmed(from, to, amount, confirmation))));
+    return CompletableFuture.completedFuture(waiting.run(Payments.payConfirmed(from, to, amount, confirmation)));
   }
 
   /**

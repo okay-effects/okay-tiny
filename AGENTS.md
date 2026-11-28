@@ -119,6 +119,17 @@ key), `Seen.timed(registry, Accounts.class)` (each operation's time), `Seen.obse
 `Events.emit.to(publisher::publishEvent)`; a listener or a `@Scheduled` method is an entry point like a
 service's.
 
+An application with many entry points puts its handlers once (`okay.tiny.Boundary`, guide 12):
+
+```java
+final class Shop<V extends Stock & Refusal & Clock> extends Boundary.Named<V> {      // the row, named once
+  Shop(Boundary.Fixed<? extends V> handlers) { super(handlers); }
+}
+Shop<?> shop = Boundary.top().handler(handlers::refusing).handler(handlers::clock).handler(handlers::stock)
+    .as(Shop::new);                                  // a handler: a reference to `<B, R> Handler<F, B, B, R> m()`
+Order order = shop.run(place(cart));                 // javac refuses a forgotten handler, and a program that asks more
+```
+
 ### Rules
 
 - Business logic is programs over declared effects. Real resources — a database, a client, a clock — are reached

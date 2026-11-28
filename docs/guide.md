@@ -552,9 +552,45 @@ static final class Desk {
 
 `Desk` is what a container would make and inject. `place(cart)`, the business logic, knows nothing of it.
 
-**The same handlers for many programs.** A method cannot take "a program of any row that has these effects"
-as a `Comp`: a value has one row, and the one the chain asks for is an intersection Java has no name for. An
-interface with a generic method can, and a program is given to it by a method reference:
+**The handlers put once: a boundary.** `Desk.place` writes its chain, and so would every other entry point.
+`Boundary` — a file beside `Fx`, written with what it gives — puts the handlers once, and an entry point is a
+line:
+
+```java
+// the row, named: the one place the application says which effects its use cases may ask
+static final class Orders<V extends Stock & Refusal & Clock> extends Boundary.Named<V> {
+  Orders(Boundary.Fixed<? extends V> handlers) { super(handlers); }
+}
+
+Orders<?> orders =
+    Boundary.top().handler(Shop::first).handler(desk::clock).handler(desk::stock).as(Orders::new);
+
+Order order = orders.run(place(cart));             // and orders.run(program, see)
+```
+
+javac checks both ends. Where the row is named — `.as(Orders::new)` — every effect in its bound must have its
+handler: one forgotten is an error there. Where a program is run, it may ask what the row names and no more
+(`BoundaryTest`; `src/test/negative/Boundary*.java`).
+
+Two things make it possible in Java, and they are its limits:
+
+- **A handler is given as what makes it for every type of result** — a method reference to
+  `<B, R> Handler<Clock, B, B, R> clock()` — because the same handlers must serve a program of `Order` and one
+  of `Long`. So they are handlers that leave the part's type as it is and ask nothing outside: one that makes an
+  `Optional` of the part, or asks another effect, stays inside the program (`Fx.row()`), where its type is said.
+  It is made for each run: a handler with a state begins anew.
+- **The row gets a name where Java lets an intersection be written**: the bound of a class's type variable. The
+  class is held as `Orders<?>`; each `run` then takes a program of that row.
+
+The handlers are settled by `.as(..)` before the row is named, and not by `new Orders<>(chain)`: javac infers
+the types of an argument together with the call it is in, and a chain put there would be given whichever row
+the name asks for. Without a name — in a test, a `main` — a boundary runs a program itself:
+`Boundary.top().handler(..).handler(..).run(program)`.
+
+**The same handlers for many programs, where a boundary does not fit** — handlers that change the part's type.
+A method cannot take "a program of any row that has these effects" as a `Comp`: a value has one row, and the one
+the chain asks for is an intersection Java has no name for. An interface with a generic method can, and a
+program is given to it by a method reference:
 
 ```java
 interface Priced<A> { <R extends Prices & Clock> Comp<A, R> program(); }
