@@ -1,6 +1,6 @@
 # The design, and why
 
-The kernel is `src/main/java/okay/tiny/Fx.java`, 427 lines of code. This page records what was decided, what in
+The kernel is `src/main/java/okay/tiny/Fx.java`, 430 lines of code. This page records what was decided, what in
 Java forced the shape of it, what was tried and left, and what an operation costs — so that none of it has to be
 found again.
 
@@ -337,17 +337,20 @@ operation, and every lane is about 3 ns slower (an answer 9, not 6). `-XX:MaxInl
 `-XX:FreqInlineSize` change nothing. What ended it is the next paragraph: the search is no longer in the way
 of a program that loops, and the slow start with it.
 
-**The handler found last is not looked for again.** A search went from the innermost part outwards at every
-operation — an answer from the outermost of seven cost 14 ns where the innermost cost 6. But a program that
-loops asks the same parts again and again. The machine keeps one search and what it found: asked from these
-very parts (the same object), an operation that the part found has is that part's too — an operation is of one
-effect, so no nearer part has it — whatever kind of operation it is. (Kept by the operation's class, eight
-kinds of one effect asked in turn of a handler seven deep missed every time: 28 ns, and 13 now.) Parts are
-never changed but in their state, so what was found among them stays found; parts made anew for a rest gone on with are other objects, and are searched
-(`ScenariosTest.theHandlerFoundLastIsThatOfItsOwnPartsOnly`). The innermost part is asked first and of
-itself, with nothing kept or compared: kept for every operation, the comparison cost a counter with no depth
-1.5 ns. An answer from the outermost of seven costs 6.3 ns, a counter there 9.6 (it was 15.6, or 32 to 43 in
-three starts of ten), a template's state 12.9 (13.8); with no depth, the same as before.
+**A handler found is not looked for again.** A search went from the innermost part outwards at every
+operation — an answer from the outermost of seven cost 14 ns where the innermost cost 6. But a program asks
+from the same parts again and again. So a part keeps the parts further out that operations asked from it were
+found in: an operation is of one effect, so one that a part kept there has is that part's — no nearer part
+has it — whatever kind of operation it is, and is not looked for. The parts around a part are never others,
+so what was found among them stays found; parts made anew for a rest gone on with are other objects, with
+nothing kept (`ScenariosTest.theHandlerFoundLastIsThatOfItsOwnPartsOnly`). The innermost part is asked first
+and of itself. An answer from the outermost of seven costs 6.3 ns, a counter there 9.6 (it was 15.6, or 32 to
+43 in three starts of ten), a template's state 12.9 (13.8); with no depth, the same as before.
+
+What is kept went through two forms before this one, and `KindsBench` is what told them apart. One search
+kept in the machine by the operation's class: eight kinds of one effect asked in turn of a handler seven deep
+missed every time, 28 ns where it is 13. One search kept in the machine by the part found: three effects
+asked in turn, their handlers seven, five and three deep, put each other out, 22 ns where it is 17.
 
 **The program's functions are called only where the machine stands.** What follows an operation is the
 program's function, and it may throw; what is open is then closed from where the machine is at — the move

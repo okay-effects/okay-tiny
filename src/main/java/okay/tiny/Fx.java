@@ -436,6 +436,10 @@ public final class Fx {
     private S state;
     private final Rest<B, Y> rest;
     private final Around<Y, Z> outer;
+    // The parts further out that operations asked from here were found in, the last found first. An operation
+    // is of one effect: one that a part here has is that part's — no nearer part has it — and is not looked
+    // for. The parts around a part are never others, so what was found among them stays found.
+    private Found<Z> found;
 
     private In(Cases<F, S, B, R> cases, BiFunction<S, A, B> ret, S state, Rest<B, Y> rest, Around<Y, Z> outer) {
       this.cases = cases; this.ret = ret; this.state = state; this.rest = rest; this.outer = outer;
@@ -447,6 +451,9 @@ public final class Fx {
       return new In<>(cases, ret, this.state, this.rest, outer.anew(k, state, rest, now));
     }
   }
+
+  /** A part found from another: one of those that part keeps. */
+  private record Found<Z>(In<?, ?, ?, ?, ?, ?, Z> part, Found<Z> next) {}
 
   /** No part: the value is the program's. */
   private record Top<A>() implements Around<A, A> {
@@ -520,12 +527,6 @@ public final class Fx {
 
     private final Consumer<? super Op<?, ?>> see;
     private Op<?, ?> asked;                   // the operation asked last
-    // The last search and what it found. An operation is of one effect: so one that the part found has, asked
-    // from the same parts, is that part's too — no nearer part has it — whatever kind of operation it is. A
-    // program in a loop asks the same parts again and again, and is then answered with no search, however deep
-    // its handler. Parts are never changed but in their state, so what was found among them stays found.
-    private Around<?, Z> from;
-    private In<?, ?, ?, ?, ?, ?, Z> found;
     private At<Z> failed;                     // where it failed, where that is not where the last move began
 
     private Machine(Consumer<? super Op<?, ?>> see) { this.see = see; }
@@ -588,19 +589,23 @@ public final class Fx {
       Op<X, ?> op = asks.op();
       asked = op;
       if (see != null) see.accept(op);
-      // the innermost part first, and of itself: it is most often that one, and then nothing is looked up
-      In<?, ?, ?, ?, ?, ?, Z> own;
-      if (around instanceof In<?, ?, ?, ?, ?, ?, Z> nearest && nearest.cases.has(op)) own = nearest;
-      else own = further(op, around);
-      return answer(own, asks, rest, around, more);
+      return answer(find(op, around), asks, rest, around, more);
     }
 
-    /** The part further out whose handler has the operation: the one found last time, or the search. */
-    private In<?, ?, ?, ?, ?, ?, Z> further(Op<?, ?> op, Around<?, Z> around) {
-      if (around == from && found.cases.has(op)) return found;
-      for (Around<?, Z> at = around; at instanceof In<?, ?, ?, ?, ?, ?, Z> part; at = part.outer) {
+    /** The nearest part, from this one outwards, whose handler has the operation. */
+    private In<?, ?, ?, ?, ?, ?, Z> find(Op<?, ?> op, Around<?, Z> around) {
+      if (!(around instanceof In<?, ?, ?, ?, ?, ?, Z> nearest)) throw new IllegalStateException("no handler for " + op);
+      return nearest.cases.has(op) ? nearest : past(op, nearest);
+    }
+
+    /** Past the innermost part: among those found from it before; and only else a search, whose find is kept. */
+    private In<?, ?, ?, ?, ?, ?, Z> past(Op<?, ?> op, In<?, ?, ?, ?, ?, ?, Z> nearest) {
+      for (Found<Z> at = nearest.found; at != null; at = at.next) {
+        if (at.part.cases.has(op)) return at.part;
+      }
+      for (Around<?, Z> at = nearest.outer; at instanceof In<?, ?, ?, ?, ?, ?, Z> part; at = part.outer) {
         if (part.cases.has(op)) {
-          from = around; found = part;
+          nearest.found = new Found<>(part, nearest.found);
           return part;
         }
       }
@@ -609,7 +614,7 @@ public final class Fx {
 
     /** For an operation whose nearer handler gave no clause for it: the part that has it, from `from` outwards. */
     private <A, Y> At<Z> beyond(Around<?, Z> from, Asks<?, A> asks, Rest<A, Y> rest, Around<Y, Z> around, int more) {
-      return answer(further(asks.op(), from), asks, rest, around, more);
+      return answer(find(asks.op(), from), asks, rest, around, more);
     }
 
     /**
