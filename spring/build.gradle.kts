@@ -38,6 +38,9 @@ dependencies {
     testImplementation("io.micrometer:micrometer-core")
     testImplementation("io.projectreactor:reactor-core")
     testImplementation("org.springframework.boot:spring-boot-starter-webflux")     // WebFluxTest: a real server
+    testImplementation("org.springframework.boot:spring-boot-starter-security")    // who is signed in, on WebFlux
+    testImplementation("org.springframework:spring-r2dbc")                         // R2dbcTest: reactive transactions
+    testRuntimeOnly("io.r2dbc:r2dbc-h2")
     testRuntimeOnly("com.h2database:h2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

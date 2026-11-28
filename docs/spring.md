@@ -237,10 +237,31 @@ ended alone (`twoManagersAreTwoTransactions`).
 | `await(work(mono))` | a `Mono` as a work: a `WebClient` call, a reactive repository. Subscribed when the work is started; empty gives null; cancelled, it is disposed |
 | `mono(program)` | a `Comp<A, Async>` as a `Mono`: what a WebFlux controller returns. Started at each subscription; the subscription cancelled, the program is, and what it had open is closed |
 
-Nothing of Reactor is in the program between them. Reactor's `Context` is not carried into a program: what a
-handler needs of it — who is signed in, on WebFlux — is read before, at the edge. `WebFluxTest` is a real
-WebFlux server: a controller returns `mono(program)`, the program waits for a `Mono`, goes on on the thread
-that ended it, and what a handler throws is the `Mono`'s error (a 404 as WebFlux gives any).
+Nothing of Reactor is in the program between them. `WebFluxTest` is a real WebFlux server: a controller returns
+`mono(program)`, the program waits for a `Mono`, goes on on the thread that ended it, and what a handler throws
+is the `Mono`'s error (a 404 as WebFlux gives any).
+
+**Reactor's `Context` goes through a program.** What the subscriber of `mono(program)` has in its context,
+every `Mono` the program waits for has in its own. So what a reactive application keeps there is where it
+expects it:
+
+- **Who is signed in.** A handler asks Spring Security as any reactive code does, and is answered after a wait
+  as before it (`whoIsSignedInIsKnownToAProgramOnWebFlux`: 401 with nobody, `for tess` behind HTTP Basic):
+
+  ```java
+  case Who.Current current -> on(current, (s, k) -> await(work(
+      ReactiveSecurityContextHolder.getContext().map(context -> context.getAuthentication().getName())))
+      .flatMap(name -> k.apply(name, s)));
+  ```
+
+  That is a reactive handler: its clause asks `Async` for a `Mono` of the driver's or the framework's, and goes
+  on with the rest when it has ended.
+- **A reactive transaction** — R2DBC's, which is Reactor's and not the thread's, so `Transactions` is not for
+  it. Around a whole use case it is Spring's own operator, `operator.transactional(mono(program))`; around a part
+  of one, `Reactive.transactional(operator, part)`. Every statement of the part's handlers is in it: what was
+  written is rolled back by a failure after it (`R2dbcTest`, H2 through R2DBC — and with the context not carried
+  the same test finds the rows written). The part is run as a program of its own, so its other handlers are put
+  inside it.
 
 **`Cached`** — a cache of Spring's on a whole effect. An operation is a record, and so a key as it is:
 
@@ -309,5 +330,5 @@ case Accounts.Move m -> {
   may as well be made once and kept in a field.
 - **Reactive stacks.** A program runs on one thread and blocks where a handler blocks. On WebFlux a program
   that reaches a database belongs on a scheduler for blocking work, like any blocking call.
-- **What was not tried:** a reactive transaction (R2DBC's is not the thread's, and `Transactions` is not for
-  it), who is signed in on WebFlux, Kafka and other listeners as entry points.
+- **What was not tried:** listeners as entry points — Kafka, JMS, `@Scheduled`. They are methods that call
+  `run`, as a service's are, but nothing here runs them.

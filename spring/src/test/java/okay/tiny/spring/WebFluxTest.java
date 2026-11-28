@@ -11,7 +11,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 import okay.tiny.Async;
 import okay.tiny.Fx;
 import org.junit.jupiter.api.Test;
@@ -19,7 +21,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.core.userdetails.MapReactiveUserDetailsService;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,11 +52,45 @@ class WebFluxTest {
         sku + " " + price * percent / 100 + " on " + Thread.currentThread().isVirtual()));
   }
 
+  sealed interface Who {
+    record Current() implements Who, Op<String, Who> {}
+  }
+
+  /** Who is signed in, on WebFlux: Reactor keeps it in its context, and the program's works have that context. */
+  static <B, R extends Async> Handler<Who, B, B, R> who() {
+    return handling(Who.class, op -> switch (op) {
+      case Who.Current current -> on(current, (s, k) -> Async.<String, R>await(work(
+          ReactiveSecurityContextHolder.getContext().map(context -> context.getAuthentication().getName())
+              .defaultIfEmpty("nobody"))).flatMap(name -> k.apply(name, s)));
+    });
+  }
+
   @SpringBootConfiguration
   @EnableAutoConfiguration
   @RestController
   static class Application {
     static volatile String wentOnOn;
+
+    @Bean
+    SecurityWebFilterChain chain(ServerHttpSecurity http) {
+      return http.csrf(csrf -> csrf.disable())
+          .authorizeExchange(exchanges -> exchanges.pathMatchers("/who/**").authenticated().anyExchange().permitAll())
+          .httpBasic(Customizer.withDefaults()).build();
+    }
+
+    @Bean
+    MapReactiveUserDetailsService users() {
+      return new MapReactiveUserDetailsService(
+          User.withUsername("tess").password("{noop}secret").roles("TELLER").build());
+    }
+
+    /** After a wait — on another thread — the program asks who it is for. */
+    @GetMapping("/who")
+    Mono<String> who() {
+      Mono<Integer> later = Mono.delay(Duration.ofMillis(20)).map(tick -> 1);
+      return mono(Fx.<Async, String>row().handler(WebFluxTest.who()).handle(
+          await(work(later)).flatMap(waited -> perform(new Who.Current())).map(name -> "for " + name)));
+    }
 
     @GetMapping("/quote/{sku}")
     Mono<String> quote(@PathVariable("sku") String sku) {
@@ -68,9 +111,15 @@ class WebFluxTest {
 
   @Value("${local.server.port}") int port;
 
-  HttpResponse<String> get(String path) throws Exception {
-    return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-        .build(), HttpResponse.BodyHandlers.ofString());
+  HttpResponse<String> get(String path) throws Exception { return get(path, null); }
+
+  HttpResponse<String> get(String path, String user) throws Exception {
+    HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+    if (user != null) {
+      request.header("Authorization", "Basic "
+          + Base64.getEncoder().encodeToString((user + ":secret").getBytes(StandardCharsets.UTF_8)));
+    }
+    return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
 
   @Test
@@ -83,5 +132,14 @@ class WebFluxTest {
 
     // what a handler throws is the Mono's error, and WebFlux answers with it as it would any
     assertEquals(404, get("/quote/none").statusCode());
+  }
+
+  /** Reactor's context goes through the program: who is signed in is known to a handler, after a wait too. */
+  @Test
+  void whoIsSignedInIsKnownToAProgramOnWebFlux() throws Exception {
+    assertEquals(401, get("/who").statusCode());
+    HttpResponse<String> answered = get("/who", "tess");
+    assertEquals(200, answered.statusCode());
+    assertEquals("for tess", answered.body());
   }
 }
