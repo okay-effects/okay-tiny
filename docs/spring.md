@@ -147,6 +147,12 @@ the thread that runs that part, **with no wait inside it**
 under `future` would begin the transaction on one thread and end it on another, which Spring's transactions
 cannot do: `Transactions` refuses it, with an exception that says so. Under `blocking()` it is fine.
 
+**Spring's `@Async` needs nothing.** The method is put on Spring's executor, and there the use case is an
+ordinary one: one thread from beginning to end, the wait included, in that thread's transaction
+(`aUseCaseInAnAsyncMethodIsOnSpringsExecutorInItsTransaction`). One thing to know: `Async` is also the name of
+okay-tiny's effect, so in a file that has both, one is written in full —
+`@org.springframework.scheduling.annotation.Async`.
+
 A client that returns a `CompletionStage` — `HttpClient.sendAsync`, a `Mono` by `toFuture()` — is a work in a
 line: `stage(() -> client.sendAsync(request, handler))`.
 
@@ -185,7 +191,7 @@ implementation("io.github.okay-effects:okay-tiny-spring:0.1.0")
 ```
 
 It depends on okay-tiny alone; Spring, SLF4J, Micrometer and Reactor are the application's, and what is not there is not
-asked for. Three things are in it (`spring/`; `TransactionsTest`, `SeenTest`, `ReactiveTest`).
+asked for. What is in it (`spring/`; `TransactionsTest`, `SeenTest`, `ReactiveTest`, `EachTest`, `WebFluxTest`):
 
 **`Transactions`** — a bean, by an auto-configuration. It takes the application's transaction manager when a
 part is first put in a transaction, so it does not depend on which of Spring Boot's auto-configurations made
@@ -232,7 +238,24 @@ ended alone (`twoManagersAreTwoTransactions`).
 | `mono(program)` | a `Comp<A, Async>` as a `Mono`: what a WebFlux controller returns. Started at each subscription; the subscription cancelled, the program is, and what it had open is closed |
 
 Nothing of Reactor is in the program between them. Reactor's `Context` is not carried into a program: what a
-handler needs of it — who is signed in, on WebFlux — is read before, at the edge.
+handler needs of it — who is signed in, on WebFlux — is read before, at the edge. `WebFluxTest` is a real
+WebFlux server: a controller returns `mono(program)`, the program waits for a `Mono`, goes on on the thread
+that ended it, and what a handler throws is the `Mono`'s error (a 404 as WebFlux gives any).
+
+**`Cached`** — a cache of Spring's on a whole effect. An operation is a record, and so a key as it is:
+
+```java
+.handler(handlers.accounts())                                                        // the one that answers
+.handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance))     // inside it
+```
+
+`Balance[account=ann]` asked again is answered from the cache, and the handler that reaches the database is
+not asked. The third argument says which operations only read; any other is passed on and, answered, clears
+the cache — so the cache is one of this effect's own. It is `@Cacheable` for an effect, with no proxy and no
+key to compose (`aReadAskedAgainIsAnsweredFromTheCacheAndAWriteClearsIt`).
+
+It is a handler that answers nothing itself: it asks each operation again, outside, where the handler that
+does answer is — and does something around the asking. `Seen.timed` is made the same way.
 
 **`Seen`** — observers for `run(program, see)`:
 
@@ -241,7 +264,10 @@ run(program, Seen.logged(log).andThen(Seen.counted(registry)));
 ```
 
 `logged` writes each operation at DEBUG, as the record it is — `Move[from=ann, to=bob, amount=30]`; `counted`
-counts it in `okay.tiny.operations`, tagged with `effect` and `operation`. They are `Consumer`s, so they go
+counts it in `okay.tiny.operations`, tagged with `effect` and `operation`. An observer sees an operation before it
+is answered, so how long it took is a handler's to say: `.handler(Seen.timed(registry, Accounts.class))`, put
+inside the one that answers, times each operation of the effect from asked to answered — the timer
+`okay.tiny.operation`, a failure timed too (`everyOperationOfAnEffectIsTimed`). They are `Consumer`s, so they go
 together with an application's own (`.andThen(audit::record)`).
 
 ## JPA
@@ -261,6 +287,10 @@ case Accounts.Move m -> {
   and returns; the commit of the service method's `@Transactional` writes them, after the program has ended
   (`entitiesAHandlerChangedAreWrittenWhenTheMethodsTransactionIsCommitted`). Every operation of the use case
   is answered in that one context, since the machine runs on the thread that called `run`.
+- **What is lazy is read where its context is open** — inside the program, in the method's transaction or in
+  the part's; a part gives a value made of it. An entity given out of a part whose transaction has ended is
+  detached, and its lazy association fails as it would in any service
+  (`whatIsLazyIsReadInsideTheTransactionAndNotAfterIt`).
 - **`transactional(part)` gives a part a context of its own.** Of two payments the second changes its entities
   and is refused: its transaction is rolled back and they are not written; the first's are
   (`aTransactionAroundAPartIsThePersistenceContextOfThatPart`).
@@ -279,5 +309,5 @@ case Accounts.Move m -> {
   may as well be made once and kept in a field.
 - **Reactive stacks.** A program runs on one thread and blocks where a handler blocks. On WebFlux a program
   that reaches a database belongs on a scheduler for blocking work, like any blocking call.
-- **What was not tried:** lazy associations read after the transaction has ended, `@Async`, a WebFlux server
-  (`Reactive` is run with Reactor alone). Nothing known stands in their way, but nothing here runs them.
+- **What was not tried:** a reactive transaction (R2DBC's is not the thread's, and `Transactions` is not for
+  it), who is signed in on WebFlux, Kafka and other listeners as entry points.

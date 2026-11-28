@@ -1,0 +1,100 @@
+package okay.tiny.spring;
+
+import static okay.tiny.Fx.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import okay.tiny.Fx;
+import org.junit.jupiter.api.Test;
+import org.springframework.cache.Cache;
+import org.springframework.cache.concurrent.ConcurrentMapCache;
+
+/** A cache and a timer on a whole effect: handlers that ask every operation again, outside. */
+class EachTest {
+  sealed interface Accounts {
+    record Balance(String account) implements Accounts, Op<Long, Accounts> {}
+    record Move(String from, String to, long amount) implements Accounts, Op<Void, Accounts> {}
+    record Closed(String account) implements Accounts, Op<String, Accounts> {}       // answered with null
+  }
+
+  /** The handler that answers — a database, here a map — and what it was asked. */
+  static final class Bank {
+    final Map<String, Long> balances = new HashMap<>(Map.of("ann", 100L, "bob", 0L));
+    final List<Accounts> asked = new ArrayList<>();
+
+    <B, R> Handler<Accounts, B, B, R> accounts() {
+      return handling(Accounts.class, op -> {
+        asked.add(op);
+        return switch (op) {
+          case Accounts.Balance balance -> answer(balance, balances.get(balance.account()));
+          case Accounts.Move move -> {
+            if (move.amount() < 0) throw new IllegalArgumentException("a negative amount");
+            balances.merge(move.from(), -move.amount(), Long::sum);
+            balances.merge(move.to(), move.amount(), Long::sum);
+            yield answer(move, null);
+          }
+          case Accounts.Closed closed -> answer(closed, null);
+        };
+      });
+    }
+  }
+
+  static <R extends Accounts> Comp<List<Long>, R> twiceThenMoveThenAgain() {
+    return perform(new Accounts.Balance("ann")).flatMap(first ->
+        perform(new Accounts.Balance("ann")).flatMap(second ->
+            perform(new Accounts.Move("ann", "bob", 30)).flatMap(moved ->
+                perform(new Accounts.Balance("ann")).map(third -> List.of(first, second, third)))));
+  }
+
+  @Test
+  void aReadAskedAgainIsAnsweredFromTheCacheAndAWriteClearsIt() {
+    Bank bank = new Bank();
+    Cache cache = new ConcurrentMapCache("accounts");
+    List<Long> balances = run(Fx.<List<Long>>top().handler(bank.accounts())
+        .handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance))
+        .handle(twiceThenMoveThenAgain()));
+    assertEquals(List.of(100L, 100L, 70L), balances);
+    // the second balance was not asked of the bank; the one after the move was
+    assertEquals(List.of(new Accounts.Balance("ann"), new Accounts.Move("ann", "bob", 30),
+        new Accounts.Balance("ann")), bank.asked);
+
+    // the cache is Spring's, and outlives a run: the next use case is answered from it
+    bank.asked.clear();
+    assertEquals(70L, run(Fx.<Long>top().handler(bank.accounts())
+        .handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance))
+        .handle(perform(new Accounts.Balance("ann")))));
+    assertEquals(List.of(), bank.asked);
+  }
+
+  /** An answer of null is cached as any other: asked once. */
+  @Test
+  void anAnswerOfNullIsCached() {
+    Bank bank = new Bank();
+    Cache cache = new ConcurrentMapCache("accounts");
+    Comp<String, Accounts> twice = perform(new Accounts.Closed("ann"))
+        .flatMap(first -> perform(new Accounts.Closed("ann")));
+    assertEquals(null, run(Fx.<String>top().handler(bank.accounts())
+        .handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Closed)).handle(twice)));
+    assertEquals(1, bank.asked.size());
+  }
+
+  @Test
+  void everyOperationOfAnEffectIsTimed() {
+    Bank bank = new Bank();
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    run(Fx.<List<Long>>top().handler(bank.accounts()).handler(Seen.timed(registry, Accounts.class))
+        .handle(twiceThenMoveThenAgain()));
+    assertEquals(3, registry.timer("okay.tiny.operation", "effect", "Accounts", "operation", "Balance").count());
+    assertEquals(1, registry.timer("okay.tiny.operation", "effect", "Accounts", "operation", "Move").count());
+
+    // an operation whose handler throws is timed too, and the exception is thrown as it is
+    assertThrows(IllegalArgumentException.class, () -> run(Fx.<Void>top().handler(bank.accounts())
+        .handler(Seen.timed(registry, Accounts.class)).handle(perform(new Accounts.Move("ann", "bob", -1)))));
+    assertEquals(2, registry.timer("okay.tiny.operation", "effect", "Accounts", "operation", "Move").count());
+  }
+}

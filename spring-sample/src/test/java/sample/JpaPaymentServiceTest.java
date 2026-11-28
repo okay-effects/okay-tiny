@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import okay.tiny.Fx;
+import java.util.Set;
+import org.hibernate.LazyInitializationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,5 +69,16 @@ class JpaPaymentServiceTest {
     assertEquals(30, receipt.amount());
     assertEquals(100, balance("ann"));
     assertEquals(0, balance("bob"));
+  }
+
+  /** A lazy association is read where its persistence context is open: inside the program, in a transaction. */
+  @Test
+  void whatIsLazyIsReadInsideTheTransactionAndNotAfterIt() {
+    assertEquals(Set.of("vip"), payments.tags("ann"));
+    assertEquals(Set.of("vip"), payments.tagsInAPart("ann"));
+    // the entity given out of a part whose transaction has ended: JPA's rule, as without effects
+    Account detached = payments.foundInAPart("ann");
+    assertEquals("ann", detached.name());
+    assertThrows(LazyInitializationException.class, () -> detached.tags().size());
   }
 }

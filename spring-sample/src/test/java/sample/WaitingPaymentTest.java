@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -111,5 +112,21 @@ class WaitingPaymentTest {
     assertEquals(70, balance("ann"));
     assertFalse(confirmations.askedOn().isVirtual());
     assertNotEquals("confirmations", confirmations.askedOn().getName());
+  }
+
+  /** An @Async method: the use case runs on Spring's executor, waits there, and is in that thread's transaction. */
+  @Test
+  void aUseCaseInAnAsyncMethodIsOnSpringsExecutorInItsTransaction() throws Exception {
+    Receipt receipt = payments.payInTheBackground("ann", "bob", 30, confirmations.of("bob", 30))
+        .get(5, TimeUnit.SECONDS);
+    assertEquals(30, receipt.amount());
+    assertTrue(confirmations.askedOn().getName().startsWith("task-"), confirmations.askedOn().getName());
+    assertEquals(70, balance("ann"));
+
+    // moved, waited, refused — on that thread: rolled back, and the future has the refusal
+    ExecutionException failed = assertThrows(ExecutionException.class, () -> payments
+        .payInTheBackground("ann", "bob", 2000, confirmations.of("bob", 2000)).get(5, TimeUnit.SECONDS));
+    assertEquals(Refused.class, failed.getCause().getClass());
+    assertEquals(70, balance("ann"));
   }
 }

@@ -27,6 +27,7 @@ dependencies {
     api(project(":"))
     compileOnly(platform("org.springframework.boot:spring-boot-dependencies:$springBoot"))
     compileOnly("org.springframework:spring-tx")
+    compileOnly("org.springframework:spring-context")
     compileOnly("org.springframework.boot:spring-boot-autoconfigure")
     compileOnly("org.slf4j:slf4j-api")
     compileOnly("io.micrometer:micrometer-core")
@@ -36,6 +37,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("io.micrometer:micrometer-core")
     testImplementation("io.projectreactor:reactor-core")
+    testImplementation("org.springframework.boot:spring-boot-starter-webflux")     // WebFluxTest: a real server
     testRuntimeOnly("com.h2database:h2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
@@ -60,7 +62,8 @@ publishing {
             pom {
                 name = "okay-tiny-spring"
                 description = "okay-tiny in a Spring Boot service: a transaction around a part of a program, " +
-                    "what is done after the commit, Reactor at the edge, the operations in a log and in the metrics."
+                    "what is done after the commit, a cache on an effect, Reactor at the edge, " +
+                    "the operations in a log and in the metrics."
                 url = "https://github.com/okay-effects/okay-tiny"
                 licenses {
                     license {

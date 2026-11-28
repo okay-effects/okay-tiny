@@ -110,7 +110,9 @@ where `@Transactional` on the method is not enough; `run(program, Seen.logged(lo
 logs and counts every operation. A use case that waits is run under `blocking()` inside `@Transactional`; as a
 future, with `goingOn(springsExecutor)` and no wait inside a `transactional(part)`. What cannot be taken back
 (a mail, an event) a handler does in `Transactions.afterCommit(() -> ..)`. Reactor at the edge:
-`await(Reactive.work(mono))`, `Reactive.mono(program)`.
+`await(Reactive.work(mono))`, `Reactive.mono(program)`. On a whole effect, put inside the handler that answers:
+`Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance)` (Spring's cache, the operation the
+key), `Seen.timed(registry, Accounts.class)` (each operation's time).
 
 ### Rules
 

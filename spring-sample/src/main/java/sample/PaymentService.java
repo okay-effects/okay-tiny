@@ -104,6 +104,20 @@ public class PaymentService {
         .flatMap(ok -> transactions.transactional(Payments.pay(from, to, amount)));
   }
 
+  /**
+   * Spring's own way to run a method elsewhere: @Async puts the call on its executor, and there the use case is
+   * an ordinary one — one thread from beginning to end, the wait included, in that thread's transaction. (The
+   * annotation is named in full: in this file `Async` is okay-tiny's effect.)
+   */
+  @org.springframework.scheduling.annotation.Async
+  @Transactional
+  public CompletableFuture<Receipt> payInTheBackground(String from, String to, long amount,
+                                                       Work<Boolean> confirmation) {
+    return CompletableFuture.completedFuture(run(Fx.<Receipt>top().handler(blocking())
+        .handler(handlers.refusing()).handler(handlers.clock()).handler(handlers.accounts())
+        .handle(Payments.payConfirmed(from, to, amount, confirmation))));
+  }
+
   private static String said(Optional<Receipt> receipt) {
     return receipt.isPresent() ? "paid" : "refused";
   }

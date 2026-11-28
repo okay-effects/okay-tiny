@@ -3,6 +3,7 @@ package sample;
 import static okay.tiny.Fx.*;
 
 import okay.tiny.Fx.Handler;
+import okay.tiny.Fx.Op;
 import org.springframework.stereotype.Component;
 import sample.Payments.Accounts;
 
@@ -26,6 +27,17 @@ public class JpaHandlers {
         account(m.to()).add(m.amount());
         yield answer(m, null);
       }
+    });
+  }
+
+  /** An effect answered with an entity itself: what may be read of it, and when, is the persistence context's. */
+  public sealed interface Entities {
+    record Find(String name) implements Entities, Op<Account, Entities> {}
+  }
+
+  public <B, R> Handler<Entities, B, B, R> entities() {
+    return handling(Entities.class, op -> switch (op) {
+      case Entities.Find find -> answer(find, account(find.name()));
     });
   }
 
