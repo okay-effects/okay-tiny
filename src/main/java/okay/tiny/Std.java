@@ -127,8 +127,8 @@ public final class Std {
 
     /** Its handler: the part's value, with what it told. */
     public <A, R> Handler<F, A, Told<T, A>, R> told() {
-      return by(this, List.<T>of(), Told::new,
-          (Tell<T, F> tell) -> on(tell, (items, k) -> k.apply(null, plus(items, tell.item()))));
+      return by(this, (Link<T>) null, (told, a) -> new Told<>(listed(told), a),
+          (Tell<T, F> tell) -> on(tell, (told, k) -> k.apply(null, new Link<>(tell.item(), told))));
     }
   }
 
@@ -305,12 +305,7 @@ public final class Std {
   public static <X, Y, R> Comp<List<Y>, R> collect(Iterable<X> items,
                                                    Function<? super X, ? extends Comp<Y, ? super R>> body) {
     return Std.<X, Link<Y>, R>fold(items, null,
-        (given, item) -> Std.<Y, R>of(body.apply(item)).map(y -> new Link<>(y, given))).map(given -> {
-          List<Y> all = new ArrayList<>();
-          for (Link<Y> link = given; link != null; link = link.before()) all.add(link.last());
-          Collections.reverse(all);
-          return Collections.unmodifiableList(all);
-        });
+        (given, item) -> Std.<Y, R>of(body.apply(item)).map(y -> new Link<>(y, given))).map(Std::listed);
   }
 
   /** A state carried through the items: each step gives the next one. */
@@ -345,8 +340,19 @@ public final class Std {
     return Std.<A, R>of(one).flatMap(a -> Std.<B, R>of(other).map(b -> both.apply(a, b)));
   }
 
-  /** What was given so far, the last first: a value, so each way of a rest gone on with twice has its own. */
+  /**
+   * What was given so far, the last first: a value, so each way of a rest gone on with twice has its own — and one
+   * more is one object, not a copy of them all.
+   */
   private record Link<Y>(Y last, Link<Y> before) {}
+
+  /** In the order they were given. */
+  private static <Y> List<Y> listed(Link<Y> last) {
+    List<Y> all = new ArrayList<>();
+    for (Link<Y> link = last; link != null; link = link.before()) all.add(link.last());
+    Collections.reverse(all);
+    return Collections.unmodifiableList(all);
+  }
 
   /** A program of fewer effects is one of more as it is: the row is a phantom. */
   @SuppressWarnings("unchecked")

@@ -62,6 +62,34 @@ class StdTest {
         run(Fx.<Told<String, Integer>>top().handler(Given.env.given(21)).handler(Log.emit.told()).handle(doubled())));
   }
 
+  static <R extends Log> Comp<Integer, R> telling(int from, int until) {
+    return from == until ? pure(until) : Log.emit.tell("" + from).flatMap(told -> telling(from + 1, until));
+  }
+
+  /** One more told is one object more, not a copy of all that was told: 300 000 of them, in their order. */
+  @Test
+  void whatIsToldIsNotCopiedAtEveryTell() {
+    Told<String, Integer> told = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+        java.time.Duration.ofSeconds(20),
+        () -> run(Fx.<Told<String, Integer>>top().handler(Log.emit.told()).handle(telling(0, 300_000))));
+    assertEquals(300_000, told.items().size());
+    assertEquals(List.of("0", "1", "2"), told.items().subList(0, 3));
+    assertEquals("299999", told.items().get(299_999));
+  }
+
+  static <R extends Log & Choice> Comp<Integer, R> toldOnEachWay() {
+    return Log.emit.<R>tell("before").flatMap(told -> Std.<Integer, R>choose(List.of(1, 2)))
+        .flatMap(n -> Log.emit.<R>tell("way " + n).map(told -> n));
+  }
+
+  /** And each way of a rest gone on with twice has told its own. */
+  @Test
+  void whatIsToldOnEachWayIsThatWaysOwn() {
+    assertEquals(List.of(new Told<>(List.of("before", "way 1"), 1), new Told<>(List.of("before", "way 2"), 2)),
+        run(Fx.<List<Told<String, Integer>>>top().handler(all()).handler(Log.emit.told())
+            .handle(toldOnEachWay())));
+  }
+
   @Test
   void everyWay() {
     Comp<String, Choice> pairs = Std.<String, Choice>choose(List.of("a", "b")).flatMap(letter ->
