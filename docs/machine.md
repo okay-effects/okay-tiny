@@ -44,7 +44,8 @@ the steps after the part, `Rest<B, Y>` — they take what the handler gives; and
 `Around<Y, Z>`. `Top` is no part, where `A` is `Z`.
 
 Java's `switch` does not learn from a case that two types are one. So `End` and `Top` say it by a method that
-only they have: `Rest.end(value)` gives the value as the part's, `Around.result(value)` as the program's.
+only they have: `End.take(..)` gives the value to the parts as the part's, `Top.end(..)` ends the program with it. For
+every other step and part these two are the machine's own `give` and `ended`: no kind has a method it cannot do.
 
 ## A trampoline
 
