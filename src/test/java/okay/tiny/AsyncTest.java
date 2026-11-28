@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ForkJoinPool;
@@ -25,11 +26,13 @@ class AsyncTest {
   static final class Prices {
     final List<String> asked = new ArrayList<>();
     final List<Done<Integer>> pending = new ArrayList<>();
+    final List<String> stopped = new ArrayList<>();
 
     Work<Integer> of(String item) {
       return done -> {
         asked.add(item);
         pending.add(done);
+        done.whenCancelled(() -> stopped.add(item));           // a call that can be stopped says how
       };
     }
   }
@@ -332,5 +335,191 @@ class AsyncTest {
     CompletableFuture<Integer> failed = future(Std.<Integer, Async>await(stage(() -> CompletableFuture.supplyAsync(
         () -> { throw down; }))));
     assertSame(down, assertThrows(CompletionException.class, failed::join).getCause());
+  }
+
+  // ---- cancelling
+
+  /** The work waited for is stopped, the wait ends with a cancelling thrown where the program waited — so what
+   * was open is closed — and the program's end is told. What the work says after that is not heard. */
+  @Test
+  void aProgramCancelledWhileItWaits() {
+    Prices prices = new Prices();
+    List<String> log = new ArrayList<>();
+    End<Integer> end = new End<>();
+    Runnable cancel = start(ensuring(Std.<Integer, Async>await(prices.of("a")), () -> log.add("closed"))
+        .flatMap(a -> Std.<Integer, Async>await(prices.of("b"))), end);
+    assertEquals(List.of(), prices.stopped);
+
+    cancel.run();
+    assertEquals(List.of("a"), prices.stopped);
+    assertEquals(List.of("closed"), log);
+    assertTrue(end.failure instanceof CancellationException);
+    assertEquals(List.of("a"), prices.asked);                 // the next work was never started
+
+    prices.pending.get(0).value(1);                           // too late: not heard
+    cancel.run();                                             // and a second cancelling does nothing
+    assertEquals(1, end.calls);
+    assertEquals(List.of("a"), prices.stopped);
+  }
+
+  /** A program that is not waiting is cancelled at its next wait, which is not started. */
+  @Test
+  void cancelledBetweenTwoWaitsTheNextIsNotStarted() {
+    Prices prices = new Prices();
+    End<Integer> end = new End<>();
+    Runnable[] cancel = new Runnable[1];
+    Comp<Integer, Async> program = Std.<Integer, Async>await(prices.of("a")).flatMap(a -> {
+      cancel[0].run();                                        // while the program runs, between its waits
+      return Std.<Integer, Async>await(prices.of("b"));
+    });
+    cancel[0] = start(program, end);
+    prices.pending.get(0).value(1);
+    assertEquals(List.of("a"), prices.asked);
+    assertEquals(List.of(), prices.stopped);                  // a had ended: nothing to stop
+    assertTrue(end.failure instanceof CancellationException);
+  }
+
+  @Test
+  void aProgramThatHasEndedIsNotCancelled() {
+    Prices prices = new Prices();
+    End<Integer> end = new End<>();
+    Runnable cancel = start(Std.<Integer, Async>await(prices.of("a")), end);
+    prices.pending.get(0).value(1);
+    cancel.run();
+    assertEquals(1, end.value);
+    assertNull(end.failure);
+    assertEquals(List.of(), prices.stopped);
+  }
+
+  /** A work says how it is stopped as it starts; one that says so after it was cancelled is stopped at once. */
+  @Test
+  void aWorkCancelledAsItStartsIsStoppedWhenItSaysHow() {
+    List<String> log = new ArrayList<>();
+    End<Integer> end = new End<>();
+    Runnable[] cancel = new Runnable[1];
+    Prices prices = new Prices();
+    Work<Integer> slowToSay = done -> {
+      cancel[0].run();                                        // cancelled while this work is being started
+      done.whenCancelled(() -> log.add("stopped"));
+    };
+    cancel[0] = start(Std.<Integer, Async>await(prices.of("a")).flatMap(a -> Std.<Integer, Async>await(slowToSay)),
+        end);
+    prices.pending.get(0).value(1);
+    assertEquals(List.of("stopped"), log);
+    assertTrue(end.failure instanceof CancellationException);
+  }
+
+  /** Many at once, cancelled: each that has not ended is stopped. */
+  @Test
+  void manyAtOnceCancelledStopsEachThatHasNotEnded() {
+    Prices prices = new Prices();
+    End<List<Integer>> end = new End<>();
+    Runnable cancel = start(Std.<Integer, Async>awaitAll(List.of(prices.of("a"), prices.of("b"), prices.of("c"))),
+        end);
+    prices.pending.get(1).value(2);                           // b has ended
+    cancel.run();
+    assertEquals(List.of("a", "c"), prices.stopped);
+    assertTrue(end.failure instanceof CancellationException);
+    assertEquals(1, end.calls);
+  }
+
+  /** A program run as a work is cancelled with who waits for it: its own work is stopped, what it had open closed. */
+  @Test
+  void programsSideBySideAreCancelledTogether() {
+    Prices prices = new Prices();
+    List<String> log = new ArrayList<>();
+    Comp<Integer, Async> one = ensuring(Std.<Integer, Async>await(prices.of("a")), () -> log.add("one closed"));
+    Comp<Integer, Async> other = ensuring(Std.<Integer, Async>await(prices.of("b")), () -> log.add("other closed"));
+    End<List<Integer>> end = new End<>();
+    Runnable cancel = start(Std.<Integer, Async>awaitAll(List.of(work(one), work(other))), end);
+    cancel.run();
+    assertEquals(List.of("a", "b"), prices.stopped);
+    assertEquals(List.of("one closed", "other closed"), log);
+    assertTrue(end.failure instanceof CancellationException);
+  }
+
+  /** A program may take the cancelling as a value and go on to clean up; its later waits are not started. */
+  @Test
+  void aCancellingTakenAsAValue() {
+    Prices prices = new Prices();
+    End<String> end = new End<>();
+    Comp<String, Async> program = Fx.<Ended<Integer>, Async, Async>perform(new Async.Await<>(prices.of("a")))
+        .flatMap(first -> Fx.<Ended<Integer>, Async, Async>perform(new Async.Await<>(prices.of("b")))
+            .map(second -> (first.failure() instanceof CancellationException ? "cancelled" : "ok") + ", then "
+                + (second.failure() instanceof CancellationException ? "cancelled" : "ok")));
+    Runnable cancel = start(program, end);
+    cancel.run();
+    assertEquals("cancelled, then cancelled", end.value);
+    assertEquals(List.of("a"), prices.asked);
+  }
+
+  /** Under the handler that waits, the thread interrupted stops the work, and the wait ends with the interruption. */
+  @Test
+  void theThreadInterruptedStopsTheWork() throws Exception {
+    Prices prices = new Prices();
+    var thrown = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+    var started = new java.util.concurrent.CountDownLatch(1);
+    Work<Integer> price = done -> { prices.of("a").start(done); started.countDown(); };
+    Thread waits = new Thread(() -> {
+      try {
+        run(Fx.<Integer>top().handler(blocking()).handle(Std.<Integer, Async>await(price)));
+      } catch (Throwable failure) {
+        thrown.set(failure);
+      }
+    });
+    waits.start();
+    assertTrue(started.await(5, TimeUnit.SECONDS));
+    waits.interrupt();
+    waits.join(5_000);
+    assertEquals(List.of("a"), prices.stopped);
+    assertTrue(thrown.get() instanceof CompletionException && thrown.get().getCause() instanceof InterruptedException,
+        String.valueOf(thrown.get()));
+  }
+
+  /** At the edge: a future cancelled cancels its program; a work that is a stage, cancelled, cancels the stage. */
+  @Test
+  void aFutureCancelledCancelsItsProgramAndAStage() {
+    Prices prices = new Prices();
+    CompletableFuture<Integer> price = future(Std.<Integer, Async>await(prices.of("a")));
+    assertTrue(price.cancel(true));
+    assertEquals(List.of("a"), prices.stopped);
+
+    CompletableFuture<Integer> stage = new CompletableFuture<>();
+    End<Integer> end = new End<>();
+    Runnable cancel = start(Std.<Integer, Async>await(stage(() -> stage)), end);
+    cancel.run();
+    assertTrue(stage.isCancelled());
+    assertTrue(end.failure instanceof CancellationException);
+    assertEquals(1, end.calls);
+  }
+
+  /**
+   * A cancelling and the end of the work at the same moment, from two threads, twenty thousand times: the wait ends
+   * with one of the two, the program's end is told once, and nothing waits for ever.
+   */
+  @Test
+  void aCancellingAndAnEndAtTheSameMoment() throws Exception {
+    java.util.concurrent.ExecutorService other = java.util.concurrent.Executors.newSingleThreadExecutor();
+    try {
+      int cancelled = 0;
+      for (int i = 0; i < 20_000; i++) {
+        var pending = new java.util.concurrent.atomic.AtomicReference<Done<Integer>>();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        CompletableFuture<Object> end = new CompletableFuture<>();
+        Runnable cancel = start(Std.<Integer, Async>await(pending::set), Done.of(
+            value -> { calls.incrementAndGet(); end.complete(value); },
+            why -> { calls.incrementAndGet(); end.complete(why); }));
+        var ends = other.submit(() -> pending.get().value(7));
+        cancel.run();
+        Object how = end.get(10, TimeUnit.SECONDS);
+        ends.get(10, TimeUnit.SECONDS);
+        assertTrue(how.equals(7) || how instanceof CancellationException, String.valueOf(how));
+        assertEquals(1, calls.get());
+        if (how instanceof CancellationException) cancelled++;
+      }
+      assertTrue(cancelled > 0, "the cancelling never came first in twenty thousand");
+    } finally {
+      other.shutdownNow();
+    }
   }
 }

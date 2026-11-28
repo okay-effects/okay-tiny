@@ -69,7 +69,7 @@ start(total(a, b, c), Done.of(sum -> .., why -> ..));
 `start` runs the program on the calling thread to where it first has to wait, and returns. The rest of the
 program goes on, each time, on the thread that calls the work's `done`. The program's own end is a call of the
 `done` given to `start`: what it gave, or why it failed — a failure of a work or of the program itself, before a
-wait or after one. `start` gives nothing back and throws nothing.
+wait or after one. `start` throws nothing; what it gives back cancels the program ([below](#cancelling)).
 
 Work that has ended as it is started is not waited for at all: the program goes on where it is, and a long
 program of such work takes no stack.
@@ -99,6 +99,44 @@ awaitAll(List.of(work(one), work(other)))
 
 — each run to its own waits, the whole ended when both have.
 
+## Cancelling
+
+`start` gives back what cancels the program:
+
+```java
+Runnable cancel = start(program, done);
+..
+cancel.run();
+```
+
+- **The work waited for is stopped — if it said how.** A work that can be stopped says so as it starts:
+
+  ```java
+  Work<Response> sent = done -> {
+    Call call = client.send(request, done::value, done::failure);
+    done.whenCancelled(call::cancel);
+  };
+  ```
+
+  One that says nothing runs on, and what it ends with is not heard.
+- **The wait ends with a `CancellationException`**, thrown in the program where it waited — as a failure of the
+  work is. So what `ensuring` was to close is closed, and the `done` of `start` is told that failure.
+- **A program that is not waiting** — it is running between two waits — is cancelled at its next wait, which is
+  not started.
+- **After the program has ended, cancelling does nothing.** A cancelling and the end of a work at the same moment
+  are settled as every end is: the first is what the wait ended with, the other is not heard.
+
+It goes down through functions of works. `all(works)`, cancelled, stops each work that has not ended; a
+program run as a work — `work(program)` — is cancelled with who waits for it. Under `blocking()` the cancelling is
+the thread's: interrupted, it stops the work and the wait ends with the interruption. At the edge, a future
+cancelled cancels its program, and a `stage`, cancelled, cancels the stage.
+
+A program that asks `Await` itself reads the cancelling as a value (`ended.failure()`), and may go on — to undo
+something; its later waits end cancelled without being started.
+
+A deadline is then a function of a work, written with these: start a timer and the work, call `done` with what
+ends first, and stop the other.
+
 ## At the edge
 
 A library that waits its own way meets the effect in a line, and only there:
@@ -119,15 +157,28 @@ ends it calls the `done` of `start`, and its one clause keeps the rest:
 
 ```java
 keep(await, (s, k) -> {
+  if (going.cancelled) return k.apply(new Ended<>(null, new CancellationException()), null);    // not started
   AtomicInteger at = new AtomicInteger(STARTING);
   AtomicReference<Ended<X>> with = new AtomicReference<>();
-  Consumer<Ended<X>> ended = how -> {
-    if (!with.compareAndSet(null, how)) return;                         // a second call is not heard
+  Stop stop = new Stop();                                               // what the work says stops it
+  Runnable goOn = () -> {
     if (at.compareAndSet(STARTING, ENDED_AS_IT_STARTED)) return;        // the starter goes on with it
-    if (at.compareAndSet(WAITING, ENDED)) go(k.apply(how, null), done, see);
+    if (at.compareAndSet(WAITING, ENDED)) go(k.apply(with.get(), null), done, see);
   };
-  begin(await.work(), Done.of(value -> ended.accept(new Ended<>(value, null)),
-      why -> ended.accept(new Ended<>(null, why))));
+  Runnable cancel = () -> {
+    if (!with.compareAndSet(null, new Ended<>(null, new CancellationException()))) return;      // it has ended
+    stop.cancel();
+    goOn.run();
+  };
+  Consumer<Ended<X>> ended = how -> {
+    if (!with.compareAndSet(null, how)) return;                         // a second call, or one after a cancelling
+    stop.ended();
+    going.waiting.compareAndSet(cancel, null);
+    goOn.run();
+  };
+  going.waiting.set(cancel);                                            // what cancels the program now
+  if (going.cancelled) cancel.run();
+  if (with.get() == null) begin(await.work(), heard(.. ended .., stop::say));
   if (at.compareAndSet(STARTING, WAITING)) return pure(null);           // this run ends here: the work will call
   return k.apply(with.get(), null);                                     // it has ended already: go on here
 });
@@ -136,11 +187,12 @@ keep(await, (s, k) -> {
 `k` is a value, so it can be handed to a callback; and the rest of a part of the outermost handler asks nothing,
 so it can be given to `run` again (`go` is `run` with what it throws told to `done`).
 
-Who goes on with the rest is settled once, between the one that starts the work and the one that ends it,
-whatever threads they are. A work that has ended by the time it is started leaves the rest to its starter, who
-goes on in this run. Any later, the starter has left — its run ended with `pure(null)` — and the rest goes on
-where `done` is called, in a run of its own. So the rest is never run inside the clause that keeps it (a call in
-a call for every such wait), and never by two.
+Two things are settled here, each by one atomic step, whatever the threads. WHAT the wait ended with is the
+first of three — what the work gave, why it failed, a cancelling (`with`); the others are not heard. WHO goes on
+with the rest (`at`): a wait that has ended by the time its work is started leaves the rest to the one that
+started it, who goes on in this run; any later, the starter has left — its run ended with `pure(null)` — and the
+rest goes on where `done` or the cancelling was called, in a run of its own. So the rest is never run inside the
+clause that keeps it (a call in a call for every such wait), and never by two.
 
 `keep` is `on` for a clause that does this: the kernel then does not take the rest for left when the clause
 ends, and does not close what the rest was to close. It is the kernel's one word for asynchrony, and it is not
@@ -158,7 +210,7 @@ but the rest itself. A program that waits a million times holds no more at the l
   calls `done` on an executor.
 - **The handlers' states are values and move with the rest.** Mutable things a handler captured are reached
   from whichever thread goes on: one at a time, never two at once, but not the same one.
-- **There is no cancelling.** Nothing stops a work that was started. Nor is there a timeout: it is a function of
-  a work — one that calls `done` with a failure when a timer ends first.
+- **A work that does not say how it is stopped is not stopped.** Cancelled, the program goes on at once; that work
+  runs to its end, and what it gives is not heard. There is no timeout of its own: it is a function of a work.
 - **A rest that waits for work that never calls `done` is never gone on with**, and what it was to close is
   never closed.

@@ -280,6 +280,17 @@ ns a wait. Who goes on with the rest — the one that started the work, if it ha
 ends it — is settled by one atomic step, whatever the threads; the test of the thread that the callback of a
 `CompletableFuture` needed is gone.
 
+**Cancelling, on the same functions.** `start` gives back a `Runnable`. A work says how it is stopped as it
+starts — `done.whenCancelled(stop)`, a default method that does nothing for a `done` nobody cancels — rather
+than `start` returning what stops it: a work that cannot be stopped stays `done -> ..`, with nothing to give
+back. Cancelled, the wait ENDS, with a `CancellationException`, by the same atomic step that ends it with a
+value: so a cancelling is thrown where the program waited, what was open is closed by the machine as under any
+failure, and the kernel knows nothing of it. A program between two waits is cancelled at the next, which is not
+started; `all` stops each of its works that has not ended; a program as a work is cancelled with its waiter;
+under `blocking()` the cancelling is the thread's interruption. What a wait costs with it, 10^6 waits, two runs
+on a machine busy with other work: 132 and 147 ns where the work ends as it is started (75 without — a wait now
+makes what stops it and what cancels it), 117 and 145 ns where another thread ends it (123 without).
+
 **Every closing is done, whatever another throws.** Where a part was left — by `leave`, or by a clause that
 did not go on with its rest — the first closing that threw stopped the others of that rest: an `ensuring`
 around one that failed was never run (`ScenariosTest.aClosingThatFailsKeepsNoOtherFromClosing`). Closing
@@ -299,8 +310,8 @@ same effect further out answers, and the slip is not told.
 - **Direct style, in the kernel.** Without threads or a transformation there is none in Java. It is beside the
   kernel, as a plugin of javac that rewrites a method into the chain it stands for before its types are checked
   (`direct/`, `docs/direct.md`): the kernel does not know of it, and what runs is `flatMap`.
-- **Cancelling.** `Async` waits for work; it does not stop it. (A timeout is a function of a work, and programs
-  side by side are works side by side — `work(program)` — since the effect is plain functions.)
+- **A deadline, a first of two.** They are functions of works, to be written with what is there — a work is a
+  function, `whenCancelled` stops the one that lost — and are not in `Std`.
 - **Finalizers that ask.** `ensuring(part, after)` runs a `Runnable`: it closes, and asks no operation.
 - **The laws.** That `ret` and the clauses of a handler make a lawful monad is their author's: a clause that
   applies `k` twice and keeps one result passes the types.

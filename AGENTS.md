@@ -72,7 +72,8 @@ interface Count { State<Integer, Count> state = State.of(Count.class); }
 effects used as they are: `Choice`
 (`choose(options)`; `all()`), `Async`, on plain functions: a work is `done -> ..`, a function given what to call when it
 has ended (`done.value(x)`, `done.failure(why)`); `await(work)`, `awaitAll(works)`; `blocking()` — the thread waits; or
-`start(program, done)` for a `Comp<A, Async>` — no thread waits, the program's end is a call of `done`. A
+`start(program, done)` for a `Comp<A, Async>` — no thread waits, the program's end is a call of `done`, and what
+`start` gives back cancels it (a work that can be stopped says how: `done.whenCancelled(call::cancel)`). A
 `CompletionStage` only at the edge: `stage(() -> ..)` is a work, `future(program)` a `CompletableFuture<A>`.
 
 Loops and branches, instead of a recursion each time: `forEach(items, item -> program)`, `collect(items, body)`
