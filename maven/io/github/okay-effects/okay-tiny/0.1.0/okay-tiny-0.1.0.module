@@ -27,11 +27,11 @@
         {
           "name": "okay-tiny-0.1.0.jar",
           "url": "okay-tiny-0.1.0.jar",
-          "size": 95883,
-          "sha512": "bdba86e8dcac3de26c25a1570e85f9e513c9b490357059fdf6cf8a3d224d4fbd0e62371af5b1610dddad895ffdb175739dfab3c44e6608d6c4378603e64fcbff",
-          "sha256": "e92eae5780d34985e15a4e607c9e5680a977f18651291856381d9c0507252c0c",
-          "sha1": "e632dccc75ee744eeb6e3a4d0d255b6c40b7b5a7",
-          "md5": "76633286484c2ae04f0c919e44e1c565"
+          "size": 97826,
+          "sha512": "f62da4a006a86db780ab7c6ea29a9e17e2d74e6eae8b6dba47a35f1419c7a36bfbda4e2ae6d8652c860a7dff69ab688254a17cc2182e14f29f65c5c76121fdc9",
+          "sha256": "d4918c74e14b59054de9fe81a859871fde0256abbb473b97f60d30965afbd7b5",
+          "sha1": "dd82defeaa042fb7d7bb01a0fa6016839e4c06eb",
+          "md5": "9af073e582ee58e9926c96ca29ede0a7"
         }
       ]
     },
@@ -48,11 +48,11 @@
         {
           "name": "okay-tiny-0.1.0.jar",
           "url": "okay-tiny-0.1.0.jar",
-          "size": 95883,
-          "sha512": "bdba86e8dcac3de26c25a1570e85f9e513c9b490357059fdf6cf8a3d224d4fbd0e62371af5b1610dddad895ffdb175739dfab3c44e6608d6c4378603e64fcbff",
-          "sha256": "e92eae5780d34985e15a4e607c9e5680a977f18651291856381d9c0507252c0c",
-          "sha1": "e632dccc75ee744eeb6e3a4d0d255b6c40b7b5a7",
-          "md5": "76633286484c2ae04f0c919e44e1c565"
+          "size": 97826,
+          "sha512": "f62da4a006a86db780ab7c6ea29a9e17e2d74e6eae8b6dba47a35f1419c7a36bfbda4e2ae6d8652c860a7dff69ab688254a17cc2182e14f29f65c5c76121fdc9",
+          "sha256": "d4918c74e14b59054de9fe81a859871fde0256abbb473b97f60d30965afbd7b5",
+          "sha1": "dd82defeaa042fb7d7bb01a0fa6016839e4c06eb",
+          "md5": "9af073e582ee58e9926c96ca29ede0a7"
         }
       ]
     },
@@ -68,11 +68,11 @@
         {
           "name": "okay-tiny-0.1.0-sources.jar",
           "url": "okay-tiny-0.1.0-sources.jar",
-          "size": 20392,
-          "sha512": "e39be32e1ca6d768cdb9d0e6a8b1eebb03e23e71d8e0b66b9ebce4340ecc0e8e249e60801ba81abfecdbf572af540987416fb4a0c674f284ffdf53db80420590",
-          "sha256": "caab3c86b6a960453fb85874b8f50d2fafd37df169ae7589256773109bff18b4",
-          "sha1": "50382d9769c679d26230ff15dc9603cecb36ef14",
-          "md5": "acea83fe8bc318080bfc2c8c6477c829"
+          "size": 20852,
+          "sha512": "3211a3e6b634b572d7966e076740dab7df4b858c1aebaa826fd04c44c2015b4243b047b8367043a208e644b5877898b8e98b749c1a15227b66cbb3ce4cf7983b",
+          "sha256": "10155a2e9a940d3133715175e971193cf1c86e76a60c03f612c78ebf48926197",
+          "sha1": "d1edf463d8d894bd3265b0fc141210731ded7745",
+          "md5": "74ce6bf8c8278b5604df30ad02bf41f2"
         }
       ]
     },
@@ -88,11 +88,11 @@
         {
           "name": "okay-tiny-0.1.0-javadoc.jar",
           "url": "okay-tiny-0.1.0-javadoc.jar",
-          "size": 198810,
-          "sha512": "430ffc443548cb6568cb38aa0a4cdda4d651c5770deb85d39ad6aefbeab3df903788b60e83c987724f3dffbe6d9db9b12abbced41b37d6bb40c5c6120fb11f6c",
-          "sha256": "f890885f87d289d64cbcd279dfa8be7efb85afaed9dd0fe209970cb10f22add6",
-          "sha1": "4c5e9b65d03baeb6cddd8db409b8e7a54f793d40",
-          "md5": "b296d18f24745b40edd91293b0d2dbb4"
+          "size": 199423,
+          "sha512": "b32930bf0203ff788a0a3e7112ecb3399e32a436fd2013cd7dfcd6b0e8aeb36b5dffbab30c76e1a94eb01779296b97b7e131189036b4db4c7ee2b3cf0a7280ef",
+          "sha256": "2d5d52c8f1a6b9db8842c18d2a48a007b7ebab1a935fe3f76cc7e33d9f7d50e6",
+          "sha1": "947aa345397b758b367d3e891def3044f7752d10",
+          "md5": "066a651d8c071fb43bc0f66d0f2b5811"
         }
       ]
     }

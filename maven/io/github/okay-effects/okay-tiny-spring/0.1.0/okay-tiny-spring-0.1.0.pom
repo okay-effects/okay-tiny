@@ -11,7 +11,7 @@
   <artifactId>okay-tiny-spring</artifactId>
   <version>0.1.0</version>
   <name>okay-tiny-spring</name>
-  <description>okay-tiny in a Spring Boot service: a transaction around a part of a program, the operations of a use case in a log and in the metrics.</description>
+  <description>okay-tiny in a Spring Boot service: a transaction around a part of a program, what is done after the commit, Reactor at the edge, the operations in a log and in the metrics.</description>
   <url>https://github.com/okay-effects/okay-tiny</url>
   <licenses>
     <license>
