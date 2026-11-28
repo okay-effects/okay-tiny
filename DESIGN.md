@@ -365,6 +365,18 @@ move of its own, `Answered`, that makes the following program and runs it: as a 
 called the function it was three objects and a move more, 38 ns. And the mark under a clause is the rest
 itself, not an object that held the rest and the steps the rest could already reach: 304 bytes, were 328.
 
+**Where the machine calls itself, and where it could loop.** A move may go on within itself — an answer given
+where it was asked, a call put off, a step down into `flatMap` — by calling `run` again, up to `STEPS` times;
+then it gives the next move its turn, and the stack is bounded. A step down changes the type of what the
+program gives, so it cannot be a loop over one typed variable; an answer in place does not, and could be.
+It was tried as a loop twice. With the next program returned as a new `Run` of the same steps and parts, which
+`run` then goes on with: the `Run` is made at every operation, 3 ns more on every lane. With the `Run` of the
+move written in place and returned as it is — the loop goes on while it is given that very object back, no
+cast and nothing made: an answer costs 6.5 ns where the call costs 5.9, from the outermost of seven 8.0 where
+it costs 7.2 (the write of the next program into the `Run`), a template's state 12.5 where it costs 13.9. The
+counter `more` would leave five methods and the rule of the innermost part would go; a field written at every
+operation and a `Run` that may be none come back. Neither faster nor simpler: the call stays.
+
 ## 6. What is not here
 
 - **Direct style, in the kernel.** Without threads or a transformation there is none in Java. It is beside the
