@@ -1,18 +1,13 @@
 package sample;
 
-import static okay.tiny.Async.blocking;
-import static okay.tiny.Async.future;
-import static okay.tiny.Async.goingOn;
 import static okay.tiny.Fx.answer;
 import static okay.tiny.Fx.handling;
 import static okay.tiny.Fx.perform;
-import static okay.tiny.Fx.run;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import okay.tiny.Async;
 import okay.tiny.Async.Work;
-import okay.tiny.Fx;
 import okay.tiny.Fx.Comp;
 import okay.tiny.Fx.Handler;
 import okay.tiny.spring.Transactions;
@@ -23,6 +18,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import sample.Boundaries.SignedLedger;
 import sample.Payments.Accounts;
 import sample.Payments.Clock;
 import sample.Payments.Refuse;
@@ -34,13 +30,13 @@ import sample.Payments.Who;
  */
 @Service
 public class SignedPayments {
-  private final Handlers handlers;
+  private final SignedLedger<?> ledger;
   private final Transactions transactions;
   private final Executor executor;
 
-  public SignedPayments(Handlers handlers, Transactions transactions,
+  public SignedPayments(SignedLedger<?> ledger, Transactions transactions,
                         @Qualifier("applicationTaskExecutor") Executor executor) {
-    this.handlers = handlers;
+    this.ledger = ledger;
     this.transactions = transactions;
     this.executor = executor;
   }
@@ -59,9 +55,7 @@ public class SignedPayments {
   @PreAuthorize("hasRole('TELLER')")
   @Transactional
   public String sign(String from, String to, long amount, Work<Boolean> confirmation) {
-    return run(Fx.<String>top().handler(blocking()).handler(who()).handler(handlers.refusing())
-        .handler(handlers.clock()).handler(handlers.accounts())
-        .handle(Payments.signed(from, to, amount, confirmation)));
+    return ledger.run(Payments.signed(from, to, amount, confirmation));
   }
 
   /**
@@ -77,9 +71,7 @@ public class SignedPayments {
   /** On an executor that carries nothing, who is signed in is not known after the wait. */
   CompletableFuture<String> signLaterOn(Executor on, String from, String to, long amount,
                                         Work<Boolean> confirmation) {
-    return future(Fx.<Async, String>row().handler(goingOn(on)).handler(who()).handler(handlers.refusing())
-        .handler(handlers.clock()).handler(handlers.accounts())
-        .handle(later(transactions, from, to, amount, confirmation)));
+    return ledger.future(later(transactions, from, to, amount, confirmation), on);
   }
 
   /** The wait, then who, then the payment in a transaction of its own — with no wait inside it. */

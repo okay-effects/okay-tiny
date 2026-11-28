@@ -1,7 +1,5 @@
 package sample;
 
-import static okay.tiny.Async.future;
-import static okay.tiny.Async.goingOn;
 import static okay.tiny.Fx.run;
 
 import java.util.Optional;
@@ -96,13 +94,11 @@ public class PaymentService {
    * The same question with no thread waiting: a future, which a controller may return. After the wait the program
    * is on another thread, where nothing Spring bound to the request's thread is — so the method is not
    * transactional: the part that writes has a transaction of its own, begun and ended on that thread, and no wait
-   * inside it. Which thread is said here: goingOn(executor) — Spring's executor, not the thread of the client that
-   * ended the work, which is not ours to keep at a database.
+   * inside it. Which thread is said here: the executor given to future — Spring's, not the thread of the client
+   * that ended the work, which is not ours to keep at a database.
    */
   public CompletableFuture<Receipt> payLater(String from, String to, long amount, Work<Boolean> confirmation) {
-    return future(Fx.<Async, Receipt>row().handler(goingOn(executor)).handler(handlers.refusing())
-        .handler(handlers.clock()).handler(handlers.accounts())
-        .handle(later(transactions, from, to, amount, confirmation)), audit::record);
+    return waiting.future(later(transactions, from, to, amount, confirmation), executor, audit::record);
   }
 
   static <R extends Accounts & Clock & Refuse & Async> Comp<Receipt, R> later(

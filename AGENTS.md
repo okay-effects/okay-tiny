@@ -130,6 +130,9 @@ Shop<?> shop = Boundary.top().handler(handlers::refusing).handler(handlers::cloc
 Order order = shop.run(place(cart));                 // javac refuses a forgotten handler, and a program that asks more
 ```
 
+With `.handler(Async.waits)` among them a program that waits is run both ways by the one boundary:
+`shop.run(program)` — the thread waits — and `shop.future(program, executor)` — none does.
+
 ### Rules
 
 - Business logic is programs over declared effects. Real resources — a database, a client, a clock — are reached

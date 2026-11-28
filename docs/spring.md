@@ -117,14 +117,20 @@ and nothing that a private method or a lambda can walk past.
 another thread — and refuses the payment if it does not. It asks `Async`; what waiting means is said at the entry
 point, and there are two.
 
-**The thread waits: `blocking()`.** The use case stays an ordinary `@Transactional` method.
+**The thread waits: `run`.** The use case stays an ordinary `@Transactional` method.
 
 ```java
 @Transactional
 public Receipt payConfirmed(String from, String to, long amount, Work<Boolean> confirmation) {
-  return run(Fx.<Receipt>top().handler(blocking()).handler(handlers.refusing()).handler(handlers.clock())
-      .handler(handlers.accounts()).handle(Payments.payConfirmed(from, to, amount, confirmation)));
+  return waiting.run(Payments.payConfirmed(from, to, amount, confirmation));
 }
+```
+
+`waiting` is a boundary with `Async.waits` among its handlers:
+
+```java
+Boundary.top().handler(Async.waits).handler(handlers::refusing).handler(handlers::clock)
+    .handler(handlers::accounts).as(WaitingLedger::new)
 ```
 
 The program is on one thread from beginning to end, the wait included, so the transaction is there after the
@@ -136,15 +142,14 @@ on a virtual thread; the program waits on it, the transaction stays bound to it,
 (`VirtualThreadsTest`, a real server). On Java 21 this is the whole of asynchrony a servlet service needs: the
 code above, and a property.
 
-**No thread waits: a future.** `Async.future(program)` gives a `CompletableFuture`, and a controller may
+**No thread waits: a future.** The same boundary runs the same program with no thread waiting —
+`waiting.future(program, executor)` gives a `CompletableFuture`, and a controller may
 return it — Spring MVC lets the request's thread go and answers when the future has ended; a failure reaches the
 same `@ExceptionHandler` (`aControllerReturnsTheFuture`: 200 with a receipt, 409 with the reason).
 
 ```java
 public CompletableFuture<Receipt> payLater(String from, String to, long amount, Work<Boolean> confirmation) {
-  return future(Fx.<Async, Receipt>row().handler(goingOn(executor)).handler(handlers.refusing())
-      .handler(handlers.clock()).handler(handlers.accounts())
-      .handle(later(transactions, from, to, amount, confirmation)), audit::record);
+  return waiting.future(later(transactions, from, to, amount, confirmation), executor, audit::record);
 }
 
 static <R extends Accounts & Clock & Refuse & Async> Comp<Receipt, R> later(..) {
@@ -153,9 +158,9 @@ static <R extends Accounts & Clock & Refuse & Async> Comp<Receipt, R> later(..) 
 }
 ```
 
-**Where the program goes on is said: `goingOn(executor)`.** Without it the rest runs on the thread that ended
-the work — the client's, often an I/O thread that must not be kept at a database. `goingOn` is a handler of
-`Async` that hands every wait's end to an executor; here Spring's own, `applicationTaskExecutor`
+**Where the program goes on is said: the executor given to `future`.** Without one the rest runs on the thread
+that ended the work — the client's, often an I/O thread that must not be kept at a database. With one, every
+wait's end is handed to it (`Async.goingOn`); here Spring's own, `applicationTaskExecutor`
 (`afterAWaitTheProgramIsOnSpringsExecutor`: a thread named `task-..`).
 
 That thread is not the request's, and nothing Spring bound to the request's thread is there. So there is no
@@ -215,7 +220,7 @@ security on the beans. `SignedPayments` is the use case: who is signed in is an 
 - **With no thread waiting it goes with the program where the executor carries it**, and only there:
 
   ```java
-  goingOn(new DelegatingSecurityContextExecutor(executor, SecurityContextHolder.getContext()))
+  ledger.future(program, new DelegatingSecurityContextExecutor(executor, SecurityContextHolder.getContext()))
   ```
 
   The context of the call is taken at the entry point and held by the executor the program goes on on. On a

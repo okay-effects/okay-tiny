@@ -177,6 +177,10 @@ handlers. What is bound to a thread — a security context, an MDC — goes with
 it. An executor that refuses is a failure of the wait, not a wait that never ends
 (`theProgramGoesOnOnTheExecutorSaid`).
 
+**With a boundary** ([the guide, 12](guide.md#12-an-entry-point-of-an-application)) the choice between the two
+meanings is the caller's, not the handlers': `Boundary.top().handler(Async.waits).handler(..)` — then
+`boundary.run(program)` waits on the thread and `boundary.future(program, executor)` holds none.
+
 ## At the edge
 
 A library that waits its own way meets the effect in a line, and only there:

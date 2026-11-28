@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /** The handlers of an application put once, and its row named: an entry point runs a program in a line. */
@@ -71,5 +74,38 @@ class BoundaryTest {
     assertEquals(3, counted.run(count(3)));
     assertEquals(3, counted.run(count(3)));
     assertEquals(2, desk.counters);
+  }
+
+  // ---- a program that waits, under one boundary: the thread waits (run), or none does (future)
+
+  static final class Later<V extends Clock & Async> extends Boundary.Named<V> {
+    Later(Boundary.Fixed<? extends V> handlers) { super(handlers); }
+  }
+
+  static <R extends Clock & Async> Comp<String, R> stamped(Async.Work<String> said) {
+    return Async.await(said).flatMap(word -> perform(new Clock.Now())
+        .map(at -> word + " at " + at + " on " + Thread.currentThread().getName()));
+  }
+
+  @Test
+  void oneBoundaryBothMeaningsOfWaiting() throws Exception {
+    Later<?> later = Boundary.top().handler(Async.waits).handler(desk::clock).as(Later::new);
+    Async.Work<String> elsewhere = done -> new Thread(() -> done.value("tea"), "elsewhere").start();
+
+    // run: this thread waits, and goes on itself
+    assertEquals("tea at 1700 on " + Thread.currentThread().getName(), later.run(stamped(elsewhere)));
+    // future: no thread waits; the program goes on where the work ended, or on the executor said
+    assertEquals("tea at 1700 on elsewhere", later.future(stamped(elsewhere)).get(5, TimeUnit.SECONDS));
+    ExecutorService mine = Executors.newSingleThreadExecutor(task -> new Thread(task, "mine"));
+    try {
+      List<String> seen = new ArrayList<>();
+      assertEquals("tea at 1700 on mine", later.future(stamped(elsewhere), mine,
+          op -> seen.add(op.getClass().getSimpleName())).get(5, TimeUnit.SECONDS));
+      assertEquals(List.of("Await", "Await", "Now"), seen);      // asked, asked again onto the executor, the clock
+    } finally {
+      mine.shutdown();
+    }
+    // a boundary with no handler of Async: its programs never wait, and the future has ended
+    assertEquals(1700L, Boundary.top().handler(desk::clock).future(perform(new Clock.Now())).getNow(null));
   }
 }

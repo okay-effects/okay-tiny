@@ -587,6 +587,11 @@ the types of an argument together with the call it is in, and a chain put there 
 the name asks for. Without a name — in a test, a `main` — a boundary runs a program itself:
 `Boundary.top().handler(..).handler(..).run(program)`.
 
+A program that waits is run by one boundary both ways ([asynchrony](async.md)): with `.handler(Async.waits)`
+among its handlers, `orders.run(program)` waits on the thread, and `orders.future(program)` — or
+`orders.future(program, executor)` — runs the same program under the same handlers with no thread waiting
+(`BoundaryTest.oneBoundaryBothMeaningsOfWaiting`).
+
 **The same handlers for many programs, where a boundary does not fit** — handlers that change the part's type.
 A method cannot take "a program of any row that has these effects" as a `Comp`: a value has one row, and the one
 the chain asks for is an intersection Java has no name for. An interface with a generic method can, and a

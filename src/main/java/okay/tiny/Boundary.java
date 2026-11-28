@@ -3,6 +3,8 @@ package okay.tiny;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import okay.tiny.Fx.Comp;
@@ -34,6 +36,9 @@ import okay.tiny.Fx.Op;
  * written: the bound of a class's type variable. So the handlers that fit are those that leave the part's type as
  * it is and ask nothing outside; one that makes an `Optional` of the part, or asks another effect, is put with
  * `Fx.row()` inside the program, as before.
+ *
+ * <p>A program that waits: {@code .handler(Async.waits)} — then `run` waits on the thread, and `future` runs the
+ * same program under the same handlers with no thread waiting.
  */
 public final class Boundary<W> {
   /**
@@ -66,10 +71,42 @@ public final class Boundary<W> {
 
   /** With an observer, as `Fx.run(program, see)`. */
   public <A> A run(Comp<A, ? super W> program, Consumer<? super Op<?, ?>> see) {
+    return Fx.run(whole(program, false), see);
+  }
+
+  /**
+   * The same program with no thread waiting: started here, gone on with where its works end, its end the
+   * future's. The handlers are these — but for `Async.waits`, which is left out: what it would wait for on
+   * this thread is waited for by none. A boundary with no handler of `Async` runs programs that never wait,
+   * and their future has ended when this returns.
+   */
+  public <A> CompletableFuture<A> future(Comp<A, ? super W> program) { return future(program, null, null); }
+
+  /** Gone on with on `executor` after each wait (`Async.goingOn`), not on the thread that ended the work. */
+  public <A> CompletableFuture<A> future(Comp<A, ? super W> program, Executor executor) {
+    return future(program, Objects.requireNonNull(executor), null);
+  }
+
+  /** With an observer too; `executor` may be null: then it goes on where its works end. */
+  public <A> CompletableFuture<A> future(Comp<A, ? super W> program, Executor executor,
+                                         Consumer<? super Op<?, ?>> see) {
+    @SuppressWarnings("unchecked")   // the row is a phantom: of W only Async is left, if W has it
+    Comp<A, Async> waiting = (Comp<A, Async>) (Comp<A, ?>) whole(program, true);
+    if (executor != null) {
+      waiting = Fx.<Async, A>row().handler(Async.<A, Async>goingOn(executor)).handle(waiting);
+    }
+    return Async.future(waiting, see);
+  }
+
+  /** The program with the handlers around it, the outermost first; `later`: all but the one that waits. */
+  private <A> Comp<A, Object> whole(Comp<A, ? super W> program, boolean later) {
     @SuppressWarnings("unchecked")   // the row is a phantom, and every effect of W has its handler below
     Comp<A, Object> whole = (Comp<A, Object>) program;
-    for (int i = makers.size() - 1; i >= 0; i--) whole = around(makers.get(i), whole);
-    return Fx.run(whole, see);
+    for (int i = makers.size() - 1; i >= 0; i--) {
+      if (later && makers.get(i) == Async.waits) continue;
+      whole = around(makers.get(i), whole);
+    }
+    return whole;
   }
 
   private static <F, A> Comp<A, Object> around(Maker<F> maker, Comp<A, Object> part) {
@@ -103,5 +140,17 @@ public final class Boundary<W> {
     public <A> A run(Comp<A, V> program) { return boundary.run(program); }
 
     public <A> A run(Comp<A, V> program, Consumer<? super Op<?, ?>> see) { return boundary.run(program, see); }
+
+    /** With no thread waiting, where the handlers have `Async.waits`: see `Boundary.future`. */
+    public <A> CompletableFuture<A> future(Comp<A, V> program) { return boundary.future(program); }
+
+    public <A> CompletableFuture<A> future(Comp<A, V> program, Executor executor) {
+      return boundary.future(program, executor);
+    }
+
+    public <A> CompletableFuture<A> future(Comp<A, V> program, Executor executor,
+                                           Consumer<? super Op<?, ?>> see) {
+      return boundary.future(program, executor, see);
+    }
   }
 }

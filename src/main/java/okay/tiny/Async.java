@@ -208,6 +208,13 @@ public sealed interface Async {
 
   /** One meaning: the thread that runs the program waits. A handler like any other, anywhere among the others.
    * The thread interrupted, the work is stopped and the wait ends with the interruption. */
+  /**
+   * `blocking()` for a `Boundary`: {@code Boundary.top().handler(Async.waits).handler(..)}. Under the boundary's
+   * `run` the thread waits; under its `future` this one handler is left out, and no thread does — one boundary,
+   * both meanings of waiting.
+   */
+  Boundary.Maker<Async> waits = Async::blocking;
+
   public static <B, R> Handler<Async, B, B, R> blocking() {
     return handling(Async.class, op -> switch (op) {
       case Async.Await<?> await -> waited(await);
