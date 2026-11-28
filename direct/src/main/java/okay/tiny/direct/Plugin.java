@@ -202,14 +202,25 @@ public final class Plugin implements com.sun.source.util.Plugin {
           return chain(hoist, block(rest.prepend(branch), unit));              // only its condition asked
         }
         if (returns(branch.thenpart) || (branch.elsepart != null && returns(branch.elsepart))) {
-          // a branch may end the method: what follows the if is a part of each branch
-          Name met = meets(yes, rest) != null ? meets(yes, rest) : meets(no, rest);
-          if (met != null) return refuse(branch, "a branch that has a $ declares " + met + ", a name used after the if:"
-              + " there it would be the branch's. Give one of them another name");
-          List<JCStatement> again = new TreeCopier<Void>(make).copy(rest);
-          branch.thenpart = make.at(branch.pos).Block(0, block(completes(yes) ? yes.appendList(again) : yes, unit));
-          branch.elsepart = make.at(branch.pos).Block(0, block(completes(no) ? no.appendList(rest) : no, unit));
-          return chain(hoist, List.of(branch));
+          // A branch may end the method: what follows the if is then the end of each branch that does not. It is
+          // written once, as a function made before the if, and each such branch ends by calling it: so it is not
+          // there twice — twice again for every if of this kind before it — and a name a branch declares is not in
+          // force in it, as in the Java that was written.
+          ListBuffer<JCStatement> out = new ListBuffer<>();
+          if (completes(yes) || completes(no)) {
+            Name follows = fresh();
+            make.at(branch.pos);
+            JCExpression gives = make.TypeApply(name("java.util.function.Supplier"),
+                List.of(new TreeCopier<Void>(make).copy(method.restype)));
+            out.add(make.VarDef(make.Modifiers(Flags.FINAL), follows, gives,
+                lambda(branch.pos, List.nil(), block(rest, unit))));
+            if (completes(yes)) yes = yes.append(call(follows, branch.pos));
+            if (completes(no)) no = no.append(call(follows, branch.pos));
+          }
+          branch.thenpart = make.at(branch.pos).Block(0, block(yes, unit));
+          branch.elsepart = make.at(branch.pos).Block(0, block(no, unit));
+          out.add(branch);
+          return chain(hoist, out.toList());
         }
         branch.thenpart = make.at(branch.pos).Block(0, block(yes, true));
         branch.elsepart = make.at(branch.pos).Block(0, block(no, true));
@@ -477,6 +488,12 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     private JCExpression lambda(int pos, List<JCVariableDecl> parameters, List<JCStatement> body) {
       return make.at(pos).Lambda(parameters, make.at(pos).Block(0, body));
+    }
+
+    /** return follows.get(); */
+    private JCStatement call(Name follows, int pos) {
+      make.at(pos);
+      return make.Return(make.Apply(List.nil(), make.Select(make.Ident(follows), names.fromString("get")), List.nil()));
     }
 
     private JCExpression pureNull() {

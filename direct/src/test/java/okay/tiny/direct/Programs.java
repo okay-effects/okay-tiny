@@ -76,6 +76,27 @@ final class Programs {
     return pure(sum[0]);
   }
 
+  static final int now = 100;
+
+  /**
+   * Branches that may end the method, one after another: what follows each is there once, and a name a branch
+   * declares — now — is not in force in it: there it is the field.
+   */
+  @Direct
+  static <R extends Count> Comp<Integer, R> early(int limit) {
+    if (limit > 0) {
+      Integer now = $(Count.state.get());
+      if (now > limit) return pure(-1);
+    }
+    if (limit > 1) {
+      Integer now = $(Count.state.get());
+      if (now > limit * 2) return pure(-2);
+      $(Count.state.put(now + 1));
+    }
+    Integer state = $(Count.state.get());
+    return pure(now + state);
+  }
+
   /** A branch that ends the method, and one that goes on. */
   @Direct
   static <R extends Count & Log> Comp<String, R> branches(int n) {

@@ -51,6 +51,13 @@ class DirectTest {
         run(Fx.<Told<String, Integer>>top().handler(Log.emit.told()).handle(loopsInside(List.of(1, 4)))));
   }
 
+  @Test
+  void whatFollowsABranchThatMayEndTheMethodIsItsOwn() {
+    assertEquals(100 + 4, run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(3)).handle(early(5))).value());
+    assertEquals(-1, run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(3)).handle(early(2))).value());
+    assertEquals(100 + 3, run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(3)).handle(early(0))).value());
+  }
+
   /** The handler leaves the part at the first refusal: nothing after that $ is run. */
   @Test
   void theRestAfterADollarIsTheRestOfTheHandler() {
