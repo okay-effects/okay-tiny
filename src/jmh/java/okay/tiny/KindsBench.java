@@ -99,4 +99,26 @@ public class KindsBench {
         .handler(Shop.stock(java.util.Map.of())).handler(Shop.counting()).handler(Shop.priced()).handler(Shop.first())
         .handle(three(N, 0)));
   }
+
+  // ---- many kinds of NODE: what the machine does for each is chosen by a switch over nine of them
+
+  static Comp<Long, Object> putOff(int left, long sum) {
+    return left == 0 ? pure(sum) : defer(() -> putOff(left - 1, sum + 1));
+  }
+
+  /** A call put off and nothing else: the last of the nine. */
+  @Benchmark public Object callsPutOff() { return run(putOff(N, 0)); }
+
+  static <R extends Kinds> Comp<Long, R> nodes(int left, long sum) {
+    if (left == 0) return pure(sum);
+    return switch (left & 3) {
+      case 0 -> Fx.<Long, Kinds, R>perform(new Kinds.A(1)).flatMap(n -> nodes(left - 1, sum + n));
+      case 1 -> Fx.<Long, R>pure(1L).map(n -> n + sum).flatMap(n -> nodes(left - 1, n));
+      case 2 -> defer(() -> nodes(left - 1, sum + 1));
+      default -> Fx.<Long, Kinds, R>perform(new Kinds.B(1)).map(n -> n + sum).flatMap(n -> nodes(left - 1, n));
+    };
+  }
+
+  /** An operation, a value, a call put off, an operation with a map, in turn: nodes of every usual kind. */
+  @Benchmark public Object nodesOfManyKinds() { return run(Fx.<Long>top().handler(answering()).handle(nodes(N, 0))); }
 }
