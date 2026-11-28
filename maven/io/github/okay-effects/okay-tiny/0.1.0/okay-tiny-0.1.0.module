@@ -27,11 +27,11 @@
         {
           "name": "okay-tiny-0.1.0.jar",
           "url": "okay-tiny-0.1.0.jar",
-          "size": 96979,
-          "sha512": "4f54ad4fcb64eb2ef50c590410128afea22e3c2ff9051bc7f2b7872d43d82b47b86c42b28ec97def202c186c94be76c4a336410ac70aa4d9e42f88ff5603e366",
-          "sha256": "2be77d7d1e03e7c4b4fb605c3fb70d6d855a2f45c15872ca6ecb907f21474503",
-          "sha1": "fa64a5c0eb484e84e047d4a81936fd66720eca5a",
-          "md5": "382f1b73f0782553a6100ddb985c1a6e"
+          "size": 95881,
+          "sha512": "0c40a0f2bfc441c599bf94de94a70928ddfbcb5c16c3d454c5397f36f7bf9ff42b75271df9df871e67d5632c60faacfb5a8fe6fd9004ff407b8edb499074e11e",
+          "sha256": "350644aa7c6445070b5b56d9bee8f88c2fdee912e7aee74214552c83ecee0cd3",
+          "sha1": "8f0c1c8bbf826ce2499c32cd398b38b4a3d872ad",
+          "md5": "0a704511bfc362ab6f264efd852fcd68"
         }
       ]
     },
@@ -48,11 +48,11 @@
         {
           "name": "okay-tiny-0.1.0.jar",
           "url": "okay-tiny-0.1.0.jar",
-          "size": 96979,
-          "sha512": "4f54ad4fcb64eb2ef50c590410128afea22e3c2ff9051bc7f2b7872d43d82b47b86c42b28ec97def202c186c94be76c4a336410ac70aa4d9e42f88ff5603e366",
-          "sha256": "2be77d7d1e03e7c4b4fb605c3fb70d6d855a2f45c15872ca6ecb907f21474503",
-          "sha1": "fa64a5c0eb484e84e047d4a81936fd66720eca5a",
-          "md5": "382f1b73f0782553a6100ddb985c1a6e"
+          "size": 95881,
+          "sha512": "0c40a0f2bfc441c599bf94de94a70928ddfbcb5c16c3d454c5397f36f7bf9ff42b75271df9df871e67d5632c60faacfb5a8fe6fd9004ff407b8edb499074e11e",
+          "sha256": "350644aa7c6445070b5b56d9bee8f88c2fdee912e7aee74214552c83ecee0cd3",
+          "sha1": "8f0c1c8bbf826ce2499c32cd398b38b4a3d872ad",
+          "md5": "0a704511bfc362ab6f264efd852fcd68"
         }
       ]
     },
@@ -68,11 +68,11 @@
         {
           "name": "okay-tiny-0.1.0-sources.jar",
           "url": "okay-tiny-0.1.0-sources.jar",
-          "size": 20341,
-          "sha512": "0f44d99a41264efd444053b56331429d6b50882322ff81924b5c44a2168b1b351dd06178117eb986c9a79e7b675c23854906182e2a5fc5143e96cc11c7dd9be8",
-          "sha256": "6e970fe8e9706f08a87ed1efd916ca88e26ef641468cc15e3b2d3c07ff49084a",
-          "sha1": "a29968f8200120b3771559991b447409ad0dc286",
-          "md5": "b2be50dd08b5291f1b69730df1abb676"
+          "size": 20392,
+          "sha512": "e39be32e1ca6d768cdb9d0e6a8b1eebb03e23e71d8e0b66b9ebce4340ecc0e8e249e60801ba81abfecdbf572af540987416fb4a0c674f284ffdf53db80420590",
+          "sha256": "caab3c86b6a960453fb85874b8f50d2fafd37df169ae7589256773109bff18b4",
+          "sha1": "50382d9769c679d26230ff15dc9603cecb36ef14",
+          "md5": "acea83fe8bc318080bfc2c8c6477c829"
         }
       ]
     },
