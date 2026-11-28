@@ -36,11 +36,11 @@
         {
           "name": "okay-tiny-spring-0.1.0.jar",
           "url": "okay-tiny-spring-0.1.0.jar",
-          "size": 16978,
-          "sha512": "8eb67034c0de019bb94d7034806c1ea0e92d48a2c62d926d674be723866667e28d6c5458e68553f113aaed9b9413b18f650a43abfa53742c2c066ef7eb98ee6a",
-          "sha256": "6c8774854bcdec16a78c99afe6529bb65ca77fbb2a71ba3d8278c37c3bcd627f",
-          "sha1": "f6a4e4f3e1ae7de61745f9acb1154e9e53150be3",
-          "md5": "f53b8dcf19f6e3fb1e0a9c639d38eea6"
+          "size": 18787,
+          "sha512": "e9bb76c6527292ca09f3361cfe9e2f23eb7c2002e8c0698963fa550e2f8238fbaa600365cd6ee1450419aa3e1a25ff3d0effeca0448864f0b2a4f3b830d93e0f",
+          "sha256": "ef6f1f0974de7b0d5b37857b910461647232b54d9b87e6246e6d1c50f51da4c9",
+          "sha1": "f9f31c53a7d76ee87af95ed34b0e7b421d4d5626",
+          "md5": "354840fd86313c874c603ade77487873"
         }
       ]
     },
@@ -66,11 +66,11 @@
         {
           "name": "okay-tiny-spring-0.1.0.jar",
           "url": "okay-tiny-spring-0.1.0.jar",
-          "size": 16978,
-          "sha512": "8eb67034c0de019bb94d7034806c1ea0e92d48a2c62d926d674be723866667e28d6c5458e68553f113aaed9b9413b18f650a43abfa53742c2c066ef7eb98ee6a",
-          "sha256": "6c8774854bcdec16a78c99afe6529bb65ca77fbb2a71ba3d8278c37c3bcd627f",
-          "sha1": "f6a4e4f3e1ae7de61745f9acb1154e9e53150be3",
-          "md5": "f53b8dcf19f6e3fb1e0a9c639d38eea6"
+          "size": 18787,
+          "sha512": "e9bb76c6527292ca09f3361cfe9e2f23eb7c2002e8c0698963fa550e2f8238fbaa600365cd6ee1450419aa3e1a25ff3d0effeca0448864f0b2a4f3b830d93e0f",
+          "sha256": "ef6f1f0974de7b0d5b37857b910461647232b54d9b87e6246e6d1c50f51da4c9",
+          "sha1": "f9f31c53a7d76ee87af95ed34b0e7b421d4d5626",
+          "md5": "354840fd86313c874c603ade77487873"
         }
       ]
     },
@@ -86,11 +86,11 @@
         {
           "name": "okay-tiny-spring-0.1.0-sources.jar",
           "url": "okay-tiny-spring-0.1.0-sources.jar",
-          "size": 8742,
-          "sha512": "604071a6ab2692c01e63230213c707d766e80aff032b18a4ff0123bac476333690525535bef229785f6e403736aa3c8e1fe259f1aabd8977d80cd2bbf2beba63",
-          "sha256": "f6836d508a813068c2a2314861e9d93abacb5191dc348fd66b03c4bf7f49a4d6",
-          "sha1": "0166f9ab4e27bb871c3e12a7ceca1f82b3a2c564",
-          "md5": "d727af4cee3853c0496a835b4966822e"
+          "size": 9162,
+          "sha512": "ef5506054d20510433f52624395ccaaa60c0771a9c6a55aae8163be4e29febc48507f7f40296202252004a83b773dc0cfb52b57d178fb40eb8960d9a3e14d4de",
+          "sha256": "166dc37e706428ffd68b219ced17abec5c8492649fdec2e62685cb31cc7ca640",
+          "sha1": "d26fc8274f6538be339a86f885d0762119229de1",
+          "md5": "5eed5ea4cbfd0d036e634978d8f2e209"
         }
       ]
     },
@@ -106,11 +106,11 @@
         {
           "name": "okay-tiny-spring-0.1.0-javadoc.jar",
           "url": "okay-tiny-spring-0.1.0-javadoc.jar",
-          "size": 106888,
-          "sha512": "a5ef2c7fa0cb8db2c0aaa8e576ab44c2cc3c948689d2c7883d64d6b56d3d400f2e8bc9074475211ada7bd43388770ed98ea096ed82ff5653ac830c8c0bf9cbe0",
-          "sha256": "49576c9c4de5e57b061bca954786621ca01a910f718027bb880d93f6e14e8984",
-          "sha1": "4a1129f398322d9ee2878cbeacccd18545313643",
-          "md5": "bab528dc0611652240c5c0e2fe3f1333"
+          "size": 107371,
+          "sha512": "3dec31c5457d6125821101a76a95fff112c93f5a965a84fb18c6482d1fe1c71da9feeafbca3cbc2ea8c899e70d677270586e89cd2c9bf9ecfe814cebb4ed4179",
+          "sha256": "0f7bd33f61737cabf2c9aa7fc5c0a4cebb193b758b73dca95a80d75f8c291985",
+          "sha1": "d35bc26b51f1fa6f49cbe7496fdee5acf933dd72",
+          "md5": "bafa82c19af269eb8d0aa6aeffb92009"
         }
       ]
     }
