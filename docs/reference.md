@@ -69,9 +69,9 @@ handler there with `row()`.
 
 | Effect | Operations | Functions | Handlers |
 |---|---|---|---|
-| `State<S, F>` | `Get`, `Put` | `.get()`, `.put(s)`, `.update(f)` | `.from(initial)`: `Handler<F, A, Final<S, A>, R>` |
-| `Fail<E, F>` | `Raise` | `.with(error)`, of any type | `.option()`: `Optional<A>`; `.result()`: `Result<E, A>` |
-| `Emit<T, F>` | `Tell` | `.tell(item)` | `.told()`: `Told<T, A>` |
+| `State<S, F>` | `Get`, `Put` | `.get()`, `.put(s)`, `.update(f)` | `.from(initial)`: `Handler<F, A, Final<S, A>, R>`; `.local(initial)`: `A`, the state gone with the part |
+| `Fail<E, F>` | `Raise` | `.with(error)`, of any type | `.option()`: `Optional<A>`; `.result()`: `Result<E, A>`; `.orElse(error -> value)`: `A`; `.orThrow(error -> exception)`: `A`, or the exception thrown |
+| `Emit<T, F>` | `Tell` | `.tell(item)` | `.told()`: `Told<T, A>`; `.to(sink)`: `A`, each item given to the `Consumer` as it is told |
 | `Env<E, F>` | `Ask` | `.ask()` | `.given(value)`: `A` |
 | `Choice` | `Of<X>` | `choose(options)` | `all()`: `List<A>` |
 | `Async` | `Await<X>` holds a `Work<X>` (`done -> ..`), answered with `Ended<X>` | `await(work)`; `all(works)`, `first(works)`, `within(work, limit)` (fails with `TimedOut`), `after(time)`, `work(program)`: works; `done.whenCancelled(stop)`: how a work is stopped | `blocking()`: `A`; `start(program, done)`, `start(program, done, see)`: runs a `Comp<A, Async>`, calls `done`, gives a `Runnable` that cancels it. At the edge: `stage(() -> stage)`, `future(program)` |

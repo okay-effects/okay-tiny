@@ -16,6 +16,7 @@ Or copy `Fx.java`: it is made to be read and owned.
 
 ```java
 import static okay.tiny.Fx.*;
+import okay.tiny.Fx;                 // for `Fx.<B>top()`
 
 // 1. an effect: a sealed interface; each operation a record that says the type of its answer and its effect
 sealed interface Stock {
@@ -70,6 +71,10 @@ interface Count { State<Integer, Count> state = State.of(Count.class); }
 
 `State<S, F>` (`Count.state.get()`, `.put(s)`, `.update(f)`; handler `.from(initial)`), `Fail<E, F>` (`.with(error)`;
 `.option()`, `.result()`), `Emit<T, F>` (`.tell(item)`; `.told()`), `Env<E, F>` (`.ask()`; `.given(value)`).
+Each of those handlers gives a type of its own around the part's (`Final<S, A>`, `Optional<A>`, `Told<T, A>`),
+and `top()` names them all, nested. Where only the part's value is wanted, the handlers that leave its type as
+it is: `.local(initial)` (the state gone with the part), `.orElse(error -> value)`, `.orThrow(error ->
+exception)`, `.to(sink)` (each item to a `Consumer`: a log, a list) — then the top is `Fx.<Order>top()`.
 And `Choice`, used as it is (`choose(options)`; `all()`).
 
 Asynchrony is a file of its own, `okay.tiny.Async` (`import static okay.tiny.Async.*;`, a row says

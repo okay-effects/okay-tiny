@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -58,8 +59,13 @@ public final class Std {
     }
 
     /** Its handler: the part is run from this state, and gives its value with the state it ended in. */
-    public <A, R> Handler<F, A, Final<S, A>, R> from(S initial) {
-      return by(this, initial, Final::new, (Asked<S, F> op) -> switch (op) {
+    public <A, R> Handler<F, A, Final<S, A>, R> from(S initial) { return from(initial, Final::new); }
+
+    /** The same, with the state the part's own: it gives what the part gives, and the state is gone with it. */
+    public <A, R> Handler<F, A, A, R> local(S initial) { return from(initial, (state, value) -> value); }
+
+    private <A, B, R> Handler<F, A, B, R> from(S initial, BiFunction<S, A, B> ret) {
+      return by(this, initial, ret, (Asked<S, F> op) -> switch (op) {
         case Get<S, F> get -> on(get, (s, k) -> k.apply(s, s));
         case Put<S, F> put -> on(put, (s, k) -> k.apply(null, put.state()));
       });
@@ -96,6 +102,19 @@ public final class Std {
       return by(this, null, (s, a) -> new Result.Ok<>(a),
           (Raise<E, F> raise) -> leave(new Result.Failed<>(raise.error())));
     }
+
+    /** The part gives what it gives; failed, what `value` makes of the error. */
+    public <A, R> Handler<F, A, A, R> orElse(Function<? super E, ? extends A> value) {
+      return by(this, null, (s, a) -> a, (Raise<E, F> raise) -> leave(value.apply(raise.error())));
+    }
+
+    /** The part gives what it gives; failed, the exception made of the error is thrown — at the edge, where a
+     * framework waits for one. What was to be closed is closed. */
+    public <A, R> Handler<F, A, A, R> orThrow(Function<? super E, ? extends RuntimeException> thrown) {
+      return by(this, null, (s, a) -> a, (Raise<E, F> raise) -> on(raise, (s, k) -> {
+        throw thrown.apply(raise.error());
+      }));
+    }
   }
 
   public sealed interface Result<E, A> {
@@ -123,6 +142,14 @@ public final class Std {
     public <A, R> Handler<F, A, Told<T, A>, R> told() {
       return by(this, (Link<T>) null, (told, a) -> new Told<>(listed(told), a),
           (Tell<T, F> tell) -> on(tell, (told, k) -> k.apply(null, new Link<>(tell.item(), told))));
+    }
+
+    /** Each item goes to `sink` as it is told — a log, a list, a metric — and the part gives what it gives. */
+    public <A, R> Handler<F, A, A, R> to(Consumer<? super T> sink) {
+      return by(this, null, (s, a) -> a, (Tell<T, F> tell) -> on(tell, (s, k) -> {
+        sink.accept(tell.item());
+        return k.apply(null, s);
+      }));
     }
   }
 

@@ -4,6 +4,7 @@ import static okay.tiny.Fx.*;
 import static okay.tiny.Std.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -312,5 +313,36 @@ class StdTest {
     Final<Integer, Final<Integer, Integer>> passed = run(Fx.<Final<Integer, Final<Integer, Integer>>>top()
         .handler(Count.state.from(100)).handle(withACounterOfItsOwn(StdTest.<Count>counts())));
     assertEquals(new Final<>(101, new Final<>(0, 101)), passed);
+  }
+
+  // ---- handlers that leave the part's type as it is: at an entry point the whole gives what the program gives,
+  // and nothing is named but that
+
+  static <R extends Count & Log & Odd> Comp<Integer, R> sold(int qty) {
+    return Count.state.update(n -> n + qty).flatMap(x -> Log.emit.tell("sold " + qty))
+        .flatMap(x -> qty % 2 == 1 ? Odd.fail.with("odd: " + qty) : Count.state.get());
+  }
+
+  @Test
+  void handlersThatLeaveThePartsTypeAsItIs() {
+    List<String> log = new ArrayList<>();
+    int sum = run(Fx.<Integer>top().handler(Odd.fail.orElse(why -> -1)).handler(Log.emit.to(log::add))
+        .handler(Count.state.local(10)).handle(sold(4)));
+    assertEquals(14, sum);
+    assertEquals(List.of("sold 4"), log);
+
+    // failed: what orElse makes of the error; what was told before it has gone to the sink
+    assertEquals(-1, run(Fx.<Integer>top().handler(Odd.fail.orElse(why -> -1)).handler(Log.emit.to(log::add))
+        .handler(Count.state.local(10)).handle(sold(3))));
+    assertEquals(List.of("sold 4", "sold 3"), log);
+
+    // or an exception, at the edge — and what was to be closed is closed
+    List<String> closed = new ArrayList<>();
+    IllegalStateException thrown = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        () -> run(Fx.<Integer>top().handler(Odd.fail.orThrow(IllegalStateException::new))
+            .handler(Log.emit.to(log::add)).handler(Count.state.local(0))
+            .handle(ensuring(sold(5), () -> closed.add("closed")))));
+    assertEquals("odd: 5", thrown.getMessage());
+    assertEquals(List.of("closed"), closed);
   }
 }

@@ -2,6 +2,8 @@ package okay.tiny;
 
 import static okay.tiny.Fx.*;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -315,10 +317,21 @@ public sealed interface Async {
  * it failed, a cancelling — settled by one atomic step, whatever the threads; the others are not heard. And it is
  * how the work is stopped: what the work said (`whenCancelled`) is run once if the waiter is cancelled — at once
  * where it says so only after that — and not at all once it has ended. What a stop throws is not heard: a
- * cancelling goes on to the others. The one field is the reference itself: what stops the work, or how it ended.
+ * cancelling goes on to the others. It has one field: what stops the work, or how it ended.
  */
-abstract class Heard<X> extends AtomicReference<Runnable> implements Done<X> {
+abstract class Heard<X> implements Done<X> {
   private static final Runnable CANCELLED = () -> { }, ENDED = () -> { };
+  private static final VarHandle HOW;
+
+  static {
+    try {
+      HOW = MethodHandles.lookup().findVarHandle(Heard.class, "how", Runnable.class);
+    } catch (ReflectiveOperationException impossible) {
+      throw new ExceptionInInitializerError(impossible);
+    }
+  }
+
+  private volatile Runnable how;
 
   /** The work has ended, and that was the first. */
   abstract void ended(X value, Throwable why);
@@ -332,18 +345,18 @@ abstract class Heard<X> extends AtomicReference<Runnable> implements Done<X> {
 
   @Override public final void whenCancelled(Runnable stop) {
     Objects.requireNonNull(stop);
-    if (!compareAndSet(null, stop) && get() == CANCELLED) quietly(stop);
+    if (!HOW.compareAndSet(this, null, stop) && how == CANCELLED) quietly(stop);
   }
 
   final void cancel() { if (settled(CANCELLED)) cancelled(); }
 
-  final boolean isCancelled() { return get() == CANCELLED; }
+  final boolean isCancelled() { return how == CANCELLED; }
 
   private boolean settled(Runnable as) {
     for (;;) {
-      Runnable was = get();
+      Runnable was = how;
       if (was == CANCELLED || was == ENDED) return false;
-      if (!compareAndSet(was, as)) continue;
+      if (!HOW.compareAndSet(this, was, as)) continue;
       if (was != null && as == CANCELLED) quietly(was);
       return true;
     }

@@ -453,9 +453,9 @@ run(Fx.<Final<Integer, String>>top().handler(Count.state.from(0)).handle(counted
 
 | Template | An effect said of it asks | Its handlers | The part gives |
 |---|---|---|---|
-| `State<S, F>` | `.get()`, `.put(s)`, `.update(f)` | `.from(initial)` | `Final<S, A>` |
-| `Fail<E, F>` | `.with(error)` | `.option()`, `.result()` | `Optional<A>`, `Result<E, A>` |
-| `Emit<T, F>` | `.tell(item)` | `.told()` | `Told<T, A>` |
+| `State<S, F>` | `.get()`, `.put(s)`, `.update(f)` | `.from(initial)`; `.local(initial)` | `Final<S, A>`; `A` |
+| `Fail<E, F>` | `.with(error)` | `.option()`, `.result()`; `.orElse(error -> value)`, `.orThrow(error -> exception)` | `Optional<A>`, `Result<E, A>`; `A` |
+| `Emit<T, F>` | `.tell(item)` | `.told()`; `.to(sink)` | `Told<T, A>`; `A` |
 | `Env<E, F>` | `.ask()` | `.given(value)` | `A` |
 
 `Count` is an effect: it is in a row as any other. javac wants its handler; two states of two types are two
