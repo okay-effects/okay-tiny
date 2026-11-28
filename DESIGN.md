@@ -1,6 +1,6 @@
 # The design, and why
 
-The kernel is `src/main/java/okay/tiny/Fx.java`, 429 lines of code. This page records what was decided, what in
+The kernel is `src/main/java/okay/tiny/Fx.java`, 428 lines of code. This page records what was decided, what in
 Java forced the shape of it, what was tried and left, and what an operation costs — so that none of it has to be
 found again.
 
@@ -362,7 +362,8 @@ costs 33 ns an operation and makes some 330 bytes, where one that only goes on c
 its mark, the part made anew, and three moves. Every way of ten choices of two costs 70 ns a rest gone on
 with, 115 with a state inside the choice (most of it `Std.all`'s lists). An answer for a rest put back is a
 move of its own, `Answered`, that makes the following program and runs it: as a value given to a step that
-called the function it was three objects and a move more, 38 ns.
+called the function it was three objects and a move more, 38 ns. And the mark under a clause is the rest
+itself, not an object that held the rest and the steps the rest could already reach: 304 bytes, were 328.
 
 ## 6. What is not here
 

@@ -63,7 +63,7 @@ public final class Fx {
   /** The part gives A and asks V; the handler is of an effect V has, gives B, and asks what stays, R. */
   record Part<A, B, V, R>(Handler<? super V, A, B, ? super R> handler, Comp<A, ? super V> part)
       implements Comp<B, R> {}
-  record Resume<X, S, B, R>(K<X, ?, ?, S, B, R> k, X value, S state) implements Comp<B, R> {}
+  record Resume<X, S, B, R>(K<X, ?, ?, S, B, R, ?> k, X value, S state) implements Comp<B, R> {}
   record Ensure<A, R>(Comp<A, R> part, Runnable after) implements Comp<A, R> {}
   record Defer<A, R>(Supplier<? extends Comp<A, ? super R>> program) implements Comp<A, R> {}
 
@@ -233,15 +233,18 @@ public final class Fx {
    * a program of A — the steps of the innermost part after that, from A to that part's value, T, and the parts
    * taken with it, each with the state it had: once taken off they are run by no one, and each time the rest goes
    * on it goes on with parts made anew of them. Nothing of it changes but one flag.
+   *
+   * <p>It is also the mark under its clause, among the steps after its handler's part — from B to W: when that
+   * clause ends, a rest it did not go on with was left.
    */
-  private static final class K<X, A, T, S, B, R> implements BiFunction<X, S, Comp<B, R>> {
+  private static final class K<X, A, T, S, B, R, W> implements BiFunction<X, S, Comp<B, R>>, Mark<B, W> {
     private final Asks<X, A> asks;                   // what was asked
     private final Rest<A, T> steps;                  // the steps of the innermost part, after it
     private final Around<T, ?> top;                  // the parts taken with it, from the innermost
-    private final In<?, S, ?, B, ?, ?, ?> own;       //   to the handler's own
+    private final In<?, S, ?, B, ?, W, ?> own;       //   to the handler's own
     private boolean gone;                            // gone on with, at least once: else it was left
 
-    private K(Asks<X, A> asks, Rest<A, T> steps, Around<T, ?> top, In<?, S, ?, B, ?, ?, ?> own) {
+    private K(Asks<X, A> asks, Rest<A, T> steps, Around<T, ?> top, In<?, S, ?, B, ?, W, ?> own) {
       this.asks = asks; this.steps = steps; this.top = top; this.own = own;
     }
 
@@ -260,7 +263,8 @@ public final class Fx {
      */
     private <Y, Z> At<Z> back(X answer, S next, Rest<B, Y> after, Around<Y, Z> now) {
       gone = true;
-      if (after instanceof Taken<B, Y> mark && mark.k == this) after = mark.after;    // the clause ends with this
+      // the clause ends with this: its mark, which is this rest, is taken away
+      if (after instanceof K<?, ?, ?, ?, B, ?, Y> mark && mark == this) after = mark.after();
       // The answer is given as the next move: what follows it is the program's own function, and may throw. It is
       // to be called where the machine already stands on these parts, so that what is open in them is closed.
       return new Answered<>(asks, answer, steps, top.anew(this, next, after, now));
@@ -275,6 +279,10 @@ public final class Fx {
 
     /** The rest is left: what it was to close is closed, the innermost first. */
     private void left(Throwable thrown) { close(steps, top, own, thrown); }
+
+    @Override public Rest<B, W> after() { return own.rest; }
+
+    @Override public void ended(Throwable thrown) { if (!gone) left(thrown); }
   }
 
   /**
@@ -391,11 +399,6 @@ public final class Fx {
     @Override public void ended(Throwable thrown) { close.run(); }
   }
 
-  /** The mark under a clause, with the rest that clause was given: a rest it did not go on with was left. */
-  private record Taken<A, Z>(K<?, ?, ?, ?, A, ?> k, Rest<A, Z> after) implements Mark<A, Z> {
-    @Override public void ended(Throwable thrown) { if (!k.gone) k.left(thrown); }
-  }
-
   /** No steps: the value is the part's. */
   private record End<A>() implements Rest<A, A> {
     @Override public <W> At<W> take(Machine<W> machine, A value, Around<A, W> around, int more) {
@@ -415,7 +418,7 @@ public final class Fx {
      * The parts a rest was taken with, anew, from this one to that rest's own: each with the state it had, its
      * own with `state` and `rest` after it, on top of the parts run now.
      */
-    <S, B, Y, W> Around<A, W> anew(K<?, ?, ?, S, B, ?> k, S state, Rest<B, Y> rest, Around<Y, W> now);
+    <S, B, Y, W> Around<A, W> anew(K<?, ?, ?, S, B, ?, ?> k, S state, Rest<B, Y> rest, Around<Y, W> now);
   }
 
   /**
@@ -434,7 +437,8 @@ public final class Fx {
       this.cases = cases; this.ret = ret; this.state = state; this.rest = rest; this.outer = outer;
     }
 
-    @Override public <U, C, V, W> Around<A, W> anew(K<?, ?, ?, U, C, ?> k, U state, Rest<C, V> rest, Around<V, W> now) {
+    @Override public <U, C, V, W> Around<A, W> anew(K<?, ?, ?, U, C, ?, ?> k, U state, Rest<C, V> rest,
+                                                    Around<V, W> now) {
       if (this == k.own) return k.its(k.own, state, rest, now);
       return new In<>(cases, ret, this.state, this.rest, outer.anew(k, state, rest, now));
     }
@@ -443,7 +447,8 @@ public final class Fx {
   /** No part: the value is the program's. */
   private record Top<A>() implements Around<A, A> {
     @Override public At<A> end(Machine<A> machine, A value, int more) { return new Done<>(value); }
-    @Override public <S, B, Y, W> Around<A, W> anew(K<?, ?, ?, S, B, ?> k, S state, Rest<B, Y> rest, Around<Y, W> now) {
+    @Override public <S, B, Y, W> Around<A, W> anew(K<?, ?, ?, S, B, ?, ?> k, S state, Rest<B, Y> rest,
+                                                    Around<Y, W> now) {
       throw new IllegalStateException("a rest without its handler's part");
     }
   }
@@ -634,7 +639,7 @@ public final class Fx {
                                                     int more) {
       Asks<X, A> asked = with.asked(asks);
       if (asked == null) return beyond(own.outer, asks, rest, around, more);
-      K<X, A, Y, S, B, R> k = new K<>(asked, rest, around, own);
+      K<X, A, Y, S, B, R, W> k = new K<>(asked, rest, around, own);
       Comp<B, R> does = with.clause().on(own.state, k);
       Resume<X, S, B, R> only = with instanceof Keep ? null : k.only(does);
       if (only != null) {
@@ -648,7 +653,7 @@ public final class Fx {
       // The rest is taken off, with its parts: they are the rest's now, and run by no one — so a rest that is kept
       // always is. The clause is a program of what is around that part; under it, unless the rest is kept, a mark:
       // was the rest gone on with.
-      return new Run<>(does, with instanceof Keep ? own.rest : new Taken<>(k, own.rest), own.outer);
+      return new Run<>(does, with instanceof Keep ? own.rest : k, own.outer);
     }
 
     /**

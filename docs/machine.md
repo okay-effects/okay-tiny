@@ -37,7 +37,7 @@ machine's correctness, and javac checks it at every move.
 
 A step is one of five, a sealed type `Rest<A, Z>`: `Then` (of `flatMap`: a program of the value so far),
 `Mapping` (of `map`: a value of it), two marks the value passes, of one kind, `Mark` — `Closing` (of
-`ensuring`: the part it was for has ended) and `Taken` (under a clause: the rest that clause was given) — and
+`ensuring`: the part it was for has ended) and the rest itself, `K` (under the clause it was given to) — and
 `End`, no steps, where `A` is `Z`.
 A part is `In<F, S, A, B, R, Y, Z>`: its handler `Fold<F, S, A, B, R>` and that handler's state `S`, together;
 the steps after the part, `Rest<B, Y>` — they take what the handler gives; and the part around it,
