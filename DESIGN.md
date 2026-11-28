@@ -397,6 +397,12 @@ more at each, and a call that is of every `next` in the program, so never one th
 is a phantom: `next` is given as it is. A `$` cost 15.5 ns and costs 10.5 (two operations a turn, answered in
 place).
 
+**A handler around every item.** A handler put around a small part again and again — a failure caught at
+each item of a loop — costs 31 ns and 303 bytes an item where an operation costs 8 and 86
+(`KindsBench.aHandlerAroundEveryItem`): the part, its steps' end, two moves, the handlers being put. `Std`'s
+handlers that take nothing — `option()`, `result()`, `told()` — are made once for a template and not at
+every call: they hold no value of the part's type, so one serves every part. It was 34 ns and 351 bytes.
+
 ## 6. What is not here
 
 - **Direct style, in the kernel.** Without threads or a transformation there is none in Java. It is beside the

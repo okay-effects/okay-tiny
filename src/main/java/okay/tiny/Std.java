@@ -94,14 +94,15 @@ public final class Std {
       return Fx.<Void, F, R>perform(new Raise<>(this, error)).map(never -> null);
     }
 
-    public <A, R> Handler<F, A, Optional<A>, R> option() {
-      return by(this, null, (s, a) -> Optional.of(a), (Raise<E, F> raise) -> leave(Optional.empty()));
-    }
+    // Made once: a handler that takes nothing is the same for every part it is put around.
+    private final Handler<F, Object, Optional<Object>, Object> option =
+        by(this, null, (s, a) -> Optional.of(a), (Raise<E, F> raise) -> leave(Optional.empty()));
+    private final Handler<F, Object, Result<E, Object>, Object> result = by(this, null, (s, a) -> new Result.Ok<>(a),
+        (Raise<E, F> raise) -> leave(new Result.Failed<>(raise.error())));
 
-    public <A, R> Handler<F, A, Result<E, A>, R> result() {
-      return by(this, null, (s, a) -> new Result.Ok<>(a),
-          (Raise<E, F> raise) -> leave(new Result.Failed<>(raise.error())));
-    }
+    public <A, R> Handler<F, A, Optional<A>, R> option() { return any(option); }
+
+    public <A, R> Handler<F, A, Result<E, A>, R> result() { return any(result); }
 
     /** The part gives what it gives; failed, what `value` makes of the error. */
     public <A, R> Handler<F, A, A, R> orElse(Function<? super E, ? extends A> value) {
@@ -139,10 +140,11 @@ public final class Std {
     public <R extends F> Comp<Void, R> tell(T item) { return perform(new Tell<>(this, item)); }
 
     /** Its handler: the part's value, with what it told. */
-    public <A, R> Handler<F, A, Told<T, A>, R> told() {
-      return by(this, (Link<T>) null, (told, a) -> new Told<>(listed(told), a),
-          (Tell<T, F> tell) -> on(tell, (told, k) -> k.apply(null, new Link<>(tell.item(), told))));
-    }
+    public <A, R> Handler<F, A, Told<T, A>, R> told() { return any(told); }
+
+    private final Handler<F, Object, Told<T, Object>, Object> told =
+        by(this, (Link<T>) null, (told, a) -> new Told<>(listed(told), a),
+            (Tell<T, F> tell) -> on(tell, (told, k) -> k.apply(null, new Link<>(tell.item(), told))));
 
     /** Each item goes to `sink` as it is told — a log, a list, a metric — and the part gives what it gives. */
     public <A, R> Handler<F, A, A, R> to(Consumer<? super T> sink) {
@@ -264,6 +266,15 @@ public final class Std {
     for (Link<Y> link = last; link != null; link = link.before()) all.add(link.last());
     Collections.reverse(all);
     return Collections.unmodifiableList(all);
+  }
+
+  /**
+   * A handler made once, for a part of any type and a row of any effects: it holds no value of the part's type,
+   * and nothing of a row is in a value.
+   */
+  @SuppressWarnings("unchecked")
+  private static <F, A, B, R> Handler<F, A, B, R> any(Handler<F, ?, ?, ?> handler) {
+    return (Handler<F, A, B, R>) handler;
   }
 
   /** A program of fewer effects is one of more as it is: the row is a phantom. */
