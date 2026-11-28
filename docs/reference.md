@@ -74,7 +74,7 @@ handler there with `row()`.
 | `Emit<T, F>` | `Tell` | `.tell(item)` | `.told()`: `Told<T, A>` |
 | `Env<E, F>` | `Ask` | `.ask()` | `.given(value)`: `A` |
 | `Choice` | `Of<X>` | `choose(options)` | `all()`: `List<A>` |
-| `Async` | `Await<X>` holds a `Work<X>` (`done -> ..`), answered with `Ended<X>` | `await(work)`, `awaitAll(works)`; `all(works)`, `first(works)` (`awaitFirst`), `within(work, limit)` (fails with `TimedOut`), `after(time)`, `work(program)`: works; `done.whenCancelled(stop)`: how a work is stopped | `blocking()`: `A`; `start(program, done)`, `start(program, done, see)`: runs a `Comp<A, Async>`, calls `done`, gives a `Runnable` that cancels it. At the edge: `stage(() -> stage)`, `future(program)` |
+| `Async` | `Await<X>` holds a `Work<X>` (`done -> ..`), answered with `Ended<X>` | `await(work)`; `all(works)`, `first(works)`, `within(work, limit)` (fails with `TimedOut`), `after(time)`, `work(program)`: works; `done.whenCancelled(stop)`: how a work is stopped | `blocking()`: `A`; `start(program, done)`, `start(program, done, see)`: runs a `Comp<A, Async>`, calls `done`, gives a `Runnable` that cancels it. At the edge: `stage(() -> stage)`, `future(program)` |
 
 | The shape | |
 |---|---|

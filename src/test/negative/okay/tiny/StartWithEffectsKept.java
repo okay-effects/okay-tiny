@@ -3,8 +3,8 @@ package okay.tiny;
 
 import static okay.tiny.Fx.*;
 import static okay.tiny.Shop.*;
-import static okay.tiny.Std.*;
+import static okay.tiny.Async.*;
 
-class StartWithEffectsKept { static <R extends Std.Async & Shop.Clock> Object x() {
+class StartWithEffectsKept { static <R extends Async & Shop.Clock> Object x() {
   Comp<Long, R> program = perform(new Clock.Now());
   return future(program); } }

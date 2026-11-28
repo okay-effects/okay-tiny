@@ -1,10 +1,11 @@
 # Asynchrony as an effect
 
 Work that ends later — a call over the network, a query on another thread — is an effect like any other: the
-program asks, a handler says what waiting means. There are two meanings in `Std`, and the program is the same
-under both. Every example here is a test: `AsyncTest`.
+program asks, a handler says what waiting means. There are two meanings in `okay.tiny.Async`, and the program is the
+same under both. Every example here is a test: `AsyncTest`.
 
-The effect is made of plain functions. No future, no stage and no thread is in it.
+The effect is made of plain functions. No future, no stage and no thread is in it. It is a file of its own,
+`Async.java`, written with what `Fx` gives: `import static okay.tiny.Async.*;`.
 
 ## A work
 
@@ -30,22 +31,22 @@ Work<Integer> ready = done -> done.value(4);                                    
 
 ```java
 static <R extends Async> Comp<Integer, R> total(Work<Integer> a, Work<Integer> b, Work<Integer> c) {
-  return Std.<Integer, R>await(a).flatMap(first ->
-      Std.<Integer, R>awaitAll(List.of(b, c)).map(two -> first + two.get(0) + two.get(1)));
+  return Async.<Integer, R>await(a).flatMap(first ->
+      Async.<List<Integer>, R>await(all(List.of(b, c))).map(two -> first + two.get(0) + two.get(1)));
 }
 ```
 
 - `await(work)` gives what the work gives. The work is started when the operation is asked.
 - A failure of the work is thrown in the program, at the `await`, as it was (a checked one, in a
   `CompletionException`). So what `ensuring` was to close around it is closed.
-- `awaitAll(works)` starts them all and then waits for all: what they gave, in their order; or the first
+- `await(all(works))` starts them all and then waits for all: what they gave, in their order; or the first
   failure, in that order. Two `await` in a chain are one after the other.
 
 The effect has one operation, `Async.Await`, which holds ONE work and is answered with what it ended with,
 `Ended<X>`: a value or a failure. `await` reads it; a program that wants a failure as a value asks `Await`
 itself.
 
-**Many at once is a function of works.** `awaitAll(works)` is `await(all(works))`, and `all` is a plain function
+**Many at once is a function of works.** It is `await(all(works))`: `all` is a plain function
 — works in, one work out — that starts each and ends when the last has. The handler is told nothing of it: it
 waits for one work. A deadline, a first-of-two, a retry are written the same way, as functions of works.
 
@@ -94,7 +95,7 @@ wait too.
 are works side by side —
 
 ```java
-awaitAll(List.of(work(one), work(other)))
+await(all(List.of(work(one), work(other))))
 ```
 
 — each run to its own waits, the whole ended when both have.
@@ -139,7 +140,7 @@ something; its later waits end cancelled without being started.
 Both are functions of works — works in, one work out — and the handler is told nothing of them.
 
 ```java
-awaitFirst(List.of(fromCache, fromNetwork))                    // await(first(works))
+await(first(List.of(fromCache, fromNetwork)))
 await(within(sent, Duration.ofSeconds(2)))
 ```
 
@@ -148,7 +149,7 @@ await(within(sent, Duration.ofSeconds(2)))
   heard. A work that has ended as it is started is the first: those after it are not started. Programs are
   works, so of two programs the one that ends first wins and the other is cancelled — and closed.
 - **`within(work, limit)`** is the work, unless the limit ends first: then the work is stopped and the wait
-  fails with `Std.TimedOut`, thrown where the program waited (it is unchecked, so it is thrown as it is). The
+  fails with `Async.TimedOut`, thrown where the program waited (it is unchecked, so it is thrown as it is). The
   work ended in time, the limit is stopped. The limit is any work — `within(work, Duration.ofSeconds(2))` is
   `within(work, after(Duration.ofSeconds(2)))` — so a test gives one it ends when it likes, and waits for no
   clock.
@@ -201,7 +202,7 @@ so it can be given to `run` again (`go` is `run` with what it throws told to `do
 
 Two things are settled here, each by one atomic step, whatever the threads. WHAT the wait ended with is the
 first of three — what the work gave, why it failed, a cancelling; the others are not heard. That is `Heard`, the
-one object every started work in `Std` is heard by — under `start`, under `blocking()`, in `all` and in `first`:
+one object every started work is heard by — under `start`, under `blocking()`, in `all` and in `first`:
 a single reference that holds what stops the work until it holds how it ended. WHO goes on
 with the rest (`at`): a wait that has ended by the time its work is started leaves the rest to the one that
 started it, who goes on in this run; any later, the starter has left — its run ended with `pure(null)` — and the

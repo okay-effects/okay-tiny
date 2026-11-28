@@ -465,7 +465,7 @@ Two effects have no type argument and are used as they are:
 | Effect | Asked with | Handler | The part gives |
 |---|---|---|---|
 | `Choice` | `choose(options)` | `all()` | `List<A>` |
-| `Async` | `await(work)`, `awaitAll(works)` | `blocking()`; or `start(program, done)` | `A`; nothing: `done` is called |
+| `Async` | `await(work)`, `await(all(works))` | `blocking()`; or `start(program, done)` | `A`; nothing: `done` is called |
 
 The order of two handlers is meaning. A failure inside a state keeps the state; a state inside a failure is
 lost with the part (`StdTest.theOrderOfTwoHandlersIsTheOrderOfTwoMonads`):

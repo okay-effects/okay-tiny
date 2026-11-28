@@ -136,7 +136,7 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
 - `keep(op, clause)` is `on` without the mark under the clause: the rest is not taken for left when the clause
   ends. Its keeper goes on with it later, in a run of its own — `run(k.apply(x, s))`: `k` is a value, and the
   parts taken with it go back on top of an empty stack as on any other. It is all the kernel has for
-  asynchrony: `Std.Async` (an operation that holds the work to start — a plain function given what to call when
+  asynchrony: `Async` (an operation that holds the work to start — a plain function given what to call when
   it has ended; `blocking()`, where the thread waits, and `start`, where the rest goes on from that call) is
   written with it and nothing else. That a kept rest asks nothing outside is not in the types for a handler put by hand; `start` takes a
   `Comp<A, Async>` and puts the handler itself, so there it is.
@@ -262,7 +262,7 @@ way every rest taken off goes, and nothing a rest holds is ever run. It costs th
 asynchrony, the one place that went that way, does not: with nothing to wait for it answers with `answer`
 (`StateBench.awaitDone`: 43 ns before and after).
 
-**Asynchrony: a callback called as it is given.** `Std.start` ran the rest from the callback of the work
+**Asynchrony: a callback called as it is given.** `start` ran the rest from the callback of the work
 waited for. A `CompletableFuture` that has ended calls a callback where it is given: for work that ended
 between the test for it and the giving, the rest ran inside the clause, a run in a run, and with work that
 ends quickly the stack only grew — measured, 27 frames at a wait became 86 to 888 over twenty thousand
@@ -303,7 +303,7 @@ started (105 to 109 before), 118 to 124 where another thread ends it (141 to 147
 is what it ended with, the others stopped before `done` is called. `within(work, limit)` is `first` of the work
 and of the limit turned into a failure, so nothing new was needed for it; the limit is ANY work, which is what
 lets a test end it by hand, and `after(time)` is the one place the clock comes in — the JDK's delay, at the
-edge. Its failure is a type of `Std`'s own, `TimedOut`, unchecked: the JDK's `TimeoutException` is checked, and
+edge. Its failure is a type of its own, `Async.TimedOut`, unchecked: the JDK's `TimeoutException` is checked, and
 would reach the program wrapped in a `CompletionException` where a cancelling reaches it as it is. Neither the
 handlers nor the kernel know of any of the three.
 

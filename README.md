@@ -59,7 +59,8 @@ dependencies { implementation("io.github.okay-effects:okay-tiny:0.1.0") }
 ```
 
 Java 21, no dependency, the module `okay.tiny`. Or copy `Fx.java` into your code base: it is one file, made to
-be read and owned. `Std.java` is a second, with the usual effects.
+be read and owned. `Std.java` is a second, with the usual effects, and `Async.java` a third: asynchrony, for a program
+that waits.
 
 ## The whole of it
 
@@ -89,8 +90,9 @@ a value, never replayed). Its state is a value too: a rest gone on with twice ha
 
 ## The usual effects
 
-[`Std.java`](src/main/java/okay/tiny/Std.java), 232 lines beside the kernel and written only with what it gives:
-each effect with the handler that is its monad.
+[`Std.java`](src/main/java/okay/tiny/Std.java), 148 lines of code beside the kernel and written only with what it
+gives: each effect with the handler that is its monad. Asynchrony is a file of its own,
+[`Async.java`](src/main/java/okay/tiny/Async.java): `import static okay.tiny.Async.*;`.
 
 A state, a failure, something told and something given are **templates** of effects. An application says an
 effect of its own of one, in a line:
@@ -121,7 +123,7 @@ used as they are:
 | Effect | Asked with | Handler | The part gives |
 |---|---|---|---|
 | `Choice` | `choose(options)` | `all()` | `List<A>`: every way |
-| `Async` | `await(work)`, `awaitAll(works)` | `blocking()`; or `start(program, done)` | `A`; nothing: `done` is called |
+| `Async` | `await(work)`, `await(all(works))` | `blocking()`; or `start(program, done)` | `A`; nothing: `done` is called |
 
 And the usual shapes of a program, so that a loop is not a recursion each time: `forEach`, `collect`, `fold`,
 `iterate`, `when`, `zip`.

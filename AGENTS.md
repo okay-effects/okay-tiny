@@ -2,7 +2,8 @@
 
 ## For agents writing code with okay-tiny
 
-okay-tiny is algebraic effects for Java 21 in one file, `okay.tiny.Fx` (and the usual effects, `okay.tiny.Std`).
+okay-tiny is algebraic effects for Java 21 in one file, `okay.tiny.Fx` (and the usual effects, `okay.tiny.Std`;
+asynchrony, `okay.tiny.Async`).
 A program is a value that asks operations of declared effects; a handler says what each means; the program's type
 says what it may ask, and javac refuses a program whose effects are not all handled. No dependency.
 
@@ -68,15 +69,17 @@ interface Count { State<Integer, Count> state = State.of(Count.class); }
 ```
 
 `State<S, F>` (`Count.state.get()`, `.put(s)`, `.update(f)`; handler `.from(initial)`), `Fail<E, F>` (`.with(error)`;
-`.option()`, `.result()`), `Emit<T, F>` (`.tell(item)`; `.told()`), `Env<E, F>` (`.ask()`; `.given(value)`). And two
-effects used as they are: `Choice`
-(`choose(options)`; `all()`), `Async`, on plain functions: a work is `done -> ..`, a function given what to call when it
-has ended (`done.value(x)`, `done.failure(why)`); `await(work)`, `awaitAll(works)`; `blocking()` — the thread waits; or
+`.option()`, `.result()`), `Emit<T, F>` (`.tell(item)`; `.told()`), `Env<E, F>` (`.ask()`; `.given(value)`).
+And `Choice`, used as it is (`choose(options)`; `all()`).
+
+Asynchrony is a file of its own, `okay.tiny.Async` (`import static okay.tiny.Async.*;`, a row says
+`R extends Async`), on plain functions: a work is `done -> ..`, a function given what to call when it
+has ended (`done.value(x)`, `done.failure(why)`); `await(work)`; `blocking()` — the thread waits; or
 `start(program, done)` for a `Comp<A, Async>` — no thread waits, the program's end is a call of `done`, and what
 `start` gives back cancels it (a work that can be stopped says how: `done.whenCancelled(call::cancel)`). Functions
-of works: `all(works)`, `first(works)` (`awaitFirst`: the first to end, the others stopped), `within(work,
-Duration.ofSeconds(2))` (fails with `Std.TimedOut`; the limit may be any work), `after(time)` (a timer). A
-`CompletionStage` only at the edge: `stage(() -> ..)` is a work, `future(program)` a `CompletableFuture<A>`.
+of works, each waited for as any work (`await(all(works))`): `all(works)`, `first(works)` (the first to end,
+the others stopped), `within(work, Duration.ofSeconds(2))` (fails with `Async.TimedOut`; the limit may be any
+work), `after(time)` (a timer). A `CompletionStage` only at the edge: `stage(() -> ..)` is a work, `future(program)` a `CompletableFuture<A>`.
 
 Loops and branches, instead of a recursion each time: `forEach(items, item -> program)`, `collect(items, body)`
 (a list of what each gave), `fold(items, initial, (state, item) -> program)`, `iterate(initial, goesOn, step)`,
@@ -119,7 +122,7 @@ before a `$` cannot change after it.
   of its own, a type. Never one generic effect found by its class, where a
   handler of `State<String>` would answer another's `State<Integer>`.
 - `ensuring`'s `after` is a `Runnable`: it asks no operation. Do not keep a `k` past its clause (a clause made with `keep` may:
-  it is how `Std.start` goes on from a callback): a rest gone on
+  it is how `Async.start` goes on from a callback): a rest gone on
   with after its clause ended is closed twice.
 - A handler's state is a value. Mutable state captured by a handler is shared by every way of a rest gone on
   with twice.
