@@ -291,6 +291,14 @@ under `blocking()` the cancelling is the thread's interruption. What a wait cost
 on a machine busy with other work: 132 and 147 ns where the work ends as it is started (75 without — a wait now
 makes what stops it and what cancels it), 117 and 145 ns where another thread ends it (123 without).
 
+**One object hears a started work.** A wait was made of a dozen: two atomics, what stops the work, three
+functions over them and a `done` of three more. And "heard once", "the first of three" and "how it is stopped"
+were said four times — under `start`, under `blocking()`, in `all`, in `first` — each its own way. It is one
+class now, `Heard`: a single reference that holds what stops the work until it holds how it ended, a value, a
+failure and a cancelling settled by the one step. A wait under `start` is a `Heard` that keeps the rest. Measured
+against the code before it, three runs of each in turn, 10^6 waits: 86 to 92 ns where the work ends as it is
+started (105 to 109 before), 118 to 124 where another thread ends it (141 to 147).
+
 **The first of several, and a limit, are functions of works.** `first(works)`: each started, the first to end
 is what it ended with, the others stopped before `done` is called. `within(work, limit)` is `first` of the work
 and of the limit turned into a failure, so nothing new was needed for it; the limit is ANY work, which is what

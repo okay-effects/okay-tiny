@@ -220,17 +220,11 @@ public final class Std {
     default void whenCancelled(Runnable stop) {}
 
     static <X> Done<X> of(Consumer<? super X> value, Consumer<? super Throwable> failure) {
-      return heard(value, failure, stop -> { });
+      return new Done<>() {
+        public void value(X given) { value.accept(given); }
+        public void failure(Throwable why) { failure.accept(why); }
+      };
     }
-  }
-
-  private static <X> Done<X> heard(Consumer<? super X> value, Consumer<? super Throwable> failure,
-                                   Consumer<Runnable> whenCancelled) {
-    return new Done<>() {
-      public void value(X given) { value.accept(given); }
-      public void failure(Throwable why) { failure.accept(why); }
-      public void whenCancelled(Runnable stop) { whenCancelled.accept(Objects.requireNonNull(stop)); }
-    };
   }
 
   /** What a work ended with: the answer of `Await`. `await` reads it; a program that wants a failure as a value asks
@@ -248,10 +242,8 @@ public final class Std {
   /** The work is started when this is asked, not when the program is made. Its failure is thrown here, in the
    * program, where what was to be closed is. */
   public static <X, R extends Async> Comp<X, R> await(Work<X> work) {
-    return Std.<Ended<X>, Async, R>ask(new Async.Await<>(Objects.requireNonNull(work))).map(Ended::get);
+    return Fx.<Ended<X>, Async, R>perform(new Async.Await<>(Objects.requireNonNull(work))).map(Ended::get);
   }
-
-  private static <A, F, R extends F> Comp<A, R> ask(Op<A, F> op) { return perform(op); }
 
   /** All are started, then all waited for: what they gave, in their order; or the first failure, in that order. */
   public static <X, R extends Async> Comp<List<X>, R> awaitAll(List<Work<X>> works) { return await(all(works)); }
@@ -272,27 +264,28 @@ public final class Std {
       Object[] given = new Object[count];
       Throwable[] failed = new Throwable[count];
       AtomicInteger left = new AtomicInteger(count);
-      List<Stop> stops = new ArrayList<>();
-      for (int i = 0; i < count; i++) stops.add(new Stop());
-      done.whenCancelled(() -> stops.forEach(Stop::cancel));
+      List<Heard<X>> heard = new ArrayList<>();
       for (int i = 0; i < count; i++) {
         int at = i;
-        Runnable ended = () -> {
-          stops.get(at).ended();
-          if (left.decrementAndGet() != 0) return;
-          for (Throwable why : failed) {
-            if (why != null) {
-              done.failure(why);
-              return;
+        heard.add(new Heard<>() {
+          @Override void ended(X value, Throwable why) {
+            given[at] = value;
+            failed[at] = why;
+            if (left.decrementAndGet() != 0) return;
+            for (Throwable first : failed) {
+              if (first != null) {
+                done.failure(first);
+                return;
+              }
             }
+            @SuppressWarnings("unchecked") // each slot holds what its work of X gave
+            List<X> all = (List<X>) Collections.unmodifiableList(Arrays.asList(given));
+            done.value(all);
           }
-          @SuppressWarnings("unchecked") // each slot holds what its work of X gave
-          List<X> all = (List<X>) Collections.unmodifiableList(Arrays.asList(given));
-          done.value(all);
-        };
-        begin(each.get(at), once(heard(value -> { given[at] = value; ended.run(); },
-            why -> { failed[at] = why; ended.run(); }, stops.get(at)::say)));
+        });
       }
+      done.whenCancelled(() -> heard.forEach(Heard::cancel));
+      for (int i = 0; i < count; i++) begin(each.get(i), heard.get(i));
     };
   }
 
@@ -310,23 +303,18 @@ public final class Std {
     if (each.isEmpty()) throw new IllegalArgumentException("the first of no work never ends");
     return done -> {
       AtomicBoolean ended = new AtomicBoolean();
-      List<Stop> stops = new ArrayList<>();
-      for (int i = 0; i < each.size(); i++) stops.add(new Stop());
-      done.whenCancelled(() -> stops.forEach(Stop::cancel));
-      for (int i = 0; i < each.size() && !ended.get(); i++) {
-        Stop own = stops.get(i);
-        begin(each.get(i), heard(value -> {
-          own.ended();
-          if (!ended.compareAndSet(false, true)) return;
-          stops.forEach(Stop::cancel);                       // the one that ended is not stopped: it has ended
-          done.value(value);
-        }, why -> {
-          own.ended();
-          if (!ended.compareAndSet(false, true)) return;
-          stops.forEach(Stop::cancel);
-          done.failure(why);
-        }, own::say));
+      List<Heard<X>> heard = new ArrayList<>();
+      for (int i = 0; i < each.size(); i++) {
+        heard.add(new Heard<>() {
+          @Override void ended(X value, Throwable why) {
+            if (!ended.compareAndSet(false, true)) return;
+            heard.forEach(Heard::cancel);                    // the one that ended is not stopped: it has ended
+            if (why != null) done.failure(why); else done.value(value);
+          }
+        });
       }
+      done.whenCancelled(() -> heard.forEach(Heard::cancel));
+      for (int i = 0; i < each.size() && !ended.get(); i++) begin(each.get(i), heard.get(i));
     };
   }
 
@@ -350,7 +338,11 @@ public final class Std {
   }
 
   private static <X, T> void late(Work<T> limit, Done<X> done) {
-    limit.start(heard(ended -> done.failure(new TimedOut()), done::failure, done::whenCancelled));
+    Heard<T> heard = new Heard<>() {
+      @Override void ended(T value, Throwable why) { done.failure(why != null ? why : new TimedOut()); }
+    };
+    done.whenCancelled(heard::cancel);
+    begin(limit, heard);
   }
 
   /** The work, unless it takes longer than `limit`: `await(within(sent, Duration.ofSeconds(2)))`. */
@@ -380,33 +372,44 @@ public final class Std {
     }
   }
 
-  /** A `done` that hears its first call only. */
-  private static <X> Done<X> once(Done<X> done) {
-    AtomicBoolean called = new AtomicBoolean();
-    return heard(value -> { if (called.compareAndSet(false, true)) done.value(value); },
-        why -> { if (called.compareAndSet(false, true)) done.failure(why); }, done::whenCancelled);
-  }
-
   /**
-   * How one started work is stopped: what it said (`whenCancelled`), run once if its waiter is cancelled — at
-   * once where it says so only after that — and not at all once it has ended. What a stop throws is not heard: a
-   * cancelling goes on to the others.
+   * One started work, as who waits for it hears it. It ends once, with the first of three — what the work gave, why
+   * it failed, a cancelling — settled by one atomic step, whatever the threads; the others are not heard. And it is
+   * how the work is stopped: what the work said (`whenCancelled`) is run once if the waiter is cancelled — at once
+   * where it says so only after that — and not at all once it has ended. What a stop throws is not heard: a
+   * cancelling goes on to the others. The one field is the reference itself: what stops the work, or how it ended.
    */
-  private static final class Stop {
+  private abstract static class Heard<X> extends AtomicReference<Runnable> implements Done<X> {
     private static final Runnable CANCELLED = () -> { }, ENDED = () -> { };
-    private final AtomicReference<Runnable> how = new AtomicReference<>();
 
-    void say(Runnable stop) {
-      if (how.compareAndSet(null, stop)) return;
-      if (how.get() == CANCELLED) quietly(stop);
+    /** The work has ended, and that was the first. */
+    abstract void ended(X value, Throwable why);
+
+    /** It was cancelled, and that was the first. */
+    void cancelled() {}
+
+    @Override public final void value(X value) { if (settled(ENDED)) ended(value, null); }
+
+    @Override public final void failure(Throwable why) { if (settled(ENDED)) ended(null, why); }
+
+    @Override public final void whenCancelled(Runnable stop) {
+      Objects.requireNonNull(stop);
+      if (!compareAndSet(null, stop) && get() == CANCELLED) quietly(stop);
     }
 
-    void cancel() {
-      Runnable said = how.getAndUpdate(was -> was == ENDED ? ENDED : CANCELLED);
-      if (said != null && said != CANCELLED && said != ENDED) quietly(said);
-    }
+    final void cancel() { if (settled(CANCELLED)) cancelled(); }
 
-    void ended() { how.getAndUpdate(was -> was == CANCELLED ? CANCELLED : ENDED); }
+    final boolean isCancelled() { return get() == CANCELLED; }
+
+    private boolean settled(Runnable as) {
+      for (;;) {
+        Runnable was = get();
+        if (was == CANCELLED || was == ENDED) return false;
+        if (!compareAndSet(was, as)) continue;
+        if (was != null && as == CANCELLED) quietly(was);
+        return true;
+      }
+    }
 
     private static void quietly(Runnable stop) {
       try {
@@ -428,13 +431,17 @@ public final class Std {
   private static <X, B, R> Case<Async, Void, B, R> waited(Async.Await<X> await) {
     AtomicReference<Ended<X>> ended = new AtomicReference<>();
     CountDownLatch called = new CountDownLatch(1);
-    Stop stop = new Stop();
-    begin(await.work(), once(heard(value -> { ended.set(new Ended<>(value, null)); called.countDown(); },
-        why -> { ended.set(new Ended<>(null, why)); called.countDown(); }, stop::say)));
+    Heard<X> heard = new Heard<>() {
+      @Override void ended(X value, Throwable why) {
+        ended.set(new Ended<>(value, why));
+        called.countDown();
+      }
+    };
+    begin(await.work(), heard);
     try {
       called.await();
     } catch (InterruptedException interrupted) {
-      stop.cancel();
+      heard.cancel();
       Thread.currentThread().interrupt();
       return answer(await, new Ended<>(null, interrupted));
     }
@@ -484,12 +491,12 @@ public final class Std {
   /** A program that was started: whether it has been cancelled, and what cancels the wait it is in now. */
   private static final class Going {
     private volatile boolean cancelled;
-    private final AtomicReference<Runnable> waiting = new AtomicReference<>();
+    private final AtomicReference<Heard<?>> waiting = new AtomicReference<>();
 
     void cancel() {
       cancelled = true;
-      Runnable wait = waiting.getAndSet(null);
-      if (wait != null) wait.run();
+      Heard<?> wait = waiting.getAndSet(null);
+      if (wait != null) wait.cancel();
     }
   }
 
@@ -497,44 +504,51 @@ public final class Std {
 
   /**
    * The clause keeps the rest and starts the work. Who goes on with the rest is settled once, between the one that
-   * starts the work, the one that ends it and the one that cancels, whatever threads they are. What the wait ends
-   * with is the first of: what the work gave, why it failed, a cancelling. A wait that has ended by the time its
-   * work is started leaves the rest to the one that started it, who goes on here, in this run; any later, the
-   * starter has left, and the rest goes on where `done` or the cancelling is called, in a run of its own. So the
-   * rest is never run inside this clause, and never by two.
+   * starts the work, the one that ends it and the one that cancels, whatever threads they are. A wait that has ended
+   * by the time its work is started leaves the rest to the one that started it, who goes on here, in this run; any
+   * later, the starter has left, and the rest goes on where `done` or the cancelling is called, in a run of its
+   * own. So the rest is never run inside this clause, and never by two.
    */
-  private static <X, A> Case<Async, Void, Void, Object> later(Async.Await<X> await, Done<? super A> done,
-                                                              Consumer<? super Op<?, ?>> see, Going going) {
+  private static <X> Case<Async, Void, Void, Object> later(Async.Await<X> await, Done<?> done,
+                                                           Consumer<? super Op<?, ?>> see, Going going) {
     return keep(await, (s, k) -> {
       // cancelled between its waits: this one is not started
       if (going.cancelled) return k.apply(new Ended<>(null, new CancellationException()), null);
-      AtomicInteger at = new AtomicInteger(STARTING);
-      AtomicReference<Ended<X>> with = new AtomicReference<>();
-      Stop stop = new Stop();
-      Runnable goOn = () -> {
-        if (at.compareAndSet(STARTING, ENDED_AS_IT_STARTED)) return;         // the starter goes on with it
-        if (at.compareAndSet(WAITING, ENDED)) go(k.apply(with.get(), null), done, see);
-      };
-      Runnable cancel = () -> {
-        if (!with.compareAndSet(null, new Ended<>(null, new CancellationException()))) return;    // it has ended
-        stop.cancel();
-        goOn.run();
-      };
-      Consumer<Ended<X>> ended = how -> {
-        if (!with.compareAndSet(null, how)) return;                          // a second call, or one after a cancelling
-        stop.ended();
-        going.waiting.compareAndSet(cancel, null);
-        goOn.run();
-      };
-      going.waiting.set(cancel);
-      if (going.cancelled) cancel.run();                                     // cancelled as this wait began
-      if (with.get() == null) {
-        begin(await.work(), heard(value -> ended.accept(new Ended<>(value, null)),
-            why -> ended.accept(new Ended<>(null, why)), stop::say));
-      }
-      if (at.compareAndSet(STARTING, WAITING)) return pure(null);            // this run ends here: the work will call
-      return k.apply(with.get(), null);
+      Wait<X> wait = new Wait<>(k, done, see, going);
+      going.waiting.set(wait);
+      if (going.cancelled) wait.cancel();                                    // cancelled as this wait began
+      if (!wait.isCancelled()) begin(await.work(), wait);
+      if (wait.at.compareAndSet(STARTING, WAITING)) return pure(null);       // this run ends here: the work will call
+      return k.apply(wait.with, null);
     });
+  }
+
+  /** One wait of a program that was started: the rest it keeps, what it ended with, and who goes on with it. */
+  private static final class Wait<X> extends Heard<X> {
+    private final BiFunction<Ended<X>, Void, Comp<Void, Object>> k;
+    private final Done<?> done;
+    private final Consumer<? super Op<?, ?>> see;
+    private final Going going;
+    private final AtomicInteger at = new AtomicInteger(STARTING);
+    private Ended<X> with;                    // written before `at` moves, read after
+
+    private Wait(BiFunction<Ended<X>, Void, Comp<Void, Object>> k, Done<?> done, Consumer<? super Op<?, ?>> see,
+                 Going going) {
+      this.k = k; this.done = done; this.see = see; this.going = going;
+    }
+
+    @Override void ended(X value, Throwable why) {
+      going.waiting.compareAndSet(this, null);
+      goOn(new Ended<>(value, why));
+    }
+
+    @Override void cancelled() { goOn(new Ended<>(null, new CancellationException())); }
+
+    private void goOn(Ended<X> how) {
+      with = how;
+      if (at.compareAndSet(STARTING, ENDED_AS_IT_STARTED)) return;           // the starter goes on with it
+      if (at.compareAndSet(WAITING, ENDED)) go(k.apply(how, null), done, see);
+    }
   }
 
   // -- at the edge: a library's way to wait as a work, and a program as what a library waits for

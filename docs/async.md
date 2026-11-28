@@ -180,37 +180,29 @@ ends it calls the `done` of `start`, and its one clause keeps the rest:
 ```java
 keep(await, (s, k) -> {
   if (going.cancelled) return k.apply(new Ended<>(null, new CancellationException()), null);    // not started
-  AtomicInteger at = new AtomicInteger(STARTING);
-  AtomicReference<Ended<X>> with = new AtomicReference<>();
-  Stop stop = new Stop();                                               // what the work says stops it
-  Runnable goOn = () -> {
-    if (at.compareAndSet(STARTING, ENDED_AS_IT_STARTED)) return;        // the starter goes on with it
-    if (at.compareAndSet(WAITING, ENDED)) go(k.apply(with.get(), null), done, see);
-  };
-  Runnable cancel = () -> {
-    if (!with.compareAndSet(null, new Ended<>(null, new CancellationException()))) return;      // it has ended
-    stop.cancel();
-    goOn.run();
-  };
-  Consumer<Ended<X>> ended = how -> {
-    if (!with.compareAndSet(null, how)) return;                         // a second call, or one after a cancelling
-    stop.ended();
-    going.waiting.compareAndSet(cancel, null);
-    goOn.run();
-  };
-  going.waiting.set(cancel);                                            // what cancels the program now
-  if (going.cancelled) cancel.run();
-  if (with.get() == null) begin(await.work(), heard(.. ended .., stop::say));
-  if (at.compareAndSet(STARTING, WAITING)) return pure(null);           // this run ends here: the work will call
-  return k.apply(with.get(), null);                                     // it has ended already: go on here
+  Wait<X> wait = new Wait<>(k, done, see, going);                       // the `done` this work is given
+  going.waiting.set(wait);                                              // what cancels the program now
+  if (going.cancelled) wait.cancel();
+  if (!wait.isCancelled()) begin(await.work(), wait);
+  if (wait.at.compareAndSet(STARTING, WAITING)) return pure(null);      // this run ends here: the work will call
+  return k.apply(wait.with, null);                                      // it has ended already: go on here
 });
+
+// in Wait, when it has ended — the work's `done` was called, or it was cancelled:
+void goOn(Ended<X> how) {
+  with = how;
+  if (at.compareAndSet(STARTING, ENDED_AS_IT_STARTED)) return;          // the starter goes on with it
+  if (at.compareAndSet(WAITING, ENDED)) go(k.apply(how, null), done, see);
+}
 ```
 
 `k` is a value, so it can be handed to a callback; and the rest of a part of the outermost handler asks nothing,
 so it can be given to `run` again (`go` is `run` with what it throws told to `done`).
 
 Two things are settled here, each by one atomic step, whatever the threads. WHAT the wait ended with is the
-first of three — what the work gave, why it failed, a cancelling (`with`); the others are not heard. WHO goes on
+first of three — what the work gave, why it failed, a cancelling; the others are not heard. That is `Heard`, the
+one object every started work in `Std` is heard by — under `start`, under `blocking()`, in `all` and in `first`:
+a single reference that holds what stops the work until it holds how it ended. WHO goes on
 with the rest (`at`): a wait that has ended by the time its work is started leaves the rest to the one that
 started it, who goes on in this run; any later, the starter has left — its run ended with `pure(null)` — and the
 rest goes on where `done` or the cancelling was called, in a run of its own. So the rest is never run inside the
