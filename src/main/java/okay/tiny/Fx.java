@@ -6,9 +6,17 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** Algebraic effects on a free monad, the least of it: one file, Java 21, no threads, no reflection, no dependency. */
+/**
+ * Algebraic effects on a free monad, the least of it: one file, Java 21, no threads, no reflection, no dependency.
+ *
+ * <p>In this order: what a program and a handler are written with — all that is public; a program as data, its
+ * nodes; a handler as data; the stack a program is run on, parts and their steps; the rest of a part, taken off,
+ * put back or left; and the machine, what it is at and its moves.
+ */
 public final class Fx {
   private Fx() {}
+
+  // ---- what a program and a handler are written with ----------------------------------------------------------------
 
   /** An operation is data: a record of a sealed interface, the effect F, that says the type of its answer, A. */
   public interface Op<A, F> {
@@ -38,53 +46,6 @@ public final class Fx {
       return new Mapped<A, B, Q>(this, f);
     }
   }
-
-  private record Pure<A, R>(A value) implements Comp<A, R> {}
-  private record Mapped<X, A, R>(Comp<X, ? super R> first, Function<? super X, ? extends A> f) implements Comp<A, R> {}
-  /** An operation asked, and nothing after it. With flatMap it is the node below: one, not two. */
-  private record Perform<A, R>(Op<A, ? super R> op) implements Comp<A, R>, Asks<A, A> {
-    @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
-      return new Asking<>(op, next);
-    }
-    /** And with map, the node after the next. */
-    @Override public <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> f) {
-      return new Asked<A, B, Q>(op, f);
-    }
-    @Override public Comp<A, R> given(A answer) { return new Pure<>(answer); }
-  }
-  /** An operation asked, and the program of its answer: the node a free monad is named for. */
-  private record Asking<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends Comp<A, R>> next)
-      implements Comp<A, R>, Asks<X, A> {
-    @Override public Comp<A, R> given(X answer) { return next.apply(answer); }
-  }
-  /**
-   * An operation asked, and a value of its answer: perform(op).map(f). What is put after it is put into it — a
-   * map makes one function of the two, a flatMap one Asking whose program is of both — so an operation, the maps
-   * after it and the flatMap after those are one node, and one move.
-   */
-  private record Asked<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends A> f) implements Comp<A, R> {
-    @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
-      return new Asking<X, B, Q>(op, answer -> next.apply(f.apply(answer)));
-    }
-    @Override public <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> g) {
-      return new Asked<X, B, Q>(op, answer -> g.apply(f.apply(answer)));
-    }
-    /** With nothing after it: the node the machine runs, whose program is the value. */
-    private Asking<X, A, R> asking() { return new Asking<>(op, answer -> new Pure<>(f.apply(answer))); }
-  }
-  /** The two nodes that ask: an operation whose answer is X, and the program that follows, given the answer. */
-  private sealed interface Asks<X, A> {
-    Op<X, ?> op();
-    Comp<A, ?> given(X answer);
-  }
-  private record FlatMap<X, A, R>(Comp<X, ? super R> first, Function<? super X, ? extends Comp<A, R>> next)
-      implements Comp<A, R> {}
-  /** The part gives A and asks V; the handler is of an effect V has, gives B, and asks what stays, R. */
-  private record Part<A, B, V, R>(Handler<? super V, A, B, ? super R> handler, Comp<A, ? super V> part)
-      implements Comp<B, R> {}
-  private record Resume<X, S, B, R>(K<X, ?, ?, S, B, R> k, X value, S state) implements Comp<B, R> {}
-  private record Ensure<A, R>(Comp<A, R> part, Runnable after) implements Comp<A, R> {}
-  private record Defer<A, R>(Supplier<? extends Comp<A, ? super R>> program) implements Comp<A, R> {}
 
   public static <A, R> Comp<A, R> pure(A value) { return new Pure<>(value); }
 
@@ -120,6 +81,181 @@ public final class Fx {
    */
   public sealed interface Case<F, S, B, R> {}
 
+  /** The clause for the operation matched: the type of its answer is the operation's own. */
+  public static <X, F, S, B, R> Case<F, S, B, R> on(Op<X, F> op, Clause<X, S, B, R> clause) {
+    return new On<>(Objects.requireNonNull(op), clause, false);
+  }
+
+  /**
+   * A clause that keeps the rest, to go on with it after the clause has ended: from a callback, in a run of its own
+   * (run(k.apply(x, s)), where nothing is left to ask). The rest is then not closed when the clause ends: who
+   * keeps it goes on with it, or what it was to close is never closed.
+   */
+  public static <X, F, S, B, R> Case<F, S, B, R> keep(Op<X, F> op, Clause<X, S, B, R> clause) {
+    return new On<>(Objects.requireNonNull(op), clause, true);
+  }
+
+  /** The usual clause, on(op, (s, k) -> k.apply(answer, s)): answered where it is asked, nothing taken off. */
+  public static <X, F, S, B, R> Case<F, S, B, R> answer(Op<X, F> op, X answer) {
+    return new Answer<>(Objects.requireNonNull(op), answer);
+  }
+
+  /** A clause for any operation of the effect, which can only leave the part: with this value. */
+  public static <F, S, B, R> Case<F, S, B, R> leave(B value) {
+    return new Leave<>(value);
+  }
+
+  /**
+   * A handler of the effect F: of a part that gives A it gives B, and its clauses ask R. The type of its state is
+   * not in it: what it is around does not see the state. Made only by folding and handling.
+   */
+  public sealed interface Handler<F, A, B, R> {}
+
+  /**
+   * folding(Effect.class, state, (s, a) -> b, op -> switch (op) { case X x -> on(x, (s, k) -> ..); .. }):
+   * the switch is whole, so no operation of the effect is left out.
+   */
+  public static <F, S, A, B, R> Handler<F, A, B, R> folding(Class<F> effect, S state, BiFunction<S, A, B> ret,
+                                                            Function<F, Case<F, S, B, R>> cases) {
+    return new Fold<>(new OfClass<>(Objects.requireNonNull(effect, "the effect's class"),
+        Objects.requireNonNull(cases, "the clauses")), state, Objects.requireNonNull(ret, "ret"));
+  }
+
+  /**
+   * A handler of the operations that say they are of `of` (Op.of): those of a template of effects, said for the
+   * effect F. It is found by that object, not by a class; and its clauses are given the operations as what the
+   * template made them, O — the template made every operation that says `of`, which is why that is so.
+   */
+  public static <O, F, S, A, B, R> Handler<F, A, B, R> by(Template<F> of, S state, BiFunction<S, A, B> ret,
+                                                         Function<O, Case<F, S, B, R>> cases) {
+    return new Fold<>(new OfObject<>(Objects.requireNonNull(of, "of"), Objects.requireNonNull(cases, "the clauses")),
+        state, Objects.requireNonNull(ret, "ret"));
+  }
+
+  /** A handler with no state that gives what its part gives: handling(Effect.class, op -> switch (op) { .. }). */
+  public static <F, B, R> Handler<F, B, B, R> handling(Class<F> effect, Function<F, Case<F, Void, B, R>> cases) {
+    return folding(effect, null, (none, b) -> b, cases);
+  }
+
+  /**
+   * `after` is run when the part ends: with a value; left by a clause that does not go on with its rest; or by an
+   * exception. A rest gone on with twice ends twice. It is what closes: it asks nothing.
+   */
+  public static <A, R> Comp<A, R> ensuring(Comp<A, R> part, Runnable after) { return new Ensure<>(part, after); }
+
+  /**
+   * {@code Fx.<R, B>row().handler(outer).handler(inner).handle(part)}: handlers around a part of a program, the
+   * outermost first. B is what the whole gives; R the effects that stay, unanswered.
+   */
+  @SuppressWarnings("unchecked")
+  public static <R, B> Handlers<R, R, B, B> row() {
+    return new Handlers<R, R, B, B>(part -> (Comp<B, R>) part);      // R is a phantom: nothing of it is in the value
+  }
+
+  /** The top: no effect is left. {@code run(Fx.<B>top().handler(h).handle(program))} is a whole application. */
+  public static <B> Handlers<Object, Object, B, B> top() { return row(); }
+
+  /**
+   * Handlers being put, the outermost first. R is the row that stays, B what the whole gives. W is the row inside
+   * the handlers put so far — R and every effect handled here — and A what is to be given there: by the next
+   * handler, or by the part.
+   */
+  public static final class Handlers<R, W, A, B> {
+    private final Function<Comp<A, ? super W>, Comp<B, R>> around;   // what is put inside, with the handlers around
+
+    private Handlers(Function<Comp<A, ? super W>, Comp<B, R>> around) { this.around = around; }
+
+    /**
+     * The next handler, inside those put so far. Its clauses ask exactly what is around it, W — and so the rest
+     * they are given says all it still asks: a handler whose row is less than W is refused here.
+     */
+    public <V extends W, P> Handlers<R, V, P, B> handler(Handler<? super V, P, A, W> handler) {
+      Objects.requireNonNull(handler, "a handler");
+      return new Handlers<R, V, P, B>(part -> around.apply(new Part<P, A, V, W>(handler, part)));
+    }
+
+    /** javac refuses a part that asks more than W. */
+    public Comp<B, R> handle(Comp<A, ? super W> part) {
+      return around.apply(part);
+    }
+  }
+
+  /** Runs a program with nothing left to ask. */
+  public static <A> A run(Comp<A, Object> program) { return run(program, null); }
+
+  /**
+   * Runs it under an observer: `see` is given every operation asked, as data, before it is answered — a log, a
+   * metric, an audit, a recording. What it throws stops the program there: an operation it refuses is not answered.
+   */
+  public static <A> A run(Comp<A, Object> program, Consumer<? super Op<?, ?>> see) {
+    return new Machine<A>(see).run(program);
+  }
+
+  /** Where a program was when it failed: added to the exception, which is thrown on as it is. */
+  public static final class Where extends RuntimeException {
+    private static final long serialVersionUID = 1;
+    private Where(String message) { super(message, null, false, false); }
+  }
+
+  // ---- a program as data: its nodes ---------------------------------------------------------------------------------
+
+  // What a program needs: a value; an operation asked, with the program of its answer; one program after another;
+  // a part under a handler; a rest gone on with; a part with what closes it; a program made when it is reached.
+
+  private record Pure<A, R>(A value) implements Comp<A, R> {}
+  /** An operation asked, and the program of its answer: the node a free monad is named for. */
+  private record Asking<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends Comp<A, R>> next)
+      implements Comp<A, R>, Asks<X, A> {
+    @Override public Comp<A, R> given(X answer) { return next.apply(answer); }
+  }
+  private record FlatMap<X, A, R>(Comp<X, ? super R> first, Function<? super X, ? extends Comp<A, R>> next)
+      implements Comp<A, R> {}
+  /** The part gives A and asks V; the handler is of an effect V has, gives B, and asks what stays, R. */
+  private record Part<A, B, V, R>(Handler<? super V, A, B, ? super R> handler, Comp<A, ? super V> part)
+      implements Comp<B, R> {}
+  private record Resume<X, S, B, R>(K<X, ?, ?, S, B, R> k, X value, S state) implements Comp<B, R> {}
+  private record Ensure<A, R>(Comp<A, R> part, Runnable after) implements Comp<A, R> {}
+  private record Defer<A, R>(Supplier<? extends Comp<A, ? super R>> program) implements Comp<A, R> {}
+
+  // The same as one node, where those above would be two: they say nothing new, and save a move.
+  // Perform(op) is Asking(op, pure); Asked(op, f) is Asking(op, x -> pure(f(x))); Mapped(first, f) is
+  // FlatMap(first, x -> pure(f(x))).
+
+  /** An operation asked, and nothing after it. With flatMap it is Asking: one node, not two. */
+  private record Perform<A, R>(Op<A, ? super R> op) implements Comp<A, R>, Asks<A, A> {
+    @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
+      return new Asking<>(op, next);
+    }
+    /** And with map, Asked. */
+    @Override public <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> f) {
+      return new Asked<A, B, Q>(op, f);
+    }
+    @Override public Comp<A, R> given(A answer) { return new Pure<>(answer); }
+  }
+  /**
+   * An operation asked, and a value of its answer: perform(op).map(f). What is put after it is put into it — a
+   * map makes one function of the two, a flatMap one Asking whose program is of both — so an operation, the maps
+   * after it and the flatMap after those are one node, and one move.
+   */
+  private record Asked<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends A> f) implements Comp<A, R> {
+    @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
+      return new Asking<X, B, Q>(op, answer -> next.apply(f.apply(answer)));
+    }
+    @Override public <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> g) {
+      return new Asked<X, B, Q>(op, answer -> g.apply(f.apply(answer)));
+    }
+    /** With nothing after it: the node the machine runs, whose program is the value. */
+    private Asking<X, A, R> asking() { return new Asking<>(op, answer -> new Pure<>(f.apply(answer))); }
+  }
+  private record Mapped<X, A, R>(Comp<X, ? super R> first, Function<? super X, ? extends A> f) implements Comp<A, R> {}
+  /** The two nodes that ask: an operation whose answer is X, and the program that follows, given the answer. */
+  private sealed interface Asks<X, A> {
+    Op<X, ?> op();
+    Comp<A, ?> given(X answer);
+  }
+
+  // ---- a handler as data: what Case and Handler hide ----------------------------------------------------------------
+
   // What a Case is: one of three, each with what it needs and no more.
 
   /**
@@ -147,31 +283,6 @@ public final class Fx {
 
   /** leave(value): of any operation of the effect, so with no answer's type; the rest is left. */
   private record Leave<F, S, B, R>(B value) implements Case<F, S, B, R> {}
-
-  /** The clause for the operation matched: the type of its answer is the operation's own. */
-  public static <X, F, S, B, R> Case<F, S, B, R> on(Op<X, F> op, Clause<X, S, B, R> clause) {
-    return new On<>(Objects.requireNonNull(op), clause, false);
-  }
-
-  /**
-   * A clause that keeps the rest, to go on with it after the clause has ended: from a callback, in a run of its own
-   * (run(k.apply(x, s)), where nothing is left to ask). The rest is then not closed when the clause ends: who
-   * keeps it goes on with it, or what it was to close is never closed.
-   */
-  public static <X, F, S, B, R> Case<F, S, B, R> keep(Op<X, F> op, Clause<X, S, B, R> clause) {
-    return new On<>(Objects.requireNonNull(op), clause, true);
-  }
-
-  /** The usual clause, on(op, (s, k) -> k.apply(answer, s)): answered where it is asked, nothing taken off. */
-  public static <X, F, S, B, R> Case<F, S, B, R> answer(Op<X, F> op, X answer) {
-    return new Answer<>(Objects.requireNonNull(op), answer);
-  }
-
-  /**
-   * A handler of the effect F: of a part that gives A it gives B, and its clauses ask R. The type of its state is
-   * not in it: what it is around does not see the state. Made only by folding and handling.
-   */
-  public sealed interface Handler<F, A, B, R> {}
 
   /** What a Handler is, with the state's type S, which Handler hides. */
   private record Fold<F, S, A, B, R>(Cases<F, S, B, R> cases, S state, BiFunction<S, A, B> ret)
@@ -206,42 +317,85 @@ public final class Fx {
     @Override public String toString() { return said.toString(); }
   }
 
-  /**
-   * folding(Effect.class, state, (s, a) -> b, op -> switch (op) { case X x -> on(x, (s, k) -> ..); .. }):
-   * the switch is whole, so no operation of the effect is left out.
-   */
-  public static <F, S, A, B, R> Handler<F, A, B, R> folding(Class<F> effect, S state, BiFunction<S, A, B> ret,
-                                                            Function<F, Case<F, S, B, R>> cases) {
-    return new Fold<>(new OfClass<>(Objects.requireNonNull(effect, "the effect's class"),
-        Objects.requireNonNull(cases, "the clauses")), state, Objects.requireNonNull(ret, "ret"));
+  // ---- the stack a program is run on: parts, each a stack of steps ------------------------------------------------
+  //
+  // Every type here says what goes in and what comes out. Steps take a value of A and end with the value of their
+  // part, Z. A part gives A, and the whole program, in the end, Z. So a program of A may be run with steps from A to
+  // Y and parts from Y to Z — and nothing else fits: that is the whole of the machine's correctness, and javac's.
+
+  /** The steps of a part: from a value of A to the value of the part, Z. */
+  private sealed interface Rest<A, Z> {
+    /**
+     * A value these steps are given, as the value of their part. Only End has one: with no steps left the value is
+     * the part's as it is — A is Z, and it is End that says so.
+     */
+    default Z same(A value) { throw new IllegalStateException("steps are left"); }
+  }
+
+  /** flatMap: a program of the value so far. */
+  private record Then<A, X, Z>(Function<? super A, ? extends Comp<X, ?>> next, Rest<X, Z> after)
+      implements Rest<A, Z> {}
+
+  /** map: a value of it. */
+  private record Mapping<A, X, Z>(Function<? super A, ? extends X> f, Rest<X, Z> after) implements Rest<A, Z> {}
+
+  /** A mark among the steps: when the value passes it, what it was put for has ended. */
+  private sealed interface Mark<A, Z> extends Rest<A, Z> {
+    Rest<A, Z> after();
+
+    /** It has ended: with a value, or — `thrown` — under an exception. */
+    void ended(Throwable thrown);
+  }
+
+  /** The mark of ensuring: the part it was for has ended. */
+  private record Closing<A, Z>(Runnable close, Rest<A, Z> after) implements Mark<A, Z> {
+    @Override public void ended(Throwable thrown) { close.run(); }
+  }
+
+  /** No steps: the value is the part's. */
+  private record End<A>() implements Rest<A, A> {
+    @Override public A same(A value) { return value; }
+  }
+
+  /** The parts being run: the innermost gives A, the whole program Z. */
+  private sealed interface Around<A, Z> {
+    /**
+     * The value of the innermost part, as the value of the program. Only Top has one: with no part around the
+     * value is the program's as it is — A is Z, and it is Top that says so.
+     */
+    default Z same(A value) { throw new IllegalStateException("a part is around"); }
   }
 
   /**
-   * A handler of the operations that say they are of `of` (Op.of): those of a template of effects, said for the
-   * effect F. It is found by that object, not by a class; and its clauses are given the operations as what the
-   * template made them, O — the template made every operation that says `of`, which is why that is so.
+   * A part being run: what its handler has — the clauses, and what it gives where the part ends — and the state of
+   * that handler, which moves on as the part is run. The
+   * part gives A, the handler B of it; the steps after the part take B and end with Y, which the part around gives.
    */
-  public static <O, F, S, A, B, R> Handler<F, A, B, R> by(Template<F> of, S state, BiFunction<S, A, B> ret,
-                                                         Function<O, Case<F, S, B, R>> cases) {
-    return new Fold<>(new OfObject<>(Objects.requireNonNull(of, "of"), Objects.requireNonNull(cases, "the clauses")),
-        state, Objects.requireNonNull(ret, "ret"));
+  private static final class In<F, S, A, B, R, Y, Z> implements Around<A, Z> {
+    private final Cases<F, S, B, R> cases;
+    private final BiFunction<S, A, B> ret;
+    private S state;
+    private final Rest<B, Y> rest;
+    private final Around<Y, Z> outer;
+    // The parts further out that operations asked from here were found in, the last found first. An operation
+    // is of one effect: one that a part here has is that part's — no nearer part has it — and is not looked
+    // for. The parts around a part are never others, so what was found among them stays found.
+    private Found<Z> found;
+
+    private In(Cases<F, S, B, R> cases, BiFunction<S, A, B> ret, S state, Rest<B, Y> rest, Around<Y, Z> outer) {
+      this.cases = cases; this.ret = ret; this.state = state; this.rest = rest; this.outer = outer;
+    }
   }
 
-  /** A handler with no state that gives what its part gives: handling(Effect.class, op -> switch (op) { .. }). */
-  public static <F, B, R> Handler<F, B, B, R> handling(Class<F> effect, Function<F, Case<F, Void, B, R>> cases) {
-    return folding(effect, null, (none, b) -> b, cases);
+  /** A part found from another: one of those that part keeps. */
+  private record Found<Z>(In<?, ?, ?, ?, ?, ?, Z> part, Found<Z> next) {}
+
+  /** No part: the value is the program's. */
+  private record Top<A>() implements Around<A, A> {
+    @Override public A same(A value) { return value; }
   }
 
-  /** A clause for any operation of the effect, which can only leave the part: with this value. */
-  public static <F, S, B, R> Case<F, S, B, R> leave(B value) {
-    return new Leave<>(value);
-  }
-
-  /**
-   * `after` is run when the part ends: with a value; left by a clause that does not go on with its rest; or by an
-   * exception. A rest gone on with twice ends twice. It is what closes: it asks nothing.
-   */
-  public static <A, R> Comp<A, R> ensuring(Comp<A, R> part, Runnable after) { return new Ensure<>(part, after); }
+  // ---- the rest of a part: taken off, put back, or left and closed --------------------------------------------------
 
   /**
    * The rest of the part, to its end, as a value: it may be gone on with once, twice or never. X is the answer it
@@ -336,7 +490,7 @@ public final class Fx {
   /** What closing these steps threw first, where there was no exception to add it to; else none. */
   private static Throwable closing(Rest<?, ?> steps, Throwable thrown) {
     Throwable first = null;
-    for (Rest<?, ?> at = steps; !(at instanceof End); at = after(at)) {
+    for (Rest<?, ?> at = steps; !(at instanceof End); at = stepsAfter(at)) {
       if (at instanceof Mark<?, ?> mark) {
         Throwable under = thrown != null ? thrown : first;
         try {
@@ -349,7 +503,7 @@ public final class Fx {
     return first;
   }
 
-  private static Rest<?, ?> after(Rest<?, ?> step) {
+  private static Rest<?, ?> stepsAfter(Rest<?, ?> step) {
     return switch (step) {
       case Then<?, ?, ?> then -> then.after;
       case Mapping<?, ?, ?> mapping -> mapping.after;
@@ -358,137 +512,7 @@ public final class Fx {
     };
   }
 
-  /**
-   * {@code Fx.<R, B>row().handler(outer).handler(inner).handle(part)}: handlers around a part of a program, the
-   * outermost first. B is what the whole gives; R the effects that stay, unanswered.
-   */
-  @SuppressWarnings("unchecked")
-  public static <R, B> Handlers<R, R, B, B> row() {
-    return new Handlers<R, R, B, B>(part -> (Comp<B, R>) part);      // R is a phantom: nothing of it is in the value
-  }
-
-  /** The top: no effect is left. {@code run(Fx.<B>top().handler(h).handle(program))} is a whole application. */
-  public static <B> Handlers<Object, Object, B, B> top() { return row(); }
-
-  /**
-   * Handlers being put, the outermost first. R is the row that stays, B what the whole gives. W is the row inside
-   * the handlers put so far — R and every effect handled here — and A what is to be given there: by the next
-   * handler, or by the part.
-   */
-  public static final class Handlers<R, W, A, B> {
-    private final Function<Comp<A, ? super W>, Comp<B, R>> around;   // what is put inside, with the handlers around
-
-    private Handlers(Function<Comp<A, ? super W>, Comp<B, R>> around) { this.around = around; }
-
-    /**
-     * The next handler, inside those put so far. Its clauses ask exactly what is around it, W — and so the rest
-     * they are given says all it still asks: a handler whose row is less than W is refused here.
-     */
-    public <V extends W, P> Handlers<R, V, P, B> handler(Handler<? super V, P, A, W> handler) {
-      Objects.requireNonNull(handler, "a handler");
-      return new Handlers<R, V, P, B>(part -> around.apply(new Part<P, A, V, W>(handler, part)));
-    }
-
-    /** javac refuses a part that asks more than W. */
-    public Comp<B, R> handle(Comp<A, ? super W> part) {
-      return around.apply(part);
-    }
-  }
-
-  // ---- the machine: the rest of the program is a stack of parts, each a stack of steps ---------------------------
-  //
-  // Every type here says what goes in and what comes out. Steps take a value of A and end with the value of their
-  // part, Z. A part gives A, and the whole program, in the end, Z. So a program of A may be run with steps from A to
-  // Y and parts from Y to Z — and nothing else fits: that is the whole of the machine's correctness, and javac's.
-
-  /** The steps of a part: from a value of A to the value of the part, Z. */
-  private sealed interface Rest<A, Z> {
-    /**
-     * A value these steps are given, as the value of their part. Only End has one: with no steps left the value is
-     * the part's as it is — A is Z, and it is End that says so.
-     */
-    default Z same(A value) { throw new IllegalStateException("steps are left"); }
-  }
-
-  /** flatMap: a program of the value so far. */
-  private record Then<A, X, Z>(Function<? super A, ? extends Comp<X, ?>> next, Rest<X, Z> after)
-      implements Rest<A, Z> {}
-
-  /** map: a value of it. */
-  private record Mapping<A, X, Z>(Function<? super A, ? extends X> f, Rest<X, Z> after) implements Rest<A, Z> {}
-
-  /** A mark among the steps: when the value passes it, what it was put for has ended. */
-  private sealed interface Mark<A, Z> extends Rest<A, Z> {
-    Rest<A, Z> after();
-
-    /** It has ended: with a value, or — `thrown` — under an exception. */
-    void ended(Throwable thrown);
-  }
-
-  /** The mark of ensuring: the part it was for has ended. */
-  private record Closing<A, Z>(Runnable close, Rest<A, Z> after) implements Mark<A, Z> {
-    @Override public void ended(Throwable thrown) { close.run(); }
-  }
-
-  /** No steps: the value is the part's. */
-  private record End<A>() implements Rest<A, A> {
-    @Override public A same(A value) { return value; }
-  }
-
-  /** The parts being run: the innermost gives A, the whole program Z. */
-  private sealed interface Around<A, Z> {
-    /**
-     * The value of the innermost part, as the value of the program. Only Top has one: with no part around the
-     * value is the program's as it is — A is Z, and it is Top that says so.
-     */
-    default Z same(A value) { throw new IllegalStateException("a part is around"); }
-  }
-
-  /**
-   * A part being run: what its handler has — the clauses, and what it gives where the part ends — and the state of
-   * that handler, which moves on as the part is run. The
-   * part gives A, the handler B of it; the steps after the part take B and end with Y, which the part around gives.
-   */
-  private static final class In<F, S, A, B, R, Y, Z> implements Around<A, Z> {
-    private final Cases<F, S, B, R> cases;
-    private final BiFunction<S, A, B> ret;
-    private S state;
-    private final Rest<B, Y> rest;
-    private final Around<Y, Z> outer;
-    // The parts further out that operations asked from here were found in, the last found first. An operation
-    // is of one effect: one that a part here has is that part's — no nearer part has it — and is not looked
-    // for. The parts around a part are never others, so what was found among them stays found.
-    private Found<Z> found;
-
-    private In(Cases<F, S, B, R> cases, BiFunction<S, A, B> ret, S state, Rest<B, Y> rest, Around<Y, Z> outer) {
-      this.cases = cases; this.ret = ret; this.state = state; this.rest = rest; this.outer = outer;
-    }
-  }
-
-  /** A part found from another: one of those that part keeps. */
-  private record Found<Z>(In<?, ?, ?, ?, ?, ?, Z> part, Found<Z> next) {}
-
-  /** No part: the value is the program's. */
-  private record Top<A>() implements Around<A, A> {
-    @Override public A same(A value) { return value; }
-  }
-
-  /** Where a program was when it failed: added to the exception, which is thrown on as it is. */
-  public static final class Where extends RuntimeException {
-    private static final long serialVersionUID = 1;
-    private Where(String message) { super(message, null, false, false); }
-  }
-
-  /** Runs a program with nothing left to ask. */
-  public static <A> A run(Comp<A, Object> program) { return run(program, null); }
-
-  /**
-   * Runs it under an observer: `see` is given every operation asked, as data, before it is answered — a log, a
-   * metric, an audit, a recording. What it throws stops the program there: an operation it refuses is not answered.
-   */
-  public static <A> A run(Comp<A, Object> program, Consumer<? super Op<?, ?>> see) {
-    return new Machine<A>(see).run(program);
-  }
+  // ---- the machine: what it is at, and its moves --------------------------------------------------------------------
 
   /**
    * What the machine is at, at one moment — and so what it does next. It is one of four, each with the types of
@@ -546,7 +570,7 @@ public final class Fx {
         while (!(at instanceof Done<Z> done)) at = at.next(this);
         return done.result;
       } catch (Throwable thrown) {                        // what was to be closed is closed, and it is thrown on
-        close(thrown, failed != null ? failed : at);
+        closeAll(thrown, failed != null ? failed : at);
         throw thrown;
       }
     }
@@ -563,23 +587,23 @@ public final class Fx {
         case Ensure<A, ?> ensured -> new Run<>(ensured.part(), new Closing<>(ensured.after(), rest), around);
         case Part<?, A, ?, ?> part -> part(part, rest, around);
         case Resume<?, ?, A, ?> on -> resume(on, rest, around);
-        case Defer<A, ?> deferred -> on(deferred.program().get(), rest, around, more);
+        case Defer<A, ?> deferred -> go(deferred.program().get(), rest, around, more);
       };
     }
 
     /** Another program, within this move or as the next. */
-    private <A, Y> At<Z> on(Comp<A, ?> now, Rest<A, Y> rest, Around<Y, Z> around, int more) {
+    private <A, Y> At<Z> go(Comp<A, ?> now, Rest<A, Y> rest, Around<Y, Z> around, int more) {
       return more > 0 ? run(now, rest, around, more - 1) : new Run<>(now, rest, around);
     }
 
     private <X, A, Y> At<Z> bind(FlatMap<X, A, ?> bound, Rest<A, Y> rest, Around<Y, Z> around, int more) {
       Rest<X, Y> then = new Then<X, A, Y>(bound.next(), rest);
-      return on(bound.first(), then, around, more);
+      return go(bound.first(), then, around, more);
     }
 
     private <X, A, Y> At<Z> map(Mapped<X, A, ?> mapped, Rest<A, Y> rest, Around<Y, Z> around, int more) {
       Rest<X, Y> then = new Mapping<X, A, Y>(mapped.f(), rest);
-      return on(mapped.first(), then, around, more);
+      return go(mapped.first(), then, around, more);
     }
 
     /** A handler around a part of the program: the part is run with no steps yet, in a part of its own. */
@@ -599,7 +623,7 @@ public final class Fx {
       Op<X, ?> op = asks.op();
       asked = op;
       if (see != null) see.accept(op);
-      return answer(find(op, around), asks, rest, around, more);
+      return answers(find(op, around), asks, rest, around, more);
     }
 
     /** The nearest part, from this one outwards, whose handler has the operation. */
@@ -624,15 +648,15 @@ public final class Fx {
 
     /** For an operation whose nearer handler gave no clause for it: the part that has it, from `from` outwards. */
     private <A, Y> At<Z> beyond(Around<?, Z> from, Asks<?, A> asks, Rest<A, Y> rest, Around<Y, Z> around, int more) {
-      return answer(find(asks.op(), from), asks, rest, around, more);
+      return answers(find(asks.op(), from), asks, rest, around, more);
     }
 
     /**
      * This part answers: the operation is its handler's. A clause that handler made for another operation is no
      * clause for this one: the search then goes on from the part around.
      */
-    private <F, S, P, B, R, W, A, Y> At<Z> answer(In<F, S, P, B, R, W, Z> own, Asks<?, A> asks, Rest<A, Y> rest,
-                                                  Around<Y, Z> around, int more) {
+    private <F, S, P, B, R, W, A, Y> At<Z> answers(In<F, S, P, B, R, W, Z> own, Asks<?, A> asks, Rest<A, Y> rest,
+                                                   Around<Y, Z> around, int more) {
       return switch (own.cases.of(asks.op())) {
         case Answer<?, F, S, B, R> answer -> answered(own.outer, answer, asks, rest, around, more);
         case On<?, F, S, B, R> on -> taken(own, on, asks, rest, around, more);
@@ -646,7 +670,7 @@ public final class Fx {
       if (asked == null) return beyond(outer, asks, rest, around, more);
       Comp<A, ?> now = asked.given(answer.answer);
       // a program that is a value — nothing follows the operation — is given, not run: no node is made for it
-      return now instanceof Pure<A, ?> pure ? give(pure.value(), rest, around) : on(now, rest, around, more);
+      return now instanceof Pure<A, ?> pure ? give(pure.value(), rest, around) : go(now, rest, around, more);
     }
 
     /** A clause is given the rest, to the end of its handler's part. */
@@ -664,7 +688,7 @@ public final class Fx {
         // this move only where the part that answers is the innermost: found further out, the move is long as it
         // is, and going on within it was measured slower.
         own.state = only.state();
-        return on(asked.given(only.value()), rest, around, own == around ? more : 0);
+        return go(asked.given(only.value()), rest, around, own == around ? more : 0);
       }
       // The rest is taken off, with its parts: they are the rest's now, and run by no one — so a rest that is kept
       // always is. The clause is a program of what is around that part; under it, unless the rest is kept, a mark:
@@ -733,16 +757,16 @@ public final class Fx {
     }
 
     /** Where it failed is added to the exception, and every part still open is closed, the innermost first. */
-    private void close(Throwable thrown, At<Z> at) {
+    private void closeAll(Throwable thrown, At<Z> at) {
       switch (at) {
-        case Run<?, ?, Z> run -> close(thrown, run.rest, run.around);
-        case Give<?, ?, Z> give -> close(thrown, give.rest, give.around);
-        case Answered<?, ?, ?, Z> answered -> close(thrown, answered.rest, answered.around);
+        case Run<?, ?, Z> run -> closeAll(thrown, run.rest, run.around);
+        case Give<?, ?, Z> give -> closeAll(thrown, give.rest, give.around);
+        case Answered<?, ?, ?, Z> answered -> closeAll(thrown, answered.rest, answered.around);
         case Done<Z> done -> { }
       }
     }
 
-    private void close(Throwable thrown, Rest<?, ?> rest, Around<?, Z> around) {
+    private void closeAll(Throwable thrown, Rest<?, ?> rest, Around<?, Z> around) {
       String in = "";
       for (Around<?, ?> at = around; at instanceof In<?, ?, ?, ?, ?, ?, ?> part; at = part.outer) {
         in += " " + part.cases;
