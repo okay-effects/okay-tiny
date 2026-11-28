@@ -212,22 +212,34 @@ public final class Std {
   /** The body for each item, in their order. */
   public static <X, R> Comp<Void, R> forEach(Iterable<X> items,
                                              Function<? super X, ? extends Comp<?, ? super R>> body) {
-    return Std.<X, Void, R>fold(items, null, (none, item) -> Std.<Object, R>of(body.apply(item)).map(done -> null));
+    List<X> all = listOf(items);
+    return defer(() -> each(all, 0, body));
+  }
+
+  private static <X, R> Comp<Void, R> each(List<X> items, int at,
+                                          Function<? super X, ? extends Comp<?, ? super R>> body) {
+    return at == items.size() ? pure(null)
+        : Std.<Object, R>of(body.apply(items.get(at))).flatMap(done -> each(items, at + 1, body));
   }
 
   /** What the body gives for each item, in their order. */
   public static <X, Y, R> Comp<List<Y>, R> collect(Iterable<X> items,
                                                    Function<? super X, ? extends Comp<Y, ? super R>> body) {
-    return Std.<X, Link<Y>, R>fold(items, null,
-        (given, item) -> Std.<Y, R>of(body.apply(item)).map(y -> new Link<>(y, given))).map(Std::listed);
+    List<X> all = listOf(items);
+    return defer(() -> gather(all, 0, null, body));
+  }
+
+  private static <X, Y, R> Comp<List<Y>, R> gather(List<X> items, int at, Link<Y> given,
+                                                  Function<? super X, ? extends Comp<Y, ? super R>> body) {
+    return at == items.size() ? pure(listed(given))
+        : Std.<Y, R>of(body.apply(items.get(at))).flatMap(y -> gather(items, at + 1, new Link<>(y, given), body));
   }
 
   /** A state carried through the items: each step gives the next one. */
   public static <X, S, R> Comp<S, R> fold(Iterable<X> items, S initial,
                                           BiFunction<? super S, ? super X, ? extends Comp<S, ? super R>> step) {
-    List<X> all = new ArrayList<>();                    // a list by index, not an iterator: a rest gone on with
-    items.forEach(all::add);                            // twice goes on from the same item twice
-    return Fx.<S, R>pure(initial).flatMap(state -> from(all, 0, state, step));
+    List<X> all = listOf(items);
+    return defer(() -> from(all, 0, initial, step));
   }
 
   private static <X, S, R> Comp<S, R> from(List<X> items, int at, S state,
@@ -236,11 +248,26 @@ public final class Std {
         : Std.<S, R>of(step.apply(state, items.get(at))).flatMap(next -> from(items, at + 1, next, step));
   }
 
+  /**
+   * The items as a list by index, not an iterator: a rest gone on with twice goes on from the same item twice.
+   * And a list of its own: what is done to the one given, after the loop is made, is not the loop's.
+   */
+  private static <X> List<X> listOf(Iterable<X> items) {
+    List<X> all = new ArrayList<>();
+    items.forEach(all::add);
+    return all;
+  }
+
   /** A loop with no list: the step again while the state says so. */
   public static <S, R> Comp<S, R> iterate(S initial, Predicate<? super S> goesOn,
                                           Function<? super S, ? extends Comp<S, ? super R>> step) {
-    return Fx.<S, R>pure(initial).flatMap(state -> !goesOn.test(state) ? pure(state)
-        : Std.<S, R>of(step.apply(state)).flatMap(next -> iterate(next, goesOn, step)));
+    return defer(() -> turn(initial, goesOn, step));
+  }
+
+  private static <S, R> Comp<S, R> turn(S state, Predicate<? super S> goesOn,
+                                        Function<? super S, ? extends Comp<S, ? super R>> step) {
+    return !goesOn.test(state) ? pure(state)
+        : Std.<S, R>of(step.apply(state)).flatMap(next -> turn(next, goesOn, step));
   }
 
   /** The program, where the condition holds; its value is not needed. */
