@@ -441,6 +441,18 @@ class ScenariosTest {
     assertEquals(0L, assertTimeout(Duration.ofSeconds(20), () -> run(ScenariosTest.<Object>under(300_000))));
   }
 
+  static <R extends Std.Choice> Comp<Long, R> chosenUnder(int levels) {
+    return levels == 0 ? Std.choose(List.of(1L, 2L)) : defer(() ->
+        Fx.<R, Long>row().handler(Given.env.<Long, R>given(1)).handle(ScenariosTest.<R>chosenUnder(levels - 1)));
+  }
+
+  /** A rest taken off through all those parts goes on, twice: the parts go back in no more stack than one. */
+  @Test
+  void aRestTakenOffThroughPartsHoweverDeepGoesOn() {
+    assertEquals(List.of(1L, 2L), assertTimeout(Duration.ofSeconds(20), () ->
+        run(Fx.<List<Long>>top().handler(Std.all()).handle(ScenariosTest.<Std.Choice>chosenUnder(300_000)))));
+  }
+
   /** Three parts one in another, each with a state of its own, and nothing else. */
   static Comp<Integer, Object> threeParts() {
     Comp<Integer, Object> inner = Fx.<Std.Final<Integer, Integer>>top().handler(Level.state.from(300))

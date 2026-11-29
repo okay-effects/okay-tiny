@@ -446,7 +446,7 @@ public final class Fx {
       gone = true;
       // the clause ends with this: its mark, put under it for this rest, is taken away
       if (after instanceof Left<B, Y> mark && mark.rest == this) after = mark.after;
-      Around<T, Z> parts = anew(top, next, after, now);
+      Around<T, Z> parts = anew(next, after, now);
       // What follows the answer is the program's own function, and may throw: then what is open is to be closed
       // from these parts, put back — which the machine is told only then, so nothing is made for it otherwise.
       try {
@@ -458,19 +458,36 @@ public final class Fx {
     }
 
     /**
-     * The parts taken with the rest, anew, from `at` out to the handler's own: each with the state it had, its
-     * own with `next` and `after` after it, on top of the parts run now.
+     * The parts taken with the rest, anew, from the innermost out to the handler's own: each with the state it
+     * had, its own with `next` and `after` after it, on top of the parts run now. They are made from the
+     * outermost in, by a loop — however many there are, it takes no stack.
      */
-    private <G, Y, Z> Around<G, Z> anew(Around<G, ?> at, S next, Rest<B, Y> after, Around<Y, Z> now) {
-      if (at == own) return its(own, next, after, now);
-      if (at instanceof In<?, ?, G, ?, ?, ?, ?> part) return over(part, next, after, now);
-      throw new IllegalStateException("a rest without its handler's part");
+    @SuppressWarnings("unchecked")
+    private <Y, Z> Around<T, Z> anew(S next, Rest<B, Y> after, Around<Y, Z> now) {
+      Around<?, Z> made = its(own, next, after, now);
+      if (top == own) return (Around<T, Z>) made;            // the handler's part is the innermost: one part
+      int inside = 0;
+      for (Around<?, ?> at = top; at != own; inside++) {
+        if (!(at instanceof In<?, ?, ?, ?, ?, ?, ?> part)) throw new IllegalStateException("a rest without its part");
+        at = part.outer;
+      }
+      In<?, ?, ?, ?, ?, ?, ?>[] parts = new In<?, ?, ?, ?, ?, ?, ?>[inside];
+      Around<?, ?> at = top;
+      for (int i = 0; i < inside; i++) {
+        parts[i] = (In<?, ?, ?, ?, ?, ?, ?>) at;
+        at = parts[i].outer;
+      }
+      for (int i = inside - 1; i >= 0; i--) made = over(parts[i], made);
+      return (Around<T, Z>) made;       // the innermost part made anew gives what the innermost gave: T
     }
 
-    /** A part inside the handler's own, anew: as it was, around it the parts further out, anew. */
-    private <F, U, G, C, Q, V, Y, Z> Around<G, Z> over(In<F, U, G, C, Q, V, ?> part, S next, Rest<B, Y> after,
-                                                       Around<Y, Z> now) {
-      return new In<>(part.cases, part.ret, part.state, part.rest, anew(part.outer, next, after, now));
+    /**
+     * A part inside the handler's own, anew: as it was, around it `outer` — the part that was around it, made
+     * anew, so of the type its steps end in, V.
+     */
+    @SuppressWarnings("unchecked")
+    private static <F, U, G, C, Q, V, Z> Around<G, Z> over(In<F, U, G, C, Q, V, ?> part, Around<?, Z> outer) {
+      return new In<>(part.cases, part.ret, part.state, part.rest, (Around<V, Z>) outer);
     }
 
     /** Its own part anew. It is the part `from` was: so the part gives what `from` gave, A. */
