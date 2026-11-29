@@ -1,6 +1,6 @@
 # The design, and why
 
-The kernel is `src/main/java/okay/tiny/Fx.java`, 440 lines of code. This page records what was decided, what in
+The kernel is `src/main/java/okay/tiny/Fx.java`, 447 lines of code. This page records what was decided, what in
 Java forced the shape of it, what was tried and left, and what an operation costs — so that none of it has to be
 found again.
 
@@ -31,7 +31,7 @@ Nothing is weakly typed where a type exists. What has several kinds is a sealed 
 kind — the nodes of a program, the steps of the machine. What must hide a type from the outside hides it as an
 existential: a sealed interface without that type, over private records with it — `Case` over `Answer<X, ..>`,
 `On<X, ..>`, `Keep<X, ..>` and `Leave` (the answer's type), `Handler` over `Fold<.., S, ..>` (the state's), and
-what the machine is at, `At<Z>`, over `Run<A, Y, Z>`, `Give<A, Y, Z>`, `Answered<X, A, Y, Z>` and `Done<Z>`. Nothing in the machine is
+what the machine is at, `At<Z>`, over `Run<A, Y, Z>`, `Give<A, Y, Z>` and `Done<Z>`. Nothing in the machine is
 `Object`: `docs/machine.md` has the types and the few places taken on trust.
 
 ## 2. What Java forced
@@ -369,12 +369,12 @@ functions too). It gives the answer now, as the next move, to a step that calls 
 
 **A rest taken off and put back** is what `StateBench` does not measure, where every operation is answered in
 place; `RestBench` does. A clause that does something after its rest has ended — `k.apply(x, s).map(..)` —
-costs 33 ns an operation and makes some 330 bytes, where one that only goes on costs 7: the rest as a value,
-its mark, the part made anew, and three moves. Every way of ten choices of two costs 70 ns a rest gone on
-with, 115 with a state inside the choice (most of it `Std.all`'s lists). An answer for a rest put back is a
-move of its own, `Answered`, that makes the following program and runs it: as a value given to a step that
-called the function it was three objects and a move more, 38 ns. And the mark under a clause is the rest
-itself, not an object that held the rest and the steps the rest could already reach: 304 bytes, were 328.
+costs 24 ns an operation and makes 290 bytes, where one that only goes on costs 7: the rest as a value, its
+mark, the part made anew. Every way of ten choices of two costs 63 ns a rest gone on with, most of it
+`Std.all`'s lists. A rest gone on with, and a mark the value passes, go on within the move. Where the machine
+stands matters only should something be thrown — what is open is closed from there, and a mark passed is not
+run again — and it is said only then, by a `catch` that costs nothing until something is thrown. As a move
+of its own for each, it was 29 ns and 336 bytes.
 
 **Where the machine calls itself, and where it could loop.** A move may go on within itself — an answer given
 where it was asked, a call put off, a step down into `flatMap` — by calling `run` again, up to `STEPS` times;

@@ -57,7 +57,6 @@ What the machine is at is itself a value of an algebraic type, `At<Z>`:
 |---|---|
 | `Run<A, Y, Z>(now, rest, around)` | a program to run |
 | `Give<A, Y, Z>(value, rest, around)` | a value for the steps |
-| `Answered<X, A, Y, Z>(asks, answer, rest, around)` | an answer for what a rest was asked, its parts put back: the program that follows is made and run |
 | `Done<Z>(result)` | the program has ended |
 
 `A` and `Y` are hidden in it, as the answer's type is in a `Case`. A move takes one and gives the next, and
@@ -85,8 +84,9 @@ the Java stack, and its depth is in `rest`. Two things keep a move from costing 
 - **`Asked`** — `perform(op).map(f)` with nothing put after it: made an `Asking` whose program is the value,
   and run as one.
 - **`Perform`, `Asking`** — find the nearest part whose handler's effect the operation is of (by what it
-  says it is of, `of()`, for a template's handler; by its class for any other): the innermost part first; further out, the part
-  among those found from that part before (it keeps them), and only else a search. Ask its `cases`
+  says it is of, `of()`, for a template's handler; by its class for any other): the innermost part first;
+  further out, the part among those found from that part before (it keeps them), and only else a search. Ask
+  its `cases`
   for the clause. If it is an `answer`, there is a value at once and nothing moves: `Perform` gives it to the
   steps, `Asking` runs the program `next` makes of it. Otherwise the rest is taken (below).
 - **`Ensure`** — put a mark on the steps that holds `after`, go into the part.
@@ -160,7 +160,9 @@ part that is being run
 - No field of a node or a step is ever written after it is made. Two things are: the state of a part that is
   being run, and `K.gone`, a flag that only ever goes from false to true.
 - A part a rest holds is never run: the rest goes on with parts made anew of it.
-- When a program fails, what was to be closed is found from the `At` the failing move began with — or, for a
+- When a program fails, what was to be closed is found from the `At` the failing move began with — or, where
+  a step went on within the move past it (a rest put back, a mark passed), from where that step said the
+  machine stands as the exception went by it (`Machine.stood`); or, for a
   closing that itself fails, the one after it, so that it is not run twice.
 - The six places marked unchecked, and what guards each. Two are a hidden type opened by an identity: the
   operation asked is the one a case was made for, so its answer is of the case's type (`For.asked`, the one

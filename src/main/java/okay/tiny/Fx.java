@@ -441,13 +441,20 @@ public final class Fx {
      * Those inside the handler's own have the states they had when it asked; its own has `next`, and `after` after
      * it; those around it are the ones run now, as they are.
      */
-    private <Y, Z> At<Z> back(X answer, S next, Rest<B, Y> after, Around<Y, Z> now) {
+    private <Y, Z> At<Z> back(Machine<Z> machine, X answer, S next, Rest<B, Y> after, Around<Y, Z> now,
+                              int more) {
       gone = true;
       // the clause ends with this: its mark, put under it for this rest, is taken away
       if (after instanceof Left<B, Y> mark && mark.rest == this) after = mark.after;
-      // The answer is given as the next move: what follows it is the program's own function, and may throw. It is
-      // to be called where the machine already stands on these parts, so that what is open in them is closed.
-      return new Answered<>(asks, answer, steps, anew(top, next, after, now));
+      Around<T, Z> parts = anew(top, next, after, now);
+      // What follows the answer is the program's own function, and may throw: then what is open is to be closed
+      // from these parts, put back — which the machine is told only then, so nothing is made for it otherwise.
+      try {
+        return machine.go(asks.given(answer), steps, parts, more);
+      } catch (Throwable thrown) {
+        machine.stood(steps, parts);
+        throw thrown;
+      }
     }
 
     /**
@@ -552,17 +559,6 @@ public final class Fx {
     @Override public At<Z> next(Machine<Z> machine) { return machine.give(value, rest, around); }
   }
 
-  /**
-   * An answer for what was asked, with the steps and parts of a rest put back: the program that follows the answer
-   * is made here, and run.
-   */
-  private record Answered<X, A, Y, Z>(Asks<X, A> asks, X answer, Rest<A, Y> rest, Around<Y, Z> around)
-      implements At<Z> {
-    @Override public At<Z> next(Machine<Z> machine) {
-      return machine.run(asks.given(answer), rest, around, Machine.STEPS);
-    }
-  }
-
   /** The program has ended, with this. */
   private record Done<Z>(Z result) implements At<Z> {
     @Override public At<Z> next(Machine<Z> machine) { return this; }
@@ -599,7 +595,7 @@ public final class Fx {
         case Mapped<?, A, ?> mapped -> map(mapped, rest, around, more);
         case Ensure<A, ?> ensured -> new Run<>(ensured.part(), new Closing<>(ensured.after(), rest), around);
         case Part<?, A, ?, ?> part -> part(part, rest, around);
-        case Resume<?, ?, A, ?> on -> resume(on, rest, around);
+        case Resume<?, ?, A, ?> on -> resume(on, rest, around, more);
         case Defer<A, ?> deferred -> go(deferred.program().get(), rest, around, more);
       };
     }
@@ -722,8 +718,17 @@ public final class Fx {
       return next;
     }
 
-    private <X, S, B, Y> At<Z> resume(Resume<X, S, B, ?> on, Rest<B, Y> rest, Around<Y, Z> around) {
-      return on.k().back(on.value(), on.state(), rest, around);
+    private <X, S, B, Y> At<Z> resume(Resume<X, S, B, ?> on, Rest<B, Y> rest, Around<Y, Z> around, int more) {
+      return on.k().back(this, on.value(), on.state(), rest, around, more);
+    }
+
+    /**
+     * Where the machine stands, said as something is thrown — by a step that went on within its move past what
+     * the move began with: its parts put back, or a mark passed. Said by the nearest such step: one further out
+     * leaves it.
+     */
+    private <A, Y> void stood(Rest<A, Y> rest, Around<Y, Z> around) {
+      if (failed == null) failed = new Give<>(null, rest, around);
     }
 
     /** A value is given to the steps: to the next of them, or — none left — to the part. */
@@ -736,15 +741,24 @@ public final class Fx {
       return switch (rest) {
         case Then<A, ?, Y> step -> then(step, value, around);
         case Mapping<A, ?, Y> step -> mapped(step, value, around, more);
-        case Mark<A, Y> mark -> {                         // what it was put for has ended
-          At<Z> next = new Give<>(value, mark.after(), around);
-          failed = next;                                  // should it fail, it is not to be run again
-          mark.ended(null);
-          failed = null;
-          yield next;
-        }
+        case Mark<A, Y> mark -> passed(mark, value, around, more);
         case End<?> none -> ended(rest.same(value), around, more);
       };
+    }
+
+    /**
+     * A mark the value passes: what it was put for has ended. Should that, or anything after it in this move, be
+     * thrown, the mark is behind the machine, and is not to be run again.
+     */
+    private <A, Y> At<Z> passed(Mark<A, Y> mark, A value, Around<Y, Z> around, int more) {
+      Rest<A, Y> after = mark.after();
+      try {
+        mark.ended(null);
+        return more > 0 ? give(value, after, around, more - 1) : new Give<>(value, after, around);
+      } catch (Throwable thrown) {
+        stood(after, around);
+        throw thrown;
+      }
     }
 
     private <A, X, Y> At<Z> then(Then<A, X, Y> step, A value, Around<Y, Z> around) {
@@ -774,7 +788,6 @@ public final class Fx {
       switch (at) {
         case Run<?, ?, Z> run -> closeAll(thrown, run.rest, run.around);
         case Give<?, ?, Z> give -> closeAll(thrown, give.rest, give.around);
-        case Answered<?, ?, ?, Z> answered -> closeAll(thrown, answered.rest, answered.around);
         case Done<Z> done -> { }
       }
     }
