@@ -663,9 +663,17 @@ class AsyncTest {
         task -> new Thread(task, "mine"));
     try {
       Work<Integer> elsewhere = done -> new Thread(() -> done.value(4), "elsewhere").start();
-      // as the work ends: on its thread
-      assertEquals("elsewhere", future(await(elsewhere).map(four -> Thread.currentThread().getName()))
-          .get(5, TimeUnit.SECONDS));
+      // as the work ends: on its thread. This work ends only when the program has begun to wait for it: one that
+      // ends as it is started is gone on with by its starter, where it was started — and a thread just made may
+      // well have ended by then
+      var waiting = new java.util.concurrent.CountDownLatch(1);
+      Work<Integer> later = done -> new Thread(() -> {
+        try { waiting.await(); } catch (InterruptedException stopped) { return; }
+        done.value(4);
+      }, "elsewhere").start();
+      var onItsThread = future(await(later).map(four -> Thread.currentThread().getName()));
+      waiting.countDown();
+      assertEquals("elsewhere", onItsThread.get(5, TimeUnit.SECONDS));
       // one work, onto an executor
       assertEquals("mine", future(await(onto(mine, elsewhere)).map(four -> Thread.currentThread().getName()))
           .get(5, TimeUnit.SECONDS));
