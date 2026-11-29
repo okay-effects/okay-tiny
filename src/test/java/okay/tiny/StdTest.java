@@ -91,6 +91,38 @@ class StdTest {
             .handle(toldOnEachWay())));
   }
 
+  static <R extends Count> Comp<Integer, R> changing() {
+    return Count.state.<R>update(n -> n + 1).flatMap(x -> Count.state.<R>put(10))
+        .flatMap(x -> Count.state.<R>update(n -> n * 2)).flatMap(x -> Count.state.get());
+  }
+
+  /**
+   * A handler put nearer the program than the state's own sees every change: the state before it and after.
+   * It answers nothing itself — the state is the outer handler's, as its last value shows.
+   */
+  @Test
+  void everyChangeOfAStateIsSeenWithTheStateBeforeAndAfter() {
+    var seen = new java.util.ArrayList<String>();
+    Final<Integer, Integer> ended = run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(0))
+        .handler(Count.state.seen((before, after) -> seen.add(before + " -> " + after)))
+        .handle(changing()));
+    assertEquals(new Final<>(20, 20), ended);
+    assertEquals(List.of("0 -> 1", "1 -> 10", "10 -> 20"), seen);
+  }
+
+  /** And where a rest is gone on with twice, each way's changes are seen: a state inside the choice is each way's. */
+  @Test
+  void theChangesOfEachWayAreSeen() {
+    var seen = new java.util.ArrayList<String>();
+    Comp<Integer, Object> ways = Fx.<List<Final<Integer, Integer>>>top().handler(all())
+        .handler(Count.state.from(0))
+        .handler(Count.state.seen((before, after) -> seen.add(before + " -> " + after)))
+        .handle(countedWay())
+        .map(List::size);
+    assertEquals(2, run(ways));
+    assertEquals(List.of("0 -> 1", "0 -> 1"), seen);
+  }
+
   @Test
   void everyWay() {
     Comp<String, Choice> pairs = choose(List.of("a", "b")).flatMap(letter ->

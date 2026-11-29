@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -69,6 +70,30 @@ public final class Std {
         case Get<S, F> get -> on(get, (s, k) -> k.apply(s, s));
         case Put<S, F> put -> on(put, (s, k) -> k.apply(null, put.state()));
         case Update<S, F> update -> on(update, (s, k) -> k.apply(null, update.f().apply(s)));
+      });
+    }
+
+    /**
+     * A handler that sees every change of the state, and holds no state itself: put nearer the program than the
+     * state's own handler, it asks each operation again outside, where that one answers, and gives `seen` the
+     * state before the change and after it. An `update` is asked outside as a get and a put.
+     */
+    public <A, R extends F> Handler<F, A, A, R> seen(BiConsumer<? super S, ? super S> seen) {
+      return by(this, null, (none, a) -> a, (Asked<S, F> op) -> switch (op) {
+        case Get<S, F> get -> on(get, (none, k) -> this.<R>get().flatMap(state -> k.apply(state, none)));
+        case Put<S, F> put -> on(put, (none, k) -> this.<R>get().flatMap(before ->
+            this.<A, R>changed(before, put.state(), seen, k.apply(null, none))));
+        case Update<S, F> update -> on(update, (none, k) -> this.<R>get().flatMap(before ->
+            this.<A, R>changed(before, update.f().apply(before), seen, k.apply(null, none))));
+      });
+    }
+
+    /** The state is put outside, the change is told, and the rest goes on. */
+    private <A, R extends F> Comp<A, R> changed(S before, S after, BiConsumer<? super S, ? super S> seen,
+                                                Comp<A, R> rest) {
+      return this.<R>put(after).flatMap(put -> {
+        seen.accept(before, after);
+        return rest;
       });
     }
   }

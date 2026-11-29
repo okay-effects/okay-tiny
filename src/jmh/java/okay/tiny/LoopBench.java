@@ -76,6 +76,14 @@ public class LoopBench {
     return run(Fx.<Std.Final<Long, Long>>top().handler(Count.state.from(0L)).handle(updated(N)));
   }
 
+  static long changes;
+
+  /** The same under a handler that sees each change: every update is asked again outside, as a get and a put. */
+  @Benchmark public Object updateSeen() {
+    return run(Fx.<Std.Final<Long, Long>>top().handler(Count.state.from(0L))
+        .handler(Count.state.seen((before, after) -> changes += after - before)).handle(updated(N)));
+  }
+
   static Comp<Long, Object> valuesBound(int left, long sum) {
     return left == 0 ? pure(sum) : Fx.<Long, Object>pure(1L).flatMap(one -> valuesBound(left - 1, sum + one));
   }

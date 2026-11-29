@@ -417,7 +417,11 @@ own now, in which the body is followed by a `flatMap` and nothing else: 11, 16 a
 between them, 35 ns and 408 bytes a turn (`LoopBench.update`). It is an operation of its own, `Update(f)`,
 whose clause goes on with the function's value of the state: 15 ns and 192 bytes. What is given up is in what
 an observer sees: `Update[f=..]`, a function, where it saw `Get` and `Put[state=..]`, the new value. A program
-that wants the value seen says `get` and `put`.
+that wants the value seen says `get` and `put` — or puts `state.seen((before, after) -> ..)` nearer the program
+than the state's own handler. That is a handler like any other, and no word of the kernel: it answers no
+operation itself but asks each again outside, where the state's handler answers, and is given the state
+before a change and after it, of their own type. It costs nothing where it is not put, and 57 ns a change
+where it is (`LoopBench.updateSeen`): an update is a get and a put outside, each with its rest taken off.
 
 ## 6. What is not here
 

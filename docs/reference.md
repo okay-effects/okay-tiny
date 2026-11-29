@@ -70,7 +70,7 @@ handler there with `row()`.
 
 | Effect | Operations | Functions | Handlers |
 |---|---|---|---|
-| `State<S, F>` | `Get`, `Put`, `Update` | `.get()`, `.put(s)`, `.update(f)` | `.from(initial)`: `Handler<F, A, Final<S, A>, R>`; `.local(initial)`: `A`, the state gone with the part |
+| `State<S, F>` | `Get`, `Put`, `Update` | `.get()`, `.put(s)`, `.update(f)` | `.from(initial)`: `Handler<F, A, Final<S, A>, R>`; `.seen((before, after) -> ..)`: sees each change, put nearer the program than the state's own; `.local(initial)`: `A`, the state gone with the part |
 | `Fail<E, F>` | `Raise` | `.with(error)`, of any type | `.option()`: `Optional<A>`; `.result()`: `Result<E, A>`; `.orElse(error -> value)`: `A`; `.orThrow(error -> exception)`: `A`, or the exception thrown |
 | `Emit<T, F>` | `Tell` | `.tell(item)` | `.told()`: `Told<T, A>`; `.to(sink)`: `A`, each item given to the `Consumer` as it is told |
 | `Env<E, F>` | `Ask` | `.ask()` | `.given(value)`: `A` |
