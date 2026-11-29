@@ -97,6 +97,11 @@ A call that is the last thing a `flatMap`'s function does — of itself or of an
 stack, no heap, for ever. With nothing asked before it, write `defer(() -> other(n - 1))`. A handler or `ensuring`
 goes around a loop, not inside it: inside, each turn is a part more, kept to the end.
 
+Optional sugar, with the artifact `okay-tiny-sugar` as `compileOnly` and `annotationProcessor` (docs/sugar.md):
+`@Effect` on an effect as above generates `NameOps` — `balance(account)` for `perform(new Bank.Balance(account))`,
+the port `NameOps.Port` (a method for each operation), and `NameOps.answeredBy(port)`, the handler that only
+answers. Nothing else changes; an effect not marked, and any handler that needs `k`, are written as ever.
+
 Direct style, with the artifact `okay-tiny-direct` and `-Xplugin:OkayDirect` (docs/direct.md): a method marked
 `@Direct` is plain Java in which `$(program)` runs a program and is its value, and `return` gives a program
 (`return pure(value)`, or a call in the tail). `$` is rewritten in a declaration, a statement, the condition and the
@@ -175,7 +180,7 @@ With `.handler(Async.waits)` among them a program that waits is run both ways by
 ### Pointers
 
 - `docs/guide.md` (in order, every example a test), `docs/reference.md` (every word), `docs/ports-and-adapters.md`
-  (a service with interfaces, moved), `docs/async.md` (asynchrony), `docs/direct.md` and `direct/` (direct style, a plugin of javac), `docs/spring.md` and `spring-sample/` (a Spring Boot service),
+  (a service with interfaces, moved), `docs/async.md` (asynchrony), `docs/direct.md` and `direct/` (direct style, a plugin of javac), `docs/sugar.md` and `sugar/` (optional, an annotation processor), `docs/spring.md` and `spring-sample/` (a Spring Boot service),
   `docs/machine.md` (how `run` works), `DESIGN.md` (why it is as it is); the tests
   (`ScenariosTest`: a scenario each; `Booking`: a real flow of seven effects; `src/test/negative`: what javac
   refuses).

@@ -64,6 +64,8 @@ program that waits; `Boundary.java` a fourth: the handlers of an application put
 `shop.run(place(cart))`. Two artifacts more, each depending on this one alone: `okay-tiny-direct`
 ([direct style](docs/direct.md), a plugin of javac) and `okay-tiny-spring` ([in a Spring Boot
 service](docs/spring.md): a transaction around a part of a program, the operations in a log and the metrics).
+And one that is only sugar, if you want it: `okay-tiny-sugar` ([sugar](docs/sugar.md), an annotation processor —
+an effect marked `@Effect` gets a function for each operation and its port as a plain interface).
 
 ## The whole of it
 
@@ -143,6 +145,7 @@ The order of two handlers is the order of two monads (`StdTest`): a failure insi
 | [Asynchrony as an effect](docs/async.md) | one program, a handler that waits and one that does not |
 | [Direct style](docs/direct.md) | a method written as plain Java with `$(program)`, rewritten into the chain by a plugin of javac |
 | [In a Spring Boot service](docs/spring.md) | beans, a database, Spring's transactions, a controller — a sample that runs |
+| [Sugar, if you want it](docs/sugar.md) | `@Effect`: a function for each operation, the port as a plain interface — optional, generated |
 | [Reference](docs/reference.md) | every type and word, what javac refuses, what it costs |
 | [The machine](docs/machine.md) | for reviewing `Fx.java` |
 | [The design, and why](DESIGN.md) | the decisions, and what was tried and left |

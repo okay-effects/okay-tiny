@@ -2,9 +2,10 @@
 
 Releases are a Maven repository on GitHub Pages: the `gh-pages` branch, its `maven/` directory, served at
 https://okay-effects.github.io/okay-tiny/maven. No account and no token is needed to use it, only a repository.
-Three artifacts, each with its sources and its javadoc: `io.github.okay-effects:okay-tiny`, which has no
-dependency; `okay-tiny-direct` (the plugin of javac for direct style) and `okay-tiny-spring` (a transaction around
-a part of a program, observers; Spring is the application's), which depend on it alone.
+Four artifacts, each with its sources and its javadoc: `io.github.okay-effects:okay-tiny`, which has no
+dependency; `okay-tiny-direct` (the plugin of javac for direct style), `okay-tiny-spring` (a transaction around
+a part of a program, observers; Spring is the application's) and `okay-tiny-sugar` (an annotation processor, optional
+sugar), which depend on it alone.
 
 While nobody depends on a version, a fix is released as that version again: the tag is moved and the files on
 `gh-pages` are replaced. A new number is for a change somebody would have to adapt to.

@@ -9,3 +9,7 @@ include("direct")
 // what a Spring Boot service needs beside the library: a transaction around a part of a program, the operations of
 // a use case in a log and in the metrics. An artifact of its own; Spring is the application's, not a dependency
 include("spring")
+
+// optional sugar: an annotation processor that generates, for an effect marked @Effect, a function for each
+// operation and its port as a plain interface (docs/sugar.md). The library knows nothing of it
+include("sugar")
