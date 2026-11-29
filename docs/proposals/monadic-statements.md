@@ -145,7 +145,12 @@ value the old one had when the function was made (at a binding) or called (at `j
 may be assigned after a binding, as in any method; and when a handler applies the same function twice — a rest of
 the program resumed twice — each run has its own locals, as it would if the method were called twice. Objects are
 not copied: the list `paid` above is one list, whose additions both runs see. That is the meaning of a reference,
-not a choice of this proposal, and a handler that resumes more than once is to be read with it in mind.
+not a choice of this proposal, and a handler that resumes more than once is to be read with it in mind. One such
+object the translation itself makes: the `Iterator` of a for-each over an `Iterable` (rule 6). Two runs of a rest
+resumed in the middle of such a loop would advance one iterator. An open question of this draft: whether a
+for-each with a binding takes its elements once, as a list, when the loop begins (`List.copyOf`, then an index —
+each run its own position, at the cost of a copy), or keeps the iterator and says so; over an array, or a `List`
+by an index written by hand, the question does not arise.
 
 **The values of locals in lambdas.** A lambda or a local class in a monadic body may use a local of the body only if
 it is effectively final in the whole body, as written (JLS 4.12.4) — as today; the copies the translation makes do
