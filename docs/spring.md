@@ -199,8 +199,29 @@ rolled back (`aListenerOfTheCommitDoesNotHearWhatWasRolledBack`). `Transactions.
 **A listener is an entry point.** A method that Spring calls — for an event, on a schedule, for a message of a
 queue — runs a use case as a service's method does: it calls the service, or `run`. An `@EventListener` of a
 request for a payment makes it (`aListenerIsAnEntryPoint`); a `@Scheduled` method runs a program on Spring's
-scheduler each time (`aScheduleIsAnEntryPoint`). A `@KafkaListener` or a `@JmsListener` is the same method with
-another annotation; no broker is run here.
+scheduler each time (`aScheduleIsAnEntryPoint`).
+
+**A Kafka topic** (`KafkaPayments`, `KafkaPaymentsTest`: a broker in the test's JVM, `@EmbeddedKafka`). A
+`@KafkaListener` method is the entry point; it runs the use case under the handlers put once, in its own
+`@Transactional` of the database:
+
+```java
+@KafkaListener(topics = "payments", groupId = "sample")
+@Transactional
+public void requested(String message) {
+  try {
+    paid.add(ledger.run(Payments.pay(from, to, amount)));
+  } catch (Refused refusal) {
+    refused.add(refusal.getMessage());
+    TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+  }
+}
+```
+
+A payment is written; one refused after it moved the money is rolled back. **A refusal is the use case's
+answer, not a message that failed to be delivered**: it is not thrown back to Kafka, whose error handler would
+deliver the message again — thrown, the same refusal is made ten times (the test fails so). On Spring Boot 4
+Kafka's auto-configuration is a module of its own, `spring-boot-starter-kafka`; on 3.5 `spring-kafka` alone.
 
 ## Spring Security
 
@@ -435,5 +456,4 @@ written once, in plain Java, for all the tests.
   may as well be made once and kept in a field.
 - **Reactive stacks.** A program runs on one thread and blocks where a handler blocks. On WebFlux a program
   that reaches a database belongs on a scheduler for blocking work, like any blocking call.
-- **What was not tried:** a broker — a `@KafkaListener` is an entry point as the listeners above are, but none
-  is run here; a native image (Spring AOT, GraalVM).
+- **What was not tried:** a native image (Spring AOT, GraalVM).

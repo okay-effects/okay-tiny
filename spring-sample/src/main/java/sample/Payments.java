@@ -95,4 +95,10 @@ public final class Payments {
         .flatMap(told -> require(false, "the account " + to + " is closed"))
         .map(never -> new Receipt(from, to, amount, 0));
   }
+
+  /** A payment to `closed` moves the money and is then refused, as payToClosed is; to any other, as pay is. */
+  public static <R extends Accounts & Clock & Refuse> Comp<Receipt, R> payToClosedIf(String from, String to,
+                                                                                   long amount) {
+    return to.equals("closed") ? payToClosed(from, to, amount) : pay(from, to, amount);
+  }
 }

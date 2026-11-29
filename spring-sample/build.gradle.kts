@@ -25,6 +25,11 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     // a filter chain for /signed/** (Security), method security on the service (SignedPayments)
     implementation("org.springframework.boot:spring-boot-starter-security")
+    // a listener of a Kafka topic as an entry point (KafkaPayments); on Boot 4 Kafka's auto-configuration is a
+    // module of its own
+    implementation(if (springBoot.startsWith("3.")) "org.springframework.kafka:spring-kafka"
+        else "org.springframework.boot:spring-boot-starter-kafka")
+    testImplementation("org.springframework.kafka:spring-kafka-test")       // a broker in the test's JVM
     runtimeOnly("com.h2database:h2")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
