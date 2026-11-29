@@ -14,9 +14,10 @@ import org.junit.jupiter.api.Test;
  * One program written in many ways. A random program — states, failures, choices, closings, exceptions, one in
  * another — is written several times over, each time choosing at random among ways that mean the same: map or
  * flatMap, a call put off or not, a clause that answers, that goes on with its rest, that goes on and does something
- * after, that keeps the rest. The ways take the machine by different roads — answered in place, the rest taken off
- * and put back, the rest kept — and must give the same value or the same exception, and the same notes in the same
- * order. And where no rest is gone on with twice, whatever was opened is closed once, the last opened first.
+ * after, that keeps the rest; a loop of Std's or one by hand. The ways take the machine by different roads —
+ * answered in place, the rest taken off and put back, the rest kept — and must give the same value or the same
+ * exception, and the same notes in the same order. And where no rest is gone on with twice, whatever was opened
+ * is closed once, the last opened first.
  */
 class WaysTest {
   sealed interface St {
@@ -41,6 +42,10 @@ class WaysTest {
   record One(T body) implements T {}
   record All(T body) implements T {}
   record Ens(int id, boolean fails, T body) implements T {}
+  /** The body n times, and the sum of what it gave: a loop of Std's, or one by hand. */
+  record Sum(int times, T body) implements T {}
+  /** The body n times, for what it does: forEach, or a loop by hand. */
+  record Each(int times, T body) implements T {}
 
   /** A program whose every operation has a handler around it. */
   static T gen(Random r, int depth, boolean state, boolean choice, boolean failure, int[] ids) {
@@ -52,7 +57,7 @@ class WaysTest {
       if (r.nextInt(12) == 0) leaves.add(new Boom());
       return leaves.get(r.nextInt(leaves.size()));
     }
-    return switch (r.nextInt(9)) {
+    return switch (r.nextInt(11)) {
       case 0, 1 -> new Seq(gen(r, depth - 1, state, choice, failure, ids),
           gen(r, depth - 1, state, choice, failure, ids));
       case 2 -> new Add(gen(r, depth - 1, state, choice, failure, ids),
@@ -61,6 +66,8 @@ class WaysTest {
       case 4 -> new Try(gen(r, depth - 1, state, choice, true, ids));
       case 5 -> new One(gen(r, depth - 1, state, true, failure, ids));
       case 6 -> new All(gen(r, depth - 1, state, true, failure, ids));
+      case 7 -> new Sum(r.nextInt(3), gen(r, depth - 1, state, choice, failure, ids));
+      case 8 -> new Each(r.nextInt(3), gen(r, depth - 1, state, choice, failure, ids));
       default -> new Ens(ids[0]++, r.nextInt(6) == 0, gen(r, depth - 1, state, choice, failure, ids));
     };
   }
@@ -74,6 +81,8 @@ class WaysTest {
       case Try tried -> twice(tried.body);
       case One one -> twice(one.body);
       case Ens ens -> twice(ens.body);
+      case Sum sum -> twice(sum.body);
+      case Each each -> twice(each.body);
       default -> false;
     };
   }
@@ -128,6 +137,8 @@ class WaysTest {
         case Try tried -> Fx.<Object, Integer>row().handler(trying(way.nextInt(3))).handle(of(tried.body));
         case One one -> Fx.<Object, Integer>row().handler(first(way.nextInt(4))).handle(of(one.body));
         case All all -> Fx.<Object, Integer>row().handler(both(way.nextBoolean())).handle(of(all.body));
+        case Sum sum -> summed(way, sum.times, of(sum.body));
+        case Each each -> each(way, each.times, of(each.body));
         case Ens ens -> defer(() -> {
           notes.add("open " + ens.id);
           return ensuring(of(ens.body), () -> {
@@ -137,6 +148,38 @@ class WaysTest {
         });
       };
     }
+  }
+
+  record Turn(int at, int sum) {}
+
+  static List<Integer> upTo(int n) {
+    List<Integer> items = new ArrayList<>();
+    for (int i = 0; i < n; i++) items.add(i);
+    return items;
+  }
+
+  static Comp<Integer, Object> byHand(int left, int sum, Comp<Integer, Object> body) {
+    return left == 0 ? pure(sum) : body.flatMap(v -> byHand(left - 1, sum + v, body));
+  }
+
+  static Comp<Integer, Object> byHand(int left, Comp<Integer, Object> body) {
+    return left == 0 ? pure(0) : body.flatMap(v -> byHand(left - 1, body));
+  }
+
+  static Comp<Integer, Object> summed(Random way, int n, Comp<Integer, Object> body) {
+    return switch (way.nextInt(4)) {
+      case 0 -> Std.fold(upTo(n), 0, (sum, i) -> body.map(v -> sum + v));
+      case 1 -> Std.<Integer, Integer, Object>collect(upTo(n), i -> body)
+          .map(all -> all.stream().mapToInt(Integer::intValue).sum());
+      case 2 -> Std.<Turn, Object>iterate(new Turn(0, 0), turn -> turn.at < n,
+          turn -> body.map(v -> new Turn(turn.at + 1, turn.sum + v))).map(Turn::sum);
+      default -> byHand(n, 0, body);
+    };
+  }
+
+  static Comp<Integer, Object> each(Random way, int n, Comp<Integer, Object> body) {
+    return way.nextBoolean() ? Std.<Integer, Object>forEach(upTo(n), i -> body).map(done -> 0)
+        : byHand(n, body);
   }
 
   /** Gives its part's value and the state it ended with, as one number. */
