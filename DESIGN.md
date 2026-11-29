@@ -160,6 +160,8 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
 | a step as one record with flags (`mapped`) and a mark of type `Object`; `Case` and `Handler` as classes with `Object` fields | each is a sealed type over records now, the hidden type an existential inside: fewer casts, and the step 2 to 6 ns an operation faster |
 | the states of the handlers in an array by the depth of their parts, the innermost in a variable of the loop; copied before a write once a rest had it | each state is in its part's record, with its handler: no array, no depth, no copying. 22 lines less, and a state outermost of seven costs 16.4 ns, not 19.4 |
 | in a rest put back, always a copy of the states with those inside copied in — without the case where nothing around has changed, which is one `clone` | a state outermost of three cost 36 ns an operation, not 30 |
+| one method, `follow`, for an answer given to what was asked — by `answer`, by a clause that only goes on, by a rest put back — where each does it in its own lines | a call more on the path of every answer in place: 18–27% slower (one kind, two kinds, the innermost of seven, a state alone) |
+| `Top` one object for every run, as `End` | a loop of `defer` 9% slower (2.94 → 3.20 ns a turn, three rounds of three), for one object a run |
 
 ## 5. What it costs
 
@@ -186,7 +188,9 @@ under every clause that is given the rest, and a test for marks at every step.
 functions that call each other 10^8 times run in a stack of 256k and a heap of 64m, at 43 ns a turn with a
 state read and written (two operations), 2.2 ns with nothing asked (`defer`). Not tail calls, measured too: a
 call with a `map` after it, or inside `ensuring` — the heap grows by a step a level; a call inside a handler put
-anew — a part a level, at the same cost each (3·10^6 levels: 0.4 s).
+anew — a part a level, at the same cost each (3·10^6 levels: 0.4 s). A rest taken off through all those parts
+goes back by a loop as well: the parts made anew from the outermost in, in no stack (300 000 levels, every way of a
+choice under them, in a test).
 
 `defer` is a constructor of the program, and one line of the loop. As `pure(null).flatMap(..)` it was two turns
 and four objects, 5.9 ns; it is the one word a program without it cannot say cheaply — a call put off — and the

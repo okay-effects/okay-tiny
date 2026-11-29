@@ -12,6 +12,19 @@ import java.util.function.Supplier;
  * <p>In this order: what a program and a handler are written with — all that is public; a program as data, its
  * nodes; a handler as data; the stack a program is run on, parts and their steps; the rest of a part, taken off,
  * put back or left; and the machine, what it is at and its moves.
+ *
+ * <p>The words here, and the usual ones of effect handlers:
+ * <ul>
+ *   <li>a program — a computation; a value of it, the answer to an operation — the same;</li>
+ *   <li>a part — the scope of one handler, its delimiter (prompt); the parts — the stack of handler frames;</li>
+ *   <li>its steps — the frames of the continuation inside one handler: a flatMap, a map, a mark;</li>
+ *   <li>the rest, k — the delimited continuation, from the operation to its handler's part;</li>
+ *   <li>taken off, put back — captured, reinstated; gone on with — resumed; left — discarded, and what it was to
+ *       close is closed — unwound;</li>
+ *   <li>kept — captured past its clause, to be resumed later, from a callback;</li>
+ *   <li>a clause — an operation clause; ret — the return clause; a mark — a frame with a finalizer;</li>
+ *   <li>a move — one step of the trampoline; what the machine is at — its configuration.</li>
+ * </ul>
  */
 public final class Fx {
   private Fx() {}
@@ -408,6 +421,9 @@ public final class Fx {
     @Override public A same(A value) { return value; }
   }
 
+  /** Where the machine stood when something was thrown: the steps and the parts still to be closed. */
+  private record Stood<Z>(Rest<?, ?> rest, Around<?, Z> around) {}
+
   // ---- the rest of a part: taken off, put back, or left and closed --------------------------------------------------
 
   /**
@@ -586,7 +602,7 @@ public final class Fx {
 
     private final Consumer<? super Op<?, ?>> see;
     private Op<?, ?> asked;                   // the operation asked last
-    private At<Z> failed;                     // where it failed, where that is not where the last move began
+    private Stood<Z> failed;                  // where it failed, where that is not where the last move began
 
     private Machine(Consumer<? super Op<?, ?>> see) { this.see = see; }
 
@@ -596,7 +612,7 @@ public final class Fx {
         while (!(at instanceof Done<Z> done)) at = at.next(this);
         return done.result;
       } catch (Throwable thrown) {                        // what was to be closed is closed, and it is thrown on
-        closeAll(thrown, failed != null ? failed : at);
+        if (failed != null) closeAll(thrown, failed.rest, failed.around); else closeAll(thrown, at);
         throw thrown;
       }
     }
@@ -748,7 +764,7 @@ public final class Fx {
      * leaves it.
      */
     private <A, Y> void stood(Rest<A, Y> rest, Around<Y, Z> around) {
-      if (failed == null) failed = new Give<>(null, rest, around);
+      if (failed == null) failed = new Stood<>(rest, around);
     }
 
     /** A value is given to the steps: to the next of them, or — none left — to the part. */
