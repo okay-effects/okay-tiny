@@ -9,6 +9,11 @@ Hibernate 6) and 4.2 (Spring 7, Hibernate 7), the same sources on both — with 
 `JpaPaymentServiceTest`, `WaitingPaymentTest`, `SignedPaymentTest`, `SignedOverHttpTest`, `ListenersTest`,
 `SwappedHandlersTest` and `VirtualThreadsTest` start the container and check each claim below.
 
+**An application not written for this:** [okay-tiny-petclinic](https://github.com/okay-effects/okay-tiny-petclinic)
+is Spring's own PetClinic with the rules of its pages of owners, pets and visits moved out of the controllers
+into programs over three effects — the owners, the kinds of pet, today — and PetClinic's own tests, unchanged,
+passing. What it took and what it gave are in its README.
+
 ## The shape
 
 | Part | Is | Knows Spring |

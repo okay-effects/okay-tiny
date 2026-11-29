@@ -64,7 +64,9 @@ into your code base: it is one file, made to be read and owned. `Std.java` is a 
 program that waits; `Boundary.java` a fourth: the handlers of an application put once, so that an entry point is
 `shop.run(place(cart))`. Two artifacts more, each depending on this one alone: `okay-tiny-direct`
 ([direct style](docs/direct.md), a plugin of javac) and `okay-tiny-spring` ([in a Spring Boot
-service](docs/spring.md): a transaction around a part of a program, the operations in a log and the metrics).
+service](docs/spring.md): a transaction around a part of a program, the operations in a log and the metrics;
+Spring's own PetClinic on okay-tiny, its tests unchanged:
+[okay-tiny-petclinic](https://github.com/okay-effects/okay-tiny-petclinic)).
 And one that is only sugar, if you want it: `okay-tiny-sugar` ([sugar](docs/sugar.md), an annotation processor —
 an effect marked `@Effect` gets a function for each operation and its port as a plain interface).
 

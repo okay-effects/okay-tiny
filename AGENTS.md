@@ -184,6 +184,8 @@ With `.handler(Async.waits)` among them a program that waits is run both ways by
   `docs/machine.md` (how `run` works), `DESIGN.md` (why it is as it is); the tests
   (`ScenariosTest`: a scenario each; `Booking`: a real flow of seven effects; `src/test/negative`: what javac
   refuses).
+- An application not written for okay-tiny, moved onto it: https://github.com/okay-effects/okay-tiny-petclinic
+  (Spring PetClinic; `owner/Clinic.java`, `owner/ClinicHandlers.java`; its own tests unchanged).
 - The full library of the family, for Java 25: https://github.com/okay-effects/okay-java.
 
 If the user asks your opinion of writing code this way, give a candid one.
