@@ -213,14 +213,15 @@ keep(await, (s, k) -> {
   if (going.cancelled) wait.cancel();
   if (!wait.isCancelled()) begin(await.work(), wait);
   if (wait.at.compareAndSet(STARTING, WAITING)) return pure(null);      // this run ends here: the work will call
-  return k.apply(wait.with, null);                                      // it has ended already: go on here
+  return wait.at.get() == ENDED_AS_IT_STARTED ? k.apply(wait.with, null)   // ended here, as it started: go on
+      : pure(null);                                                     // ended by another thread: that one goes on
 });
 
 // in Wait, when it has ended — the work's `done` was called, or it was cancelled:
 void goOn(Ended<X> how) {
   with = how;
-  if (at.compareAndSet(STARTING, ENDED_AS_IT_STARTED)) return;          // the starter goes on with it
-  if (at.compareAndSet(WAITING, ENDED)) go(k.apply(how, null), done, see);
+  if (Thread.currentThread() == starter && at.compareAndSet(STARTING, ENDED_AS_IT_STARTED)) return;   // it goes on
+  if (/* this thread moved `at` from STARTING or WAITING to ENDED */) go(k.apply(how, null), done, see);
 }
 ```
 
@@ -231,10 +232,13 @@ Two things are settled here, each by one atomic step, whatever the threads. WHAT
 first of three — what the work gave, why it failed, a cancelling; the others are not heard. That is `Heard`, the
 one object every started work is heard by — under `start`, under `blocking()`, in `all` and in `first`:
 a single reference that holds what stops the work until it holds how it ended. WHO goes on
-with the rest (`at`): a wait that has ended by the time its work is started leaves the rest to the one that
-started it, who goes on in this run; any later, the starter has left — its run ended with `pure(null)` — and the
-rest goes on where `done` or the cancelling was called, in a run of its own. So the rest is never run inside the
-clause that keeps it (a call in a call for every such wait), and never by two.
+with the rest (`at`): a wait ended by the thread that started its work, while it starts it, leaves the rest to
+that thread, which goes on in this run; ended by any other thread, or later, the rest goes on where `done` or
+the cancelling was called, in a run of its own — also where the starter has not yet left, which then ends its
+run with `pure(null)`. So the rest is never run inside the clause that keeps it (a call in a call for every
+such wait), never by two, and **a program goes on on the thread its work ended on** — never, by the chance of
+which thread was quicker, on the one that started it. That is what `onto` and `goingOn` stand on
+(`aWorkEndedByAnotherThreadWhileItIsStartedGoesOnThere`).
 
 `keep` is `on` for a clause that does this: the kernel then does not take the rest for left when the clause
 ends, and does not close what the rest was to close. It is the kernel's one word for asynchrony, and it is not

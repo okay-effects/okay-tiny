@@ -297,7 +297,8 @@ public sealed interface Async {
       if (going.cancelled) wait.cancel();                                    // cancelled as this wait began
       if (!wait.isCancelled()) begin(await.work(), wait);
       if (wait.at.compareAndSet(Wait.STARTING, Wait.WAITING)) return pure(null);     // the run ends here
-      return k.apply(wait.with, null);
+      // ended on this thread as it was started: go on here. Ended by another thread meanwhile: that one goes on
+      return wait.at.get() == Wait.ENDED_AS_IT_STARTED ? k.apply(wait.with, null) : pure(null);
     });
   }
 
@@ -474,6 +475,7 @@ final class Wait<X> extends Heard<X> {
 
   final AtomicInteger at = new AtomicInteger(STARTING);
   Ended<X> with;                            // written before `at` moves, read after
+  private final Thread starter = Thread.currentThread();      // a wait is made by the thread that starts its work
 
   Wait(BiFunction<Ended<X>, Void, Comp<Void, Object>> k, Done<?> done, Consumer<? super Op<?, ?>> see,
                Going going) {
@@ -488,10 +490,22 @@ final class Wait<X> extends Heard<X> {
 
   @Override void cancelled() { goOn(new Ended<>(null, new CancellationException())); }
 
+  /**
+   * The wait has ended. Called by the thread that started the work, while it starts it — the work ended as it
+   * was started — the rest is left to that thread's run, which goes on with it: no call in a call. Called by any
+   * other thread, or later, the rest goes on HERE, on the thread that ended the wait, in a run of its own — also
+   * where the starter has not yet left: a program goes on on the thread its work ended on, which is what `onto`
+   * and `goingOn` promise, and never by chance on the one that happened to start it.
+   */
   private void goOn(Ended<X> how) {
     with = how;
-    if (at.compareAndSet(STARTING, ENDED_AS_IT_STARTED)) return;           // the starter goes on with it
-    if (at.compareAndSet(WAITING, ENDED)) go(k.apply(how, null), done, see, going);
+    if (Thread.currentThread() == starter && at.compareAndSet(STARTING, ENDED_AS_IT_STARTED)) return;
+    for (;;) {
+      int was = at.get();
+      if (was != STARTING && was != WAITING) return;
+      if (at.compareAndSet(was, ENDED)) break;
+    }
+    go(k.apply(how, null), done, see, going);
   }
 
   /**

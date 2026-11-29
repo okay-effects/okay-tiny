@@ -749,4 +749,48 @@ class AsyncTest {
     assertEquals(List.of("in all mine", "inner first mine", "inner second mine", "in first mine", "onto mine",
         "within mine"), had);
   }
+
+  /**
+   * A work ended by another thread before the one that started it has left: the program goes on on the thread
+   * that ended it — not, by chance, on the starter. Here the starter is held until the other thread has ended the
+   * work, so it is so every time; and `onto` hands the rest to its executor in the same case.
+   */
+  @Test
+  void aWorkEndedByAnotherThreadWhileItIsStartedGoesOnThere() throws Exception {
+    Work<Integer> endedBeforeTheStarterLeaves = done -> {
+      Thread other = new Thread(() -> done.value(4), "other");
+      other.start();
+      try {
+        other.join();
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+      }
+    };
+    assertEquals("other", future(await(endedBeforeTheStarterLeaves).map(four -> Thread.currentThread().getName()))
+        .get(5, TimeUnit.SECONDS));
+
+    java.util.concurrent.ExecutorService mine = java.util.concurrent.Executors.newSingleThreadExecutor(
+        task -> new Thread(task, "mine"));
+    try {
+      Work<Integer> handedBeforeTheStarterLeaves = done -> {
+        java.util.concurrent.CountDownLatch told = new java.util.concurrent.CountDownLatch(1);
+        mine.execute(() -> {
+          done.value(4);
+          told.countDown();
+        });
+        try {
+          told.await();
+        } catch (InterruptedException interrupted) {
+          Thread.currentThread().interrupt();
+        }
+      };
+      assertEquals("mine", future(await(handedBeforeTheStarterLeaves).map(four -> Thread.currentThread().getName()))
+          .get(5, TimeUnit.SECONDS));
+    } finally {
+      mine.shutdown();
+    }
+    // ended on the starting thread itself, as it is started: the program goes on there, and takes no stack
+    assertEquals(Thread.currentThread().getName(),
+        future(await(ready(4)).map(four -> Thread.currentThread().getName())).get(5, TimeUnit.SECONDS));
+  }
 }
