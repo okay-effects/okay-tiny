@@ -590,7 +590,8 @@ the name asks for. Without a name — in a test, a `main` — a boundary runs a 
 A program that waits is run by one boundary both ways ([asynchrony](async.md)): with `.handler(Async.waits)`
 among its handlers, `orders.run(program)` waits on the thread, and `orders.future(program)` — or
 `orders.future(program, executor)` — runs the same program under the same handlers with no thread waiting
-(`BoundaryTest.oneBoundaryBothMeaningsOfWaiting`).
+(`BoundaryTest.oneBoundaryBothMeaningsOfWaiting`). `orders.later(program)` is the program under the handlers with
+only waiting left to say, a `Comp<A, Async>`: for `Async.start`, or for a library that waits its own way.
 
 **The same handlers for many programs, where a boundary does not fit** — handlers that change the part's type.
 A method cannot take "a program of any row that has these effects" as a `Comp`: a value has one row, and the one

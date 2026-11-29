@@ -17,6 +17,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import okay.tiny.Async;
+import okay.tiny.Boundary;
 import okay.tiny.Fx;
 import org.junit.jupiter.api.Test;
 import reactor.core.Disposable;
@@ -89,5 +90,31 @@ class ReactiveTest {
     assertEquals("tesstess tess", mono(program).contextWrite(context -> context.put("who", "tess"))
         .block(Duration.ofSeconds(5)));
     assertEquals("nobodynobody nobody", mono(program).block(Duration.ofSeconds(5)));
+  }
+
+  // ---- an application's boundary on the reactive stack: the handlers put once, the program a Mono
+
+  sealed interface Prices {
+    record Of(String sku) implements Prices, Op<Integer, Prices> {}
+  }
+
+  static <B, R> Handler<Prices, B, B, R> prices() {
+    return handling(Prices.class, op -> switch (op) { case Prices.Of of -> answer(of, 40); });
+  }
+
+  static final class Shop<V extends Prices & Async> extends Boundary.Named<V> {
+    Shop(Boundary.Fixed<? extends V> handlers) { super(handlers); }
+  }
+
+  static <R extends Prices & Async> Comp<Integer, R> discounted(String sku, Mono<Integer> percent) {
+    return perform(new Prices.Of(sku)).flatMap(price -> await(work(percent)).map(p -> price * p / 100));
+  }
+
+  @Test
+  void aBoundarysProgramIsAMono() {
+    Shop<?> shop = Boundary.top().handler(Async.waits).handler(ReactiveTest::prices).as(Shop::new);
+    Mono<Integer> half = Mono.delay(Duration.ofMillis(20)).map(tick -> 50);
+    assertEquals(20, mono(shop.later(discounted("tea", half))).block(Duration.ofSeconds(5)));
+    assertEquals(20, shop.run(discounted("tea", half)));                       // and the thread may wait instead
   }
 }

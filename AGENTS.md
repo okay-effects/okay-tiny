@@ -131,7 +131,8 @@ Order order = shop.run(place(cart));                 // javac refuses a forgotte
 ```
 
 With `.handler(Async.waits)` among them a program that waits is run both ways by the one boundary:
-`shop.run(program)` — the thread waits — and `shop.future(program, executor)` — none does.
+`shop.run(program)` — the thread waits — and `shop.future(program, executor)` — none does;
+`shop.later(program)` is a `Comp<A, Async>` for `Async.start` or `Reactive.mono`.
 
 ### Rules
 

@@ -33,11 +33,9 @@ import sample.Payments.Clock;
 @SpringBootTest
 @Import(SwappedHandlersTest.InMemory.class)
 class SwappedHandlersTest {
-  /** The bean that makes the handlers, with those that reach outside answered in memory. */
-  static final class InMemoryHandlers extends Handlers {
+  /** What makes the handlers, with those that reach outside answered in memory. */
+  static final class InMemoryHandlers implements Handlers {
     final Map<String, Long> balances = new HashMap<>();
-
-    InMemoryHandlers() { super(null); }                       // no JdbcTemplate: nothing here reaches a database
 
     @Override public <B, R> Handler<Accounts, B, B, R> accounts() {
       return handling(Accounts.class, op -> switch (op) {

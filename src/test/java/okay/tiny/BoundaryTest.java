@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -105,6 +106,10 @@ class BoundaryTest {
     } finally {
       mine.shutdown();
     }
+    // with only waiting left to say: a program of Async, for start — or for another library's way to wait
+    CompletableFuture<String> told = new CompletableFuture<>();
+    Async.start(later.later(stamped(elsewhere)), Async.Done.of(told::complete, told::completeExceptionally));
+    assertEquals("tea at 1700 on elsewhere", told.get(5, TimeUnit.SECONDS));
     // a boundary with no handler of Async: its programs never wait, and the future has ended
     assertEquals(1700L, Boundary.top().handler(desk::clock).future(perform(new Clock.Now())).getNow(null));
   }

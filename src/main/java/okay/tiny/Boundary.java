@@ -90,12 +90,22 @@ public final class Boundary<W> {
   /** With an observer too; `executor` may be null: then it goes on where its works end. */
   public <A> CompletableFuture<A> future(Comp<A, ? super W> program, Executor executor,
                                          Consumer<? super Op<?, ?>> see) {
-    @SuppressWarnings("unchecked")   // the row is a phantom: of W only Async is left, if W has it
-    Comp<A, Async> waiting = (Comp<A, Async>) (Comp<A, ?>) whole(program, true);
+    Comp<A, Async> waiting = later(program);
     if (executor != null) {
       waiting = Fx.<Async, A>row().handler(Async.<A, Async>goingOn(executor)).handle(waiting);
     }
     return Async.future(waiting, see);
+  }
+
+  /**
+   * The program with these handlers around it and only waiting left to say: a program of `Async`, for whoever
+   * says what waiting is — `Async.start(boundary.later(program), done)`, `Reactive.mono(..)` of okay-tiny-spring,
+   * or a wait inside another program (`Async.work(..)`). `future` is `Async.future` of it.
+   */
+  public <A> Comp<A, Async> later(Comp<A, ? super W> program) {
+    @SuppressWarnings("unchecked")   // the row is a phantom: of W only Async is left, if W has it
+    Comp<A, Async> waiting = (Comp<A, Async>) (Comp<A, ?>) whole(program, true);
+    return waiting;
   }
 
   /** The program with the handlers around it, the outermost first; `later`: all but the one that waits. */
@@ -152,5 +162,8 @@ public final class Boundary<W> {
                                            Consumer<? super Op<?, ?>> see) {
       return boundary.future(program, executor, see);
     }
+
+    /** The program under the handlers with only waiting left to say: see `Boundary.later`. */
+    public <A> Comp<A, Async> later(Comp<A, V> program) { return boundary.later(program); }
   }
 }

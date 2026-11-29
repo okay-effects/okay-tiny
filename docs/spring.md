@@ -14,7 +14,7 @@ Hibernate 6) and 4.2 (Spring 7, Hibernate 7), the same sources on both — with 
 | Part | Is | Knows Spring |
 |---|---|---|
 | `Payments` | the business logic: effects, and programs that ask them | no |
-| `Handlers` | a `@Component` that holds `JdbcTemplate`, and makes the handlers | yes |
+| `Handlers`, `JdbcHandlers` | what makes the handlers — an interface — and the `@Component` that holds `JdbcTemplate` | yes |
 | `Transactions` | okay-tiny-spring's bean: a transaction around a part of a program | yes |
 | `Boundaries` | the handlers put once, as beans: `Ledger<?>`, `WaitingLedger<?>` | yes |
 | `PaymentService` | a `@Service` whose methods run a program under them | yes |
@@ -283,7 +283,8 @@ ended alone (`twoManagersAreTwoTransactions`).
 | `await(work(mono))` | a `Mono` as a work: a `WebClient` call, a reactive repository. Subscribed when the work is started; empty gives null; cancelled, it is disposed |
 | `mono(program)` | a `Comp<A, Async>` as a `Mono`: what a WebFlux controller returns. Started at each subscription; the subscription cancelled, the program is, and what it had open is closed |
 
-Nothing of Reactor is in the program between them. `WebFluxTest` is a real WebFlux server: a controller returns
+Nothing of Reactor is in the program between them. With the handlers put once, a WebFlux controller returns
+`mono(shop.later(program))` (`aBoundarysProgramIsAMono`). `WebFluxTest` is a real WebFlux server: a controller returns
 `mono(program)`, the program waits for a `Mono`, goes on on the thread that ended it, and what a handler throws
 is the `Mono`'s error (a 404 as WebFlux gives any).
 
@@ -403,7 +404,7 @@ memory (`SwappedHandlersTest`):
 @SpringBootTest
 @Import(SwappedHandlersTest.InMemory.class)
 class SwappedHandlersTest {
-  static final class InMemoryHandlers extends Handlers {
+  static final class InMemoryHandlers implements Handlers {
     final Map<String, Long> balances = new HashMap<>();
 
     @Override public <B, R> Handler<Accounts, B, B, R> accounts() { .. a map .. }
