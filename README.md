@@ -149,6 +149,7 @@ The order of two handlers is the order of two monads (`StdTest`): a failure insi
 | [Direct style](docs/direct.md) | a method written as plain Java with `$(program)`, rewritten into the chain by a plugin of javac |
 | [In a Spring Boot service](docs/spring.md) | beans, a database, Spring's transactions, a controller — a sample that runs |
 | [Sugar, if you want it](docs/sugar.md) | `@Effect`: a function for each operation, the port as a plain interface — optional, generated |
+| [Two proposals for Java](docs/proposals/README.md) | drafts: generic patterns (GADTs), monadic statements (`x <- p;`) — what the language would need |
 | [Reference](docs/reference.md) | every type and word, what javac refuses, what it costs |
 | [The machine](docs/machine.md) | for reviewing `Fx.java` |
 | [The design, and why](DESIGN.md) | the decisions, and what was tried and left |
