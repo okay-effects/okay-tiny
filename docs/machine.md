@@ -168,6 +168,5 @@ part that is being run
   very object (`K.only`). One is a part made anew as the part it replaces (`K.its`). One is an operation of a
   template as what that template made it, which the machine has just found by the object it says
   (`OfObject.of`; a handler found by a class needs none: `Class.cast`). And one is outside the machine: the
-  row, a phantom, said anew where handlers begin to be put (`row`).
- And one is the one `End`, of steps of any
+  row, a phantom, said anew where handlers begin to be put (`row`). And one is the one `End`, of steps of any
   type: it holds nothing of the type (`end`).
