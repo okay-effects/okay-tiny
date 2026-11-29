@@ -95,8 +95,17 @@ class BoundaryTest {
 
     // run: this thread waits, and goes on itself
     assertEquals("tea at 1700 on " + Thread.currentThread().getName(), later.run(stamped(elsewhere)));
-    // future: no thread waits; the program goes on where the work ended, or on the executor said
-    assertEquals("tea at 1700 on elsewhere", later.future(stamped(elsewhere)).get(5, TimeUnit.SECONDS));
+    // future: no thread waits; the program goes on where the work ended, or on the executor said. The work ends
+    // here only when the program has begun to wait for it: one that ends as it is started is gone on with by its
+    // starter, where it was started — and a thread just made may well have ended by then
+    var waiting = new java.util.concurrent.CountDownLatch(1);
+    Async.Work<String> afterTheWaitBegan = done -> new Thread(() -> {
+      try { waiting.await(); } catch (InterruptedException stopped) { return; }
+      done.value("tea");
+    }, "elsewhere").start();
+    var whereItEnded = later.future(stamped(afterTheWaitBegan));
+    waiting.countDown();
+    assertEquals("tea at 1700 on elsewhere", whereItEnded.get(5, TimeUnit.SECONDS));
     ExecutorService mine = Executors.newSingleThreadExecutor(task -> new Thread(task, "mine"));
     try {
       List<String> seen = new ArrayList<>();

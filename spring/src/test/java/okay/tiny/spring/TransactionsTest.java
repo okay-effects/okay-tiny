@@ -185,9 +185,16 @@ class TransactionsTest {
   void aPartThatGoesOnOnAnotherThreadIsRefused() {
     Recorded recorded = new Recorded();
     Transactions recording = new Transactions(recorded);
-    Work<String> elsewhere = done -> new Thread(() -> done.value("b"), "elsewhere").start();
-    ExecutionException failed = assertThrows(ExecutionException.class,
-        () -> future(recording.transactional(await(elsewhere))).get(5, TimeUnit.SECONDS));
+    // the work ends only when the program has begun to wait for it: one that ends as it is started is gone on
+    // with by its starter, on the thread the transaction was begun on — and nothing would be refused
+    var waiting = new java.util.concurrent.CountDownLatch(1);
+    Work<String> elsewhere = done -> new Thread(() -> {
+      try { waiting.await(); } catch (InterruptedException stopped) { return; }
+      done.value("b");
+    }, "elsewhere").start();
+    var ends = future(recording.transactional(await(elsewhere)));
+    waiting.countDown();
+    ExecutionException failed = assertThrows(ExecutionException.class, () -> ends.get(5, TimeUnit.SECONDS));
     assertEquals(IllegalStateException.class, failed.getCause().getClass());
     String said = failed.getCause().getMessage();
     assertTrue(said.startsWith("cannot commit on elsewhere a transaction begun on "), said);
