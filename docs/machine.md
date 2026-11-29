@@ -162,10 +162,12 @@ part that is being run
 - A part a rest holds is never run: the rest goes on with parts made anew of it.
 - When a program fails, what was to be closed is found from the `At` the failing move began with — or, for a
   closing that itself fails, the one after it, so that it is not run twice.
-- The five places marked unchecked, and what guards each. Two are a hidden type opened by an identity: the
+- The six places marked unchecked, and what guards each. Two are a hidden type opened by an identity: the
   operation asked is the one a case was made for, so its answer is of the case's type (`For.asked`, the one
   place for `answer`, `on` and `keep`); what a clause gave is its own rest gone on with because it is that
   very object (`K.only`). One is a part made anew as the part it replaces (`K.its`). One is an operation of a
   template as what that template made it, which the machine has just found by the object it says
   (`OfObject.of`; a handler found by a class needs none: `Class.cast`). And one is outside the machine: the
   row, a phantom, said anew where handlers begin to be put (`row`).
+ And one is the one `End`, of steps of any
+  type: it holds nothing of the type (`end`).

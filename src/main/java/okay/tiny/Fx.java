@@ -361,8 +361,14 @@ public final class Fx {
 
   /** No steps: the value is the part's. */
   private record End<A>() implements Rest<A, A> {
+    private static final End<Object> NONE = new End<>();
+
     @Override public A same(A value) { return value; }
   }
+
+  /** The one End, for steps of any type: it holds nothing of that type, and a part is begun without making one. */
+  @SuppressWarnings("unchecked")
+  private static <A> Rest<A, A> end() { return (Rest<A, A>) (Rest<?, ?>) End.NONE; }
 
   /** The parts being run: the innermost gives A, the whole program Z. */
   private sealed interface Around<A, Z> {
@@ -572,7 +578,7 @@ public final class Fx {
     private Machine(Consumer<? super Op<?, ?>> see) { this.see = see; }
 
     private Z run(Comp<Z, ?> program) {
-      At<Z> at = new Run<>(program, new End<>(), new Top<>());
+      At<Z> at = new Run<>(program, Fx.<Z>end(), new Top<>());
       try {
         while (!(at instanceof Done<Z> done)) at = at.next(this);
         return done.result;
@@ -622,7 +628,7 @@ public final class Fx {
 
     private <F, S, P, A, R, Y> At<Z> in(Fold<F, S, P, A, R> handler, Comp<P, ?> part, Rest<A, Y> rest,
                                         Around<Y, Z> around) {
-      return new Run<>(part, new End<>(), new In<>(handler.cases, handler.ret, handler.state, rest, around));
+      return new Run<>(part, Fx.<P>end(), new In<>(handler.cases, handler.ret, handler.state, rest, around));
     }
 
     /** An operation is asked: the nearest part whose handler's effect it is of answers. */

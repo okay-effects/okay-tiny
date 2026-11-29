@@ -238,9 +238,11 @@ clauses under a cast for both. It holds a `Cases`: `OfClass`, which gives its cl
 as the state's is in `Fold`. The search asks each part `has(op, of)`, a call where there were two loads: an
 answer from the outermost of seven costs 15.8 ns, not 13.4, and a template's state 13.4 and 15.5, not 15.3
 and 17.6. With it went the other places where one type stood for several: a case's answer type is opened
-once, for the operation asked, and not in each of three records; the two marks are one kind; `End` and `Top`
-are made, not one object of every type; the nodes and the handlers being put say the row they hold. Thirteen
-places were marked unchecked, and five are (`docs/machine.md` lists them).
+once, for the operation asked, and not in each of three records; the two marks are one kind; `Top` is
+made, not one object of every type; the nodes and the handlers being put say the row they hold. Thirteen
+places were marked unchecked, and six are (`docs/machine.md` lists them). `End` is the one that came back: a
+handler put around every item of a loop made an `End` each time, 16 bytes of 304, and it is one object of
+every type again, with its cast.
 
 **A clause that only goes on is answered as `answer` answers.** The steps of a rest — the `Then` of what
 follows the operation — were made before its clause was called, and the answer was then given through them,
