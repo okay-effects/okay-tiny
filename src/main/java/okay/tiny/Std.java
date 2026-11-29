@@ -216,7 +216,7 @@ public final class Std {
 
   /** Every way: what the part gives for each option, in their order. */
   public static <A, R> Handler<Choice, A, List<A>, R> all() {
-    return folding(Choice.class, null, (s, a) -> plus(List.of(), a), op -> switch (op) {
+    return folding(Choice.class, null, (s, a) -> Collections.singletonList(a), op -> switch (op) {
       case Choice.Of<?> of -> each(of);
     });
   }
@@ -336,14 +336,12 @@ public final class Std {
 
   // ----
 
-  private static <X> List<X> plus(List<X> items, X item) {
-    List<X> more = new ArrayList<>(items);
-    more.add(item);
-    return Collections.unmodifiableList(more);
-  }
-
+  /** The two, one after the other: one of them as it is, where the other is empty. */
   private static <X> List<X> both(List<X> items, List<X> others) {
-    List<X> more = new ArrayList<>(items);
+    if (items.isEmpty()) return others;
+    if (others.isEmpty()) return items;
+    List<X> more = new ArrayList<>(items.size() + others.size());
+    more.addAll(items);
     more.addAll(others);
     return Collections.unmodifiableList(more);
   }

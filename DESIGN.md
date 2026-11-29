@@ -1,6 +1,6 @@
 # The design, and why
 
-The kernel is `src/main/java/okay/tiny/Fx.java`, 447 lines of code. This page records what was decided, what in
+The kernel is `src/main/java/okay/tiny/Fx.java`, 450 lines of code. This page records what was decided, what in
 Java forced the shape of it, what was tried and left, and what an operation costs — so that none of it has to be
 found again.
 
@@ -370,8 +370,10 @@ functions too). It gives the answer now, as the next move, to a step that calls 
 **A rest taken off and put back** is what `StateBench` does not measure, where every operation is answered in
 place; `RestBench` does. A clause that does something after its rest has ended — `k.apply(x, s).map(..)` —
 costs 24 ns an operation and makes 290 bytes, where one that only goes on costs 7: the rest as a value, its
-mark, the part made anew. Every way of ten choices of two costs 63 ns a rest gone on with, most of it
-`Std.all`'s lists. A rest gone on with, and a mark the value passes, go on within the move. Where the machine
+mark, the part made anew. Every way of ten choices of two costs 56 ns a rest gone on with, most of it
+`Std.all`'s lists — a list of one for each way, made as `Collections.singletonList`, and two put together only
+where neither is empty (it was 63). A rest gone on with, a mark the value passes, and a part left by `leave`
+go on within the move. Where the machine
 stands matters only should something be thrown — what is open is closed from there, and a mark passed is not
 run again — and it is said only then, by a `catch` that costs nothing until something is thrown. As a move
 of its own for each, it was 29 ns and 336 bytes.

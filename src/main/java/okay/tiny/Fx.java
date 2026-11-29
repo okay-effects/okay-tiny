@@ -669,7 +669,7 @@ public final class Fx {
       return switch (own.cases.of(asks.op())) {
         case Answer<?, F, S, B, R> answer -> answered(own.outer, answer, asks, rest, around, more);
         case With<?, F, S, B, R> with -> taken(own, with, asks, rest, around, more);
-        case Leave<F, S, B, R> leave -> left(own, leave.value, rest, around);
+        case Leave<F, S, B, R> leave -> left(own, leave.value, rest, around, more);
       };
     }
 
@@ -710,12 +710,15 @@ public final class Fx {
      * The part is left with a value: its rest, to the end of the handler's part, is closed here and now, and the
      * value goes on below that part. No rest is made: no one could go on with it.
      */
-    private <S, B, W, Y> At<Z> left(In<?, S, ?, B, ?, W, Z> own, B value, Rest<?, Y> rest, Around<Y, Z> around) {
-      At<Z> next = new Give<>(value, own.rest, own.outer);
-      failed = next;                                    // should closing fail, what it closed is not closed again
-      Fx.close(rest, around, own, null);
-      failed = null;
-      return next;
+    private <S, B, W, Y> At<Z> left(In<?, S, ?, B, ?, W, Z> own, B value, Rest<?, Y> rest, Around<Y, Z> around,
+                                    int more) {
+      try {
+        Fx.close(rest, around, own, null);
+        return more > 0 ? give(value, own.rest, own.outer, more - 1) : new Give<>(value, own.rest, own.outer);
+      } catch (Throwable thrown) {                     // what it closed is behind the machine: not closed again
+        stood(own.rest, own.outer);
+        throw thrown;
+      }
     }
 
     private <X, S, B, Y> At<Z> resume(Resume<X, S, B, ?> on, Rest<B, Y> rest, Around<Y, Z> around, int more) {
