@@ -104,10 +104,11 @@ answers. Nothing else changes; an effect not marked, and any handler that needs 
 
 Direct style, with the artifact `okay-tiny-direct` and `-Xplugin:OkayDirect` (docs/direct.md): a method marked
 `@Direct` is plain Java in which `$(program)` runs a program and is its value, and `return` gives a program
-(`return pure(value)`, or a call in the tail). `$` is rewritten in a declaration, a statement, the condition and the
-branches of an `if`, a for-each, `try`-`finally`; anywhere else it is an error at its line — as is a `$`
-written after a call of the same statement, which it would be run before (`f(g(), $(p))`: put `g()` in a
-variable first). A variable declared before a `$` cannot change after it.
+(`return pure(value)`, or a call in the tail). `$` is rewritten in a declaration, a statement, an `if`, a `switch`
+statement, every loop (`while`, `do`, `for`, for-each, with `break`, `continue` and `return`), `try`-`finally`;
+anywhere else it is an error at its line — as is a `$` written after a call of the same statement, which it would
+be run before (`f(g(), $(p))`: put `g()` in a variable first). Variables change across a `$` as in Java, each
+way of a rest gone on with twice with its own; one that does is written with its type, not `var`.
 
 In a Spring Boot service, with the artifact `okay-tiny-spring` (docs/spring.md): `Transactions` is a bean —
 `transactions.transactional(part)` puts a transaction around a part of a program (`inNew(part)`: one of its own),

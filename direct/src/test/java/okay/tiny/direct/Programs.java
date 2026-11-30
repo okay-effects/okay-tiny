@@ -152,6 +152,167 @@ final class Programs {
     return pure(letter + digit);
   }
 
+  /** A local that changes after a $, as in any Java method. */
+  @Direct
+  static <R extends Count> Comp<Integer, R> summed() {
+    int sum = 0;
+    Integer now = $(Count.state.get());
+    sum += now;
+    $(Count.state.put(now + 1));
+    sum += $(Count.state.get());
+    return pure(sum);
+  }
+
+  /** A while over what changes: a turn takes no stack. */
+  @Direct
+  static <R extends Steps> Comp<Long, R> counting(long n) {
+    long i = 0, total = 0;
+    while (i < n) {
+      $(Programs.<R>bump());
+      total += i;
+      i++;
+    }
+    return pure(total);
+  }
+
+  /** A for(;;) with a continue and a break; a do-while. */
+  @Direct
+  static <R extends Count & Log> Comp<String, R> jumping(int limit) {
+    String seen = "";
+    for (int i = 0; ; i++) {
+      if (i % 2 == 0) continue;
+      $(Log.emit.tell("odd " + i));
+      if (i > limit) break;
+      seen += i;
+    }
+    int n = 0;
+    do {
+      n += $(Count.state.get());
+    } while (n < 10);
+    return pure(seen + " " + n);
+  }
+
+  /** A for-each that leaves the method from inside, and adds up what it is given. */
+  @Direct
+  static <R extends Count> Comp<Integer, R> firstOver(List<Integer> items) {
+    int total = 0;
+    for (Integer item : items) {
+      Integer now = $(Count.state.get());
+      if (item > now) return pure(item);
+      total += item;
+    }
+    return pure(-total);
+  }
+
+  /** Switches: rules, and cases that end with a break or a return. */
+  @Direct
+  static <R extends Log> Comp<Integer, R> chosen(int n) {
+    int score = 0;
+    switch (n % 3) {
+      case 0 -> {
+        $(Log.emit.tell("zero"));
+        score += 10;
+      }
+      case 1 -> score += 1;
+      default -> $(Log.emit.tell("other"));
+    }
+    switch (n) {
+      case 4:
+        $(Log.emit.tell("four"));
+        score += 4;
+        break;
+      case 5:
+        $(Log.emit.tell("five"));
+        return pure(-5);
+      default:
+        break;
+    }
+    return pure(score);
+  }
+
+  /** Every way through a loop: a handler goes on twice from inside it, each way with its own variables. */
+  @Direct
+  static <R extends Choice> Comp<String, R> walks(int steps) {
+    String path = "";
+    int i = 0;
+    while (i < steps) {
+      String step = $(choose(List.of("L", "R")));
+      path += step;
+      i++;
+    }
+    return pure(path);
+  }
+
+  /** A $ in a while's condition; loops one in another; what an if changes, used after it. */
+  @Direct
+  static <R extends Count & Log> Comp<String, R> nested(int rows) {
+    int cells = 0;
+    while ($(Count.state.get()) < rows) {
+      Integer row = $(Count.state.get());
+      for (int column = 0; column <= row; column++) {
+        $(Log.emit.tell(row + ":" + column));
+        cells++;
+      }
+      $(Count.state.put(row + 1));
+    }
+    String size = "small";
+    if (cells > 3) {
+      $(Log.emit.tell("big"));
+      size = "big";
+    }
+    int last = $(Count.state.get());
+    last++;
+    return pure(size + " " + cells + " " + last);
+  }
+
+  sealed interface Shape {
+    record Circle(int r) implements Shape {}
+    record Square(int side) implements Shape {}
+  }
+
+  /** A switch over a sealed interface, by patterns; an if that changes a total, inside a for-each. */
+  @Direct
+  static <R extends Log> Comp<Integer, R> areas(List<Shape> shapes) {
+    int total = 0;
+    for (Shape shape : shapes) {
+      switch (shape) {
+        case Shape.Circle circle -> {
+          $(Log.emit.tell("circle"));
+          total += 3 * circle.r() * circle.r();
+        }
+        case Shape.Square square -> total += square.side() * square.side();
+      }
+      if (total > 20) {
+        $(Log.emit.tell("over"));
+        total = 20;
+      }
+    }
+    return pure(total);
+  }
+
+  /** Every way through a for-each that adds up: each way its own total. */
+  @Direct
+  static <R extends Choice> Comp<Integer, R> signed(List<Integer> items) {
+    int total = 0;
+    for (Integer item : items) {
+      Integer sign = $(choose(List.of(1, -1)));
+      total += sign * item;
+    }
+    return pure(total);
+  }
+
+  /** this, in what is moved into a method of its own, is still the object of the method. */
+  static final class Counter {
+    final int base = 100;
+
+    @Direct
+    <R extends Count> Comp<Integer, R> added(int times) {
+      int sum = 0;
+      for (int i = 0; i < times; i++) sum += this.base + $(Count.state.get());
+      return pure(sum);
+    }
+  }
+
   /** Nothing is run when the program is made. */
   @Direct
   static <R> Comp<Integer, R> lazy(List<String> log) {

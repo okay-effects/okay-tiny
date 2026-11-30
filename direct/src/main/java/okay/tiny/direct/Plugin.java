@@ -46,7 +46,24 @@ import com.sun.tools.javac.util.List;
 import com.sun.tools.javac.util.ListBuffer;
 import com.sun.tools.javac.util.Name;
 import com.sun.tools.javac.util.Names;
+import com.sun.source.tree.CaseTree;
+import com.sun.tools.javac.tree.JCTree.JCCase;
+import com.sun.tools.javac.tree.JCTree.JCCatch;
+import com.sun.tools.javac.tree.JCTree.JCDefaultCaseLabel;
+import com.sun.tools.javac.tree.JCTree.JCDoWhileLoop;
+import com.sun.tools.javac.tree.JCTree.JCForLoop;
+import com.sun.tools.javac.tree.JCTree.JCLabeledStatement;
+import com.sun.tools.javac.tree.JCTree.JCLiteral;
+import com.sun.tools.javac.tree.JCTree.JCSwitch;
+import com.sun.tools.javac.tree.JCTree.JCWhileLoop;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 import javax.tools.Diagnostic;
 
 /**
@@ -55,8 +72,11 @@ import javax.tools.Diagnostic;
  * flatMap. The whole body is put off (defer), so nothing of it is run when the program is made.
  *
  * <p>What it rewrites: {@code $} in a declaration, a statement, a return, the condition of an if; an if whose
- * branches have {@code $}; a for-each whose body has; a block; try-finally. Anywhere else a {@code $} is an error
- * said at its place — it is never left to fail when the program runs.
+ * branches have {@code $}; a switch statement whose cases have; every loop — while, do, for, for-each — with its
+ * break and continue; a block; try-finally. A local may change across a {@code $}, as in Java: each function made
+ * begins with a copy of its own, and a loop, or what follows an if or a switch, is a method of a class made here,
+ * of those locals as parameters. Anywhere else a {@code $} is an error said at its place — it is never left to
+ * fail when the program runs.
  */
 public final class Plugin implements com.sun.source.util.Plugin {
   @Override public String getName() { return "OkayDirect"; }
@@ -69,9 +89,19 @@ public final class Plugin implements com.sun.source.util.Plugin {
         JCCompilationUnit unit = (JCCompilationUnit) event.getCompilationUnit();
         Rewrite rewrite = new Rewrite(TreeMaker.instance(context), Names.instance(context), Trees.instance(task), unit);
         new TreeScanner() {
+          private Name owner;                             // the class the method is in; none: it has no name
+          @Override public void visitClassDef(JCClassDecl type) {
+            Name outer = owner;
+            owner = type.name.isEmpty() ? null : type.name;
+            super.visitClassDef(type);
+            owner = outer;
+          }
           @Override public void visitMethodDef(JCMethodDecl method) {
             JCAnnotation direct = method.body == null ? null : direct(method);
-            if (direct != null) rewrite.method(method, direct);
+            if (direct != null) {
+              rewrite.owner = (method.mods.flags & Flags.STATIC) != 0 ? null : owner;
+              rewrite.method(method, direct);
+            }
             super.visitMethodDef(method);                 // and the methods of classes inside it
           }
         }.scan(unit);
@@ -98,6 +128,17 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private int fresh;
     private JCMethodDecl method;               // the one being rewritten
     private Name row;                          // the variable that has its row for a type; none: the row is not said
+    private Name owner;                        // the class of an instance method; none: static, or no name
+    // The method's locals that change after they are declared — assigned, or ++, --: those that a function made
+    // here may not capture. Each function that uses one is given a copy of its own (see closure), and a loop or a
+    // join takes them as parameters: so a rest gone on with twice runs each time with its own.
+    private Set<Name> changing = new HashSet<>();
+    private Map<Name, JCExpression> typeOf = new HashMap<>();      // a local's type as written; null: var
+    private Set<Name> ambiguous = new HashSet<>();                 // two locals of the name, of different types
+    private Map<Name, JCVariableDecl> declaredAt = new HashMap<>();  // where a local is declared
+    private Map<JCTree, Set<Name>> visible = new IdentityHashMap<>();   // the locals in scope before a statement
+    private final ArrayDeque<Set<Name>> made = new ArrayDeque<>();      // in scope where a statement is one made here
+    private ListBuffer<JCStatement> pending = new ListBuffer<>();       // copies, to go before the statement made
 
     Rewrite(TreeMaker make, Names names, Trees trees, JCCompilationUnit unit) {
       this.make = make; this.names = names; this.trees = trees; this.unit = unit;
@@ -105,6 +146,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     void method(JCMethodDecl method, JCAnnotation direct) {
       this.method = method;
+      locals(method);
       JCTypeApply gives = method.restype instanceof JCTypeApply said && said.arguments.size() == 2 ? said : null;
       row = gives == null ? null : names.fromString("$row");
       List<JCStatement> body = block(method.body.stats, false);
@@ -124,6 +166,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       JCExpression whole = make.Apply(types, name("okay.tiny.Fx.defer"),
           List.of(lambda(direct.annotationType.pos, List.nil(), body)));
       method.body.stats = List.of(make.at(method.body.pos).Return(whole));
+      if (System.getenv("OKAY_DIRECT_SHOW") != null) System.err.println(method);
     }
 
     // Every tree made here that javac may meet as an argument — a call, a lambda with its types said or with no
@@ -144,11 +187,19 @@ public final class Plugin implements com.sun.source.util.Plugin {
           continue;
         }
         make.at(statement.pos);
-        List<JCStatement> rewritten = statement(statement, rest, unit);
+        ListBuffer<JCStatement> outer = pending, copies = new ListBuffer<>();
+        pending = copies;                                 // the copies the functions of this statement take
+        List<JCStatement> rewritten;
+        try {
+          rewritten = statement(statement, rest, unit);
+        } finally {
+          pending = outer;
+        }
         if (rewritten == null) {                          // refused, and said: go on, to find the others
           out.add(statement);
           continue;
         }
+        out.addAll(copies);                               // made just before it
         out.addAll(rewritten);
         return out.toList();
       }
@@ -177,7 +228,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
           then.add(declared);
         }
         then.addAll(block(rest, unit));
-        return chain(hoist, then.toList());
+        return chain(statement, hoist, then.toList());
       }
       if (statement instanceof JCExpressionStatement executed) {
         Hoist hoist = new Hoist();
@@ -189,13 +240,13 @@ public final class Plugin implements com.sun.source.util.Plugin {
           then.add(executed);
         }
         then.addAll(block(rest, unit));
-        return chain(hoist, then.toList());
+        return chain(statement, hoist, then.toList());
       }
       if (statement instanceof JCReturn returned) {
         Hoist hoist = new Hoist();
         returned.expr = hoist.translate(returned.expr);
         if (hoist.refused) return null;
-        return chain(hoist, List.of(returned));
+        return chain(statement, hoist, List.of(returned));
       }
       if (statement instanceof JCIf branch) {
         Hoist hoist = new Hoist();
@@ -203,47 +254,64 @@ public final class Plugin implements com.sun.source.util.Plugin {
         if (hoist.refused) return null;
         List<JCStatement> yes = statements(branch.thenpart), no = statements(branch.elsepart);
         if (!asks(branch.thenpart) && (branch.elsepart == null || !asks(branch.elsepart))) {
-          return chain(hoist, block(rest.prepend(branch), unit));              // only its condition asked
+          return chain(statement, hoist, block(rest.prepend(branch), unit));   // only its condition asked
         }
-        if (returns(branch.thenpart) || (branch.elsepart != null && returns(branch.elsepart))) {
-          // A branch may end the method: what follows the if is then the end of each branch that does not. It is
-          // written once, as a function made before the if, and each such branch ends by calling it: so it is not
-          // there twice — twice again for every if of this kind before it — and a name a branch declares is not in
-          // force in it, as in the Java that was written.
+        List<Name> state = state(statement, List.from(rest));
+        boolean flows = !java.util.Collections.disjoint(assigned(List.of(branch.thenpart, branch.elsepart)), state);
+        if (flows || returns(branch.thenpart) || (branch.elsepart != null && returns(branch.elsepart))) {
+          // A branch may end the method, or changes what follows the if uses: what follows is then a method of its
+          // own, of what changes, and each branch that does not end the method ends by calling it — so it is not
+          // there twice, a name a branch declares is not in force in it, and it is given what the branch made of
+          // the variables that change.
           ListBuffer<JCStatement> out = new ListBuffer<>();
           if (completes(yes) || completes(no)) {
-            Name follows = fresh();
-            make.at(branch.pos);
-            JCExpression gives = make.TypeApply(name("java.util.function.Supplier"),
-                List.of(new TreeCopier<Void>(make).copy(method.restype)));
-            out.add(make.VarDef(make.Modifiers(Flags.FINAL), follows, gives,
-                lambda(branch.pos, List.nil(), block(rest, unit))));
-            if (completes(yes)) yes = yes.append(call(follows, branch.pos));
-            if (completes(no)) no = no.append(call(follows, branch.pos));
+            Name after = names.fromString("$after" + ++fresh);
+            List<JCStatement> follows = within(statement, state, () -> block(outer(rest), unit));
+            Name join = join(statement, List.of(method(statement, after, state, follows)), out);
+            if (completes(yes)) yes = yes.append(goes(join, after, state, branch.pos));
+            if (completes(no)) no = no.append(goes(join, after, state, branch.pos));
           }
           branch.thenpart = make.at(branch.pos).Block(0, block(yes, unit));
           branch.elsepart = make.at(branch.pos).Block(0, block(no, unit));
           out.add(branch);
-          return chain(hoist, out.toList());
+          return chain(statement, hoist, out.toList());
         }
         branch.thenpart = make.at(branch.pos).Block(0, block(yes, true));
         branch.elsepart = make.at(branch.pos).Block(0, block(no, true));
         JCExpression either = call(branch.pos + 1, "okay.tiny.Fx.defer",
-            lambda(branch.cond.pos, List.nil(), List.of(branch)));
-        return chain(hoist, List.of(then(branch.pos, either, rest, unit)));
+            closure(statement, branch.cond.pos, List.nil(), List.of(branch)));
+        return chain(statement, hoist, List.of(then(statement, branch.pos, either, rest, unit)));
       }
       if (statement instanceof JCEnhancedForLoop loop) {
-        if (leaves(loop.body)) return refuse(loop, "a return, break or continue in a for-each that has a $");
         Hoist hoist = new Hoist();
         loop.expr = hoist.translate(loop.expr);
         if (hoist.refused) return null;
+        Set<Name> changed = assigned(List.of(loop.body));
+        changed.retainAll(scope(statement));
+        changed.retainAll(changing);
+        if (leaves(loop.body) || !changed.isEmpty()) {
+          // It leaves the loop, or changes what was declared before it: a loop of its own, over a copy of the items
+          // taken when it begins, by their index.
+          List<JCStatement> loops = each(loop, rest, unit);
+          return loops == null ? null : chain(statement, hoist, loops);
+        }
         ListBuffer<JCStatement> body = new ListBuffer<>();
         JCVariableDecl item = parameter(loop.var, body);
         body.addAll(block(statements(loop.body), true));
         JCExpression each = call(loop.pos + 1, "okay.tiny.Std.forEach", loop.expr,
-            lambda(loop.pos + 2, List.of(item), body.toList()));
-        return chain(hoist, List.of(then(loop.pos, each, rest, unit)));
+            closure(statement, loop.pos + 2, List.of(item), body.toList()));
+        return chain(statement, hoist, List.of(then(statement, loop.pos, each, rest, unit)));
       }
+      if (statement instanceof JCWhileLoop loop) {
+        return loop(statement, List.nil(), loop.cond, statements(loop.body), List.nil(), false, rest, unit);
+      }
+      if (statement instanceof JCDoWhileLoop loop) {
+        return loop(statement, List.nil(), loop.cond, statements(loop.body), List.nil(), true, rest, unit);
+      }
+      if (statement instanceof JCForLoop loop) {
+        return loop(statement, loop.init, loop.cond, statements(loop.body), List.from(loop.step), false, rest, unit);
+      }
+      if (statement instanceof JCSwitch chosen) return choice(chosen, rest, unit);
       if (statement instanceof JCBlock inner) {            // what follows the block is run inside it
         Name met = meets(inner.stats, rest);
         if (met != null) return refuse(inner, "a block that has a $ declares " + met + ", a name used after the block:"
@@ -256,35 +324,299 @@ public final class Plugin implements com.sun.source.util.Plugin {
         }
         if (asks(attempt.finalizer)) return refuse(attempt.finalizer, "a $ in a finally: what closes asks nothing");
         if (returns(attempt.body)) return refuse(attempt, "a return in a try-finally that has a $");
+        Set<Name> changed = assigned(List.of(attempt.body));
+        changed.retainAll(state(statement, List.from(rest)));
+        if (!changed.isEmpty()) {
+          return refuse(attempt, "a try-finally that has a $ changes " + changed.iterator().next()
+              + ", which is used after it: change it after the try, or give the try a method of its own");
+        }
         JCBlock tried = attempt.body;
         JCExpression part = call(tried.pos, "okay.tiny.Fx.defer",
-            lambda(tried.endpos, List.nil(), block(tried.stats, true)));
+            closure(statement, tried.endpos, List.nil(), block(tried.stats, true)));
         JCExpression closed = call(attempt.pos + 1, "okay.tiny.Fx.ensuring", part,
             make.at(attempt.pos + 2).Lambda(List.nil(), attempt.finalizer));
-        return List.of(then(attempt.pos, closed, rest, unit));
+        return List.of(then(statement, attempt.pos, closed, rest, unit));
       }
-      return refuse(statement, "a $ in this statement is not rewritten: use a for-each, an if, or a method of its own");
+      if (statement instanceof JCLabeledStatement) {
+        return refuse(statement, "a labelled statement that has a $ is not rewritten: a method of its own");
+      }
+      return refuse(statement, "a $ in this statement is not rewritten: use a method of its own");
     }
 
     /** return bind(first, ignored -> { what follows }); */
-    private JCStatement then(int pos, JCExpression first, List<JCStatement> rest, boolean unit) {
-      return make.at(pos).Return(bind(pos, pos, first, implicit(fresh()), block(rest, unit)));
+    private JCStatement then(JCStatement at, int pos, JCExpression first, List<JCStatement> rest, boolean unit) {
+      return make.at(pos).Return(bind(at, pos, pos, first, implicit(fresh()), block(rest, unit)));
     }
 
     /** The programs asked, each bound around those after it, and around the statements. */
-    private List<JCStatement> chain(Hoist hoist, List<JCStatement> statements) {
+    private List<JCStatement> chain(JCStatement at, Hoist hoist, List<JCStatement> statements) {
       for (int i = hoist.found.size() - 1; i >= 0; i--) {
         Bound bound = hoist.found.get(i);
         statements = List.of(make.at(bound.word).Return(
-            bind(bound.word, bound.paren, bound.program, bound.as, statements)));
+            bind(at, bound.word, bound.paren, bound.program, bound.as, statements)));
       }
       return statements;
     }
 
-    private JCExpression bind(int pos, int lambdaPos, JCExpression first, JCVariableDecl as, List<JCStatement> then) {
-      JCExpression next = lambda(lambdaPos, List.of(as), then);
+    private JCExpression bind(JCStatement at, int pos, int lambdaPos, JCExpression first, JCVariableDecl as,
+                              List<JCStatement> then) {
+      JCExpression next = closure(at, lambdaPos, List.of(as), then);
       return row == null ? call(pos, "okay.tiny.direct.Do.bind", first, next)
           : call(pos, "okay.tiny.direct.Do.bindIn", make.at(pos).Ident(row), first, next);
+    }
+
+    // ---- what changes: copies for functions, parameters for loops and joins
+
+    /**
+     * A function of what follows, made at `at`. A variable that changes, declared before it and used in it, is not
+     * captured: a copy is made just before the statement (pending), and the function begins with a variable of its
+     * own of that copy, which it may change. So each time the function is applied — a rest gone on with twice — its
+     * variables are its own.
+     */
+    private JCExpression closure(JCStatement at, int pos, List<JCVariableDecl> parameters, List<JCStatement> body) {
+      Set<Name> taken = new HashSet<>();
+      for (JCVariableDecl parameter : parameters) taken.add(parameter.name);
+      Set<Name> free = used(body);
+      free.retainAll(changing);
+      free.retainAll(scope(at));
+      free.removeAll(declared(body));
+      free.removeAll(taken);
+      if (free.isEmpty()) return lambda(pos, parameters, body);
+      Map<Name, Name> own = new HashMap<>();
+      ListBuffer<JCStatement> start = new ListBuffer<>();
+      for (Name local : sorted(free)) {
+        JCExpression copied = type(local, at), owned = type(local, at);
+        if (copied == null) return lambda(pos, parameters, body);                // refused, and said
+        Name copy = fresh(), mine = fresh();
+        make.at(at.pos);
+        pending.add(make.VarDef(make.Modifiers(Flags.FINAL), copy, copied, make.Ident(local)));
+        start.add(make.VarDef(make.Modifiers(0), mine, owned, make.Ident(copy)));
+        own.put(local, mine);
+      }
+      rename(body, own);
+      return lambda(pos, parameters, start.toList().appendList(body));
+    }
+
+    /** The variables that change, declared before `at`, that these use: in the order of their names. */
+    private List<Name> state(JCStatement at, List<? extends JCTree> trees) {
+      Set<Name> state = new HashSet<>();
+      for (JCTree tree : trees) state.addAll(used(tree));
+      state.retainAll(changing);
+      state.retainAll(scope(at));
+      return sorted(state);
+    }
+
+    /** What is made inside it is in a scope of these, too: the parameters of a method made here. */
+    private List<JCStatement> within(JCStatement at, List<Name> parameters,
+                                     java.util.function.Supplier<List<JCStatement>> made) {
+      Set<Name> scope = new HashSet<>(scope(at));
+      scope.addAll(parameters);
+      this.made.push(scope);
+      try {
+        return made.get();
+      } finally {
+        this.made.pop();
+      }
+    }
+
+    /** A class of these methods, made here, and its one object: the name of that. */
+    private Name join(JCStatement at, List<JCTree> methods, ListBuffer<JCStatement> out) {
+      make.at(at.pos);
+      Name type = names.fromString("$Join" + ++fresh), object = fresh();
+      out.add(make.ClassDef(make.Modifiers(Flags.FINAL), type, List.nil(), null, List.nil(), methods));
+      out.add(make.VarDef(make.Modifiers(Flags.FINAL), object, make.Ident(type),
+          make.NewClass(null, List.nil(), make.Ident(type), List.nil(), null)));
+      return object;
+    }
+
+    /** A method that gives what the method being rewritten gives, of these variables, as parameters. */
+    private JCMethodDecl method(JCStatement at, Name name, List<Name> parameters, List<JCStatement> body) {
+      ListBuffer<JCVariableDecl> declared = new ListBuffer<>();
+      for (Name parameter : parameters) {
+        JCExpression type = type(parameter, at);
+        make.at(at.pos);
+        declared.add(make.VarDef(make.Modifiers(Flags.PARAMETER), parameter,
+            type != null ? type : name("java.lang.Object"), null));
+      }
+      make.at(at.pos);
+      return make.MethodDef(make.Modifiers(0), name, new TreeCopier<Void>(make).copy(method.restype), List.nil(),
+          declared.toList(), List.nil(), make.Block(0, body), null);
+    }
+
+    /** return object.method(variables); — or, inside the class, method(variables). */
+    private JCStatement goes(Name object, Name method, List<Name> variables, int pos) {
+      make.at(pos);
+      ListBuffer<JCExpression> arguments = new ListBuffer<>();
+      for (Name variable : variables) arguments.add(make.Ident(variable));
+      JCExpression called = object == null ? make.Ident(method) : make.Select(make.Ident(object), method);
+      return make.Return(make.Apply(List.nil(), called, arguments.toList()));
+    }
+
+    /**
+     * A loop that has a $ — while, do, for — as a class of four methods, each of every variable the loop changes or
+     * uses that changes: go (the condition, then the body), next (the step, then later), later (go, put off: a turn
+     * takes no stack), after (what follows the loop). A break is a call of after, a continue of next.
+     */
+    private List<JCStatement> loop(JCStatement loop, List<JCStatement> init, JCExpression cond, List<JCStatement> body,
+                                   List<JCStatement> step, boolean first, List<JCStatement> rest, boolean unit) {
+      if (labelled(body)) return refuse(loop, "a labelled break or continue in a loop that has a $");
+      Set<Name> inner = declared(init);
+      ListBuffer<JCTree> parts = new ListBuffer<>();
+      parts.addAll(init);
+      if (cond != null) parts.add(cond);
+      parts.addAll(body);
+      parts.addAll(step);
+      parts.addAll(rest);
+      Set<Name> outside = new HashSet<>(scope(loop));
+      Set<Name> both = new HashSet<>(outside);
+      both.addAll(inner);
+      Set<Name> carried = new HashSet<>();
+      for (JCTree part : parts) carried.addAll(used(part));
+      carried.retainAll(changing);
+      carried.retainAll(both);
+      List<Name> turn = sorted(carried);                                // what go, next and later take
+      List<Name> after = state(loop, List.from(rest));                  // what after takes
+      JCExpression bare = cond == null ? null : com.sun.tools.javac.tree.TreeInfo.skipParens(cond);
+      boolean forever = bare == null || bare instanceof JCLiteral literal && Boolean.TRUE.equals(literal.value);
+      boolean leaves = !forever || breaks(body);
+      if (!leaves && rest.nonEmpty()) return refuse(rest.head, "this follows a loop that never ends");
+      int n = ++fresh;
+      Name go = names.fromString("$go" + n), next = names.fromString("$next" + n);
+      Name later = names.fromString("$later" + n), done = names.fromString("$after" + n);
+      body = jumps(body, () -> goes(null, done, after, loop.pos), () -> goes(null, next, turn, loop.pos));
+      ListBuffer<JCStatement> going = new ListBuffer<>();
+      if (!first && !forever) going.add(unless(cond, goes(null, done, after, loop.pos), loop.pos));
+      going.addAll(body);
+      if (completes(body)) going.add(goes(null, next, turn, loop.pos));
+      ListBuffer<JCStatement> stepping = new ListBuffer<>();
+      stepping.addAll(step);
+      if (first && !forever) stepping.add(unless(cond, goes(null, done, after, loop.pos), loop.pos));
+      stepping.add(goes(null, later, turn, loop.pos));
+      List<JCStatement> goBody = within(loop, turn, () -> block(outer(going.toList()), false));
+      List<JCStatement> nextBody = within(loop, turn, () -> block(outer(stepping.toList()), false));
+      make.at(loop.pos);
+      JCStatement put = make.Return(call(loop.pos, "okay.tiny.Fx.defer",
+          lambda(loop.pos + 1, List.nil(), List.of(goes(null, go, turn, loop.pos)))));
+      ListBuffer<JCTree> methods = new ListBuffer<>();
+      methods.add(method(loop, go, turn, goBody));
+      methods.add(method(loop, next, turn, nextBody));
+      methods.add(method(loop, later, turn, List.of(put)));
+      if (leaves) methods.add(method(loop, done, after, within(loop, after, () -> block(outer(rest), unit))));
+      ListBuffer<JCStatement> out = new ListBuffer<>();
+      out.addAll(init);
+      Name object = join(loop, methods.toList(), out);
+      out.add(goes(object, go, turn, loop.pos));
+      return List.of(make.at(loop.pos).Block(0, block(out.toList(), unit)));
+    }
+
+    /** if (!(cond)) then */
+    private JCStatement unless(JCExpression cond, JCStatement then, int pos) {
+      make.at(pos);
+      return make.If(make.Unary(JCTree.Tag.NOT, make.Parens(cond)), then, null);
+    }
+
+    /**
+     * A for-each that leaves the loop, or changes what was declared before it: a loop over a copy of the items, by
+     * their index — a rest gone on with twice goes on from where it was, each time, not from where an iterator
+     * shared by both has got to.
+     */
+    private List<JCStatement> each(JCEnhancedForLoop loop, List<JCStatement> rest, boolean unit) {
+      JCVariableDecl item = loop.var;
+      if (item.vartype == null || item.declaredUsingVar()) {
+        return refuse(loop, "a for-each that has a $ and is rewritten as a loop: write the type of " + item.name);
+      }
+      JCExpression element = item.vartype instanceof JCPrimitiveTypeTree primitive
+          ? name("java.lang." + box(primitive.typetag)) : new TreeCopier<Void>(make).copy(item.vartype);
+      Name all = fresh(), index = fresh(), one = fresh();
+      changing.add(index);
+      typeOf.put(index, make.TypeIdent(TypeTag.INT));
+      make.at(loop.pos);
+      JCExpression list = make.TypeApply(name("java.util.List"), List.of(element));
+      JCExpression made = make.NewClass(null, List.nil(),
+          make.TypeApply(name("java.util.ArrayList"), List.nil()), List.nil(), null);
+      JCStatement copy = make.ForeachLoop(make.VarDef(make.Modifiers(0), one,
+              new TreeCopier<Void>(make).copy(element), null), loop.expr,
+          make.Exec(make.Apply(List.nil(), make.Select(make.Ident(all), names.fromString("add")),
+              List.of(make.Ident(one)))));
+      List<JCStatement> init = List.of(
+          make.VarDef(make.Modifiers(Flags.FINAL), all, list, made), copy,
+          make.VarDef(make.Modifiers(0), index, make.TypeIdent(TypeTag.INT), make.Literal(TypeTag.INT, 0)));
+      JCExpression cond = make.Binary(JCTree.Tag.LT, make.Ident(index),
+          make.Apply(List.nil(), make.Select(make.Ident(all), names.fromString("size")), List.nil()));
+      item.init = make.Apply(List.nil(), make.Select(make.Ident(all), names.fromString("get")),
+          List.of(make.Ident(index)));
+      List<JCStatement> body = statements(loop.body).prepend(item);
+      List<JCStatement> step = List.of(make.Exec(make.Unary(JCTree.Tag.POSTINC, make.Ident(index))));
+      Set<Name> scope = new HashSet<>(scope(loop));
+      scope.add(all);
+      visible.put(item, scope);
+      return loop(loop, init, cond, body, step, false, rest, unit);
+    }
+
+    /**
+     * A switch that has a $ in a case: as an if, each case a branch, and what follows it a method of what changes,
+     * which each case that does not end the method calls; a break is that call. A case may not fall into the next.
+     */
+    private List<JCStatement> choice(JCSwitch chosen, List<JCStatement> rest, boolean unit) {
+      Hoist hoist = new Hoist();
+      chosen.selector = hoist.translate(chosen.selector);
+      if (hoist.refused) return null;
+      boolean any = false;
+      for (JCCase each : chosen.cases) any |= asks(each);
+      if (!any) return chain(chosen, hoist, block(rest.prepend(chosen), unit));   // only what it chooses by
+      boolean defaulted = false, goesOn = false;
+      for (List<JCCase> at = chosen.cases; at.nonEmpty(); at = at.tail) {
+        JCCase each = at.head;
+        for (JCTree label : each.labels) defaulted |= label instanceof JCDefaultCaseLabel;
+        List<JCStatement> stats = each.caseKind == CaseTree.CaseKind.RULE ? statements((JCStatement) each.body)
+            : each.stats;
+        if (labelled(stats)) return refuse(each, "a labelled break or continue in a switch that has a $");
+        boolean falls = stats.nonEmpty() && !(stats.last() instanceof JCBreak) && completes(stats);
+        if (each.caseKind == CaseTree.CaseKind.STATEMENT && falls && at.tail.nonEmpty()) {
+          return refuse(each, "a case that falls into the next, in a switch that has a $: end it with a break");
+        }
+        goesOn |= completes(stats) || breaks(stats);
+      }
+      goesOn |= !defaulted;
+      List<Name> after = state(chosen, List.from(rest));
+      ListBuffer<JCStatement> out = new ListBuffer<>();
+      Name done = names.fromString("$after" + ++fresh);
+      Name join = null;
+      if (goesOn) {
+        List<JCStatement> follows = within(chosen, after, () -> block(outer(rest), unit));
+        join = join(chosen, List.of(method(chosen, done, after, follows)), out);
+      }
+      Name object = join;
+      ListBuffer<JCCase> cases = new ListBuffer<>();
+      for (JCCase each : chosen.cases) {
+        List<JCStatement> stats = each.caseKind == CaseTree.CaseKind.RULE ? statements((JCStatement) each.body)
+            : each.stats;
+        stats = jumps(stats, () -> goes(object, done, after, chosen.pos), null);
+        if (completes(stats) && (each.caseKind == CaseTree.CaseKind.RULE || stats.nonEmpty())) {
+          stats = stats.append(goes(object, done, after, chosen.pos));
+        }
+        List<JCStatement> rewritten = stats.isEmpty() ? stats : block(stats, unit);
+        if (each.caseKind == CaseTree.CaseKind.RULE) {
+          JCBlock body = make.at(each.pos).Block(0, rewritten);
+          each.stats = List.of(body);
+          each.body = body;
+        } else {
+          each.stats = rewritten;
+        }
+        cases.add(each);
+      }
+      if (!defaulted) {
+        CaseTree.CaseKind kind = chosen.cases.head.caseKind;
+        make.at(chosen.pos);
+        List<JCStatement> otherwise = List.of(goes(object, done, after, chosen.pos));
+        JCBlock body = make.Block(0, otherwise);
+        cases.add(kind == CaseTree.CaseKind.RULE
+            ? make.Case(kind, List.of(make.DefaultCaseLabel()), null, List.of(body), body)
+            : make.Case(kind, List.of(make.DefaultCaseLabel()), null, otherwise, null));
+      }
+      chosen.cases = cases.toList();
+      out.add(chosen);
+      return chain(chosen, hoist, out.toList());
     }
 
     /**
@@ -412,6 +744,268 @@ public final class Plugin implements com.sun.source.util.Plugin {
       }
     }
 
+    // ---- the method's locals: which change, their types, and which are in scope before each statement
+
+    private void locals(JCMethodDecl method) {
+      changing = new HashSet<>();
+      typeOf = new HashMap<>();
+      ambiguous = new HashSet<>();
+      declaredAt = new HashMap<>();
+      visible = new IdentityHashMap<>();
+      Set<Name> parameters = new HashSet<>();
+      for (JCVariableDecl parameter : method.params) {
+        typed(parameter);
+        parameters.add(parameter.name);
+      }
+      new OfTheMethod() {
+        @Override public void visitVarDef(JCVariableDecl local) { typed(local); super.visitVarDef(local); }
+      }.scan(method.body);
+      changing = assigned(List.of(method.body));
+      scopes(method.body.stats, parameters);
+    }
+
+    private void typed(JCVariableDecl local) {
+      declaredAt.putIfAbsent(local.name, local);
+      JCExpression type = local.vartype == null || local.declaredUsingVar() ? null : local.vartype;
+      if (typeOf.containsKey(local.name)) {
+        JCExpression known = typeOf.get(local.name);
+        if (known == null || type == null || !known.toString().equals(type.toString())) ambiguous.add(local.name);
+      } else {
+        typeOf.put(local.name, type);
+      }
+    }
+
+    private void scopes(List<JCStatement> statements, Set<Name> outside) {
+      Set<Name> scope = new HashSet<>(outside);
+      for (JCStatement statement : statements) {
+        scopes(statement, scope);
+        if (statement instanceof JCVariableDecl local) scope.add(local.name);
+      }
+    }
+
+    private void scopes(JCStatement statement, Set<Name> scope) {
+      if (statement == null) return;
+      visible.put(statement, new HashSet<>(scope));
+      Set<Name> inner = new HashSet<>(scope);
+      switch (statement) {
+        case JCBlock block -> scopes(block.stats, scope);
+        case JCIf branch -> { scopes(branch.thenpart, scope); scopes(branch.elsepart, scope); }
+        case JCWhileLoop loop -> scopes(loop.body, scope);
+        case JCDoWhileLoop loop -> scopes(loop.body, scope);
+        case JCForLoop loop -> {
+          for (JCStatement first : loop.init) {
+            scopes(first, inner);
+            if (first instanceof JCVariableDecl local) inner.add(local.name);
+          }
+          scopes(loop.body, inner);
+        }
+        case JCEnhancedForLoop loop -> { inner.add(loop.var.name); scopes(loop.body, inner); }
+        case JCLabeledStatement labelled -> scopes(labelled.body, scope);
+        case JCTry attempt -> {
+          scopes(attempt.body, scope);
+          for (JCCatch caught : attempt.catchers) {
+            Set<Name> with = new HashSet<>(scope);
+            with.add(caught.param.name);
+            scopes(caught.body, with);
+          }
+          scopes(attempt.finalizer, scope);
+        }
+        case JCSwitch chosen -> {
+          for (JCCase each : chosen.cases) {
+            if (each.caseKind == CaseTree.CaseKind.RULE) {
+              if (each.body instanceof JCStatement body) scopes(body, scope);
+            } else {
+              for (JCStatement one : each.stats) {                      // the cases of a switch: one block
+                scopes(one, inner);
+                if (one instanceof JCVariableDecl local) inner.add(local.name);
+              }
+            }
+          }
+        }
+        default -> { }
+      }
+    }
+
+    /** The locals in scope before this statement; for one made here, those of what it was made in. */
+    private Set<Name> scope(JCStatement at) {
+      Set<Name> scope = visible.get(at);
+      return scope != null ? scope : made.isEmpty() ? Set.of() : made.peek();
+    }
+
+    /** A local's type, as written, to be put anew; none where it cannot be said, and that is said. */
+    private JCExpression type(Name local, JCTree at) {
+      if (ambiguous.contains(local)) {
+        refuse(at, "two locals named " + local + " have different types, and one changes across a $: rename one");
+        return null;
+      }
+      JCExpression type = typeOf.get(local);
+      if (type == null) {
+        refuse(declaredAt.containsKey(local) ? declaredAt.get(local) : at,
+            local + " changes across a $ and is declared with var: write its type");
+        return null;
+      }
+      return new TreeCopier<Void>(make).copy(type);
+    }
+
+    /** The names these use, as variables: not the names of methods called, not inside a class. */
+    private static Set<Name> used(JCTree tree) {
+      Set<Name> used = new HashSet<>();
+      new TreeScanner() {
+        @Override public void visitIdent(JCIdent name) { used.add(name.name); }
+        @Override public void visitApply(JCMethodInvocation call) {
+          if (!(call.meth instanceof JCIdent)) scan(call.meth);
+          scan(call.args);
+        }
+        @Override public void visitClassDef(JCClassDecl inner) {}
+      }.scan(tree);
+      return used;
+    }
+
+    private static Set<Name> used(List<? extends JCTree> trees) {
+      Set<Name> used = new HashSet<>();
+      for (JCTree tree : trees) used.addAll(used(tree));
+      return used;
+    }
+
+    /** The locals these declare, not inside a class. */
+    private static Set<Name> declared(List<? extends JCTree> trees) {
+      Set<Name> declared = new HashSet<>();
+      new TreeScanner() {
+        @Override public void visitVarDef(JCVariableDecl local) { declared.add(local.name); super.visitVarDef(local); }
+        @Override public void visitClassDef(JCClassDecl inner) {}
+      }.scan(trees);
+      return declared;
+    }
+
+    /** The variables these assign, or ++ or --: not inside a lambda or a class, whose are their own. */
+    private static Set<Name> assigned(List<? extends JCTree> trees) {
+      Set<Name> assigned = new HashSet<>();
+      new OfTheMethod() {
+        @Override public void visitAssign(JCAssign assign) {
+          if (assign.lhs instanceof JCIdent target) assigned.add(target.name);
+          super.visitAssign(assign);
+        }
+        @Override public void visitAssignop(JCAssignOp assign) {
+          if (assign.lhs instanceof JCIdent target) assigned.add(target.name);
+          super.visitAssignop(assign);
+        }
+        @Override public void visitUnary(JCUnary unary) {
+          switch (unary.getTag()) {
+            case PREINC, PREDEC, POSTINC, POSTDEC -> {
+              if (unary.arg instanceof JCIdent target) assigned.add(target.name);
+            }
+            default -> { }
+          }
+          super.visitUnary(unary);
+        }
+      }.scan(trees);
+      return assigned;
+    }
+
+    private static List<Name> sorted(Set<Name> names) {
+      ArrayList<Name> sorted = new ArrayList<>(names);
+      sorted.sort(java.util.Comparator.comparing(Name::toString));
+      return List.from(sorted);
+    }
+
+    /** These variables named anew, where they are used: the trees are changed in place. */
+    private static void rename(List<JCStatement> trees, Map<Name, Name> renamed) {
+      new TreeScanner() {
+        @Override public void visitIdent(JCIdent name) {
+          Name own = renamed.get(name.name);
+          if (own != null) name.name = own;
+        }
+        @Override public void visitApply(JCMethodInvocation call) {
+          if (!(call.meth instanceof JCIdent)) scan(call.meth);
+          scan(call.typeargs);
+          scan(call.args);
+        }
+        @Override public void visitClassDef(JCClassDecl inner) {}
+      }.scan(trees);
+    }
+
+    /**
+     * The statements with every break of this loop or switch, and every continue of this loop, made what is said:
+     * not those of a loop or a switch inside, of a lambda or of a class.
+     */
+    private static List<JCStatement> jumps(List<JCStatement> statements, java.util.function.Supplier<JCStatement> broken,
+                                          java.util.function.Supplier<JCStatement> continued) {
+      TreeTranslator translator = new TreeTranslator() {
+        int loops, switches;
+        @Override public void visitBreak(JCBreak left) {
+          result = left.label == null && loops + switches == 0 ? broken.get() : left;
+        }
+        @Override public void visitContinue(JCContinue left) {
+          result = continued != null && left.label == null && loops == 0 ? continued.get() : left;
+        }
+        @Override public void visitWhileLoop(JCWhileLoop loop) { loops++; super.visitWhileLoop(loop); loops--; }
+        @Override public void visitDoLoop(JCDoWhileLoop loop) { loops++; super.visitDoLoop(loop); loops--; }
+        @Override public void visitForLoop(JCForLoop loop) { loops++; super.visitForLoop(loop); loops--; }
+        @Override public void visitForeachLoop(JCEnhancedForLoop loop) {
+          loops++;
+          super.visitForeachLoop(loop);
+          loops--;
+        }
+        @Override public void visitSwitch(JCSwitch chosen) { switches++; super.visitSwitch(chosen); switches--; }
+        @Override public void visitSwitchExpression(JCSwitchExpression chosen) {
+          switches++;
+          super.visitSwitchExpression(chosen);
+          switches--;
+        }
+        @Override public void visitLambda(JCLambda lambda) { result = lambda; }
+        @Override public void visitClassDef(JCClassDecl inner) { result = inner; }
+      };
+      return translator.translate(statements);
+    }
+
+    /** Has a break of this loop or switch: not of one inside it, of a lambda or of a class. */
+    private static boolean breaks(List<JCStatement> statements) {
+      boolean[] found = {false};
+      new OfTheMethod() {
+        int loops, switches;
+        @Override public void visitBreak(JCBreak left) { found[0] |= left.label == null && loops + switches == 0; }
+        @Override public void visitWhileLoop(JCWhileLoop loop) { loops++; super.visitWhileLoop(loop); loops--; }
+        @Override public void visitDoLoop(JCDoWhileLoop loop) { loops++; super.visitDoLoop(loop); loops--; }
+        @Override public void visitForLoop(JCForLoop loop) { loops++; super.visitForLoop(loop); loops--; }
+        @Override public void visitForeachLoop(JCEnhancedForLoop loop) {
+          loops++;
+          super.visitForeachLoop(loop);
+          loops--;
+        }
+        @Override public void visitSwitch(JCSwitch chosen) { switches++; super.visitSwitch(chosen); switches--; }
+        @Override public void visitSwitchExpression(JCSwitchExpression chosen) {
+          switches++;
+          super.visitSwitchExpression(chosen);
+          switches--;
+        }
+      }.scan(statements);
+      return found[0];
+    }
+
+    /** Has a break or a continue with a label. */
+    private static boolean labelled(List<JCStatement> statements) {
+      boolean[] found = {false};
+      new OfTheMethod() {
+        @Override public void visitBreak(JCBreak left) { found[0] |= left.label != null; }
+        @Override public void visitContinue(JCContinue left) { found[0] |= left.label != null; }
+      }.scan(statements);
+      return found[0];
+    }
+
+    /**
+     * Statements moved into a method of a class made here: there `this` would be that class's object, so it is said
+     * as the class the method being rewritten is in — Outer.this.
+     */
+    private List<JCStatement> outer(List<JCStatement> statements) {
+      if (owner == null) return statements;
+      return new TreeTranslator() {
+        @Override public void visitIdent(JCIdent name) {
+          result = name.name == names._this ? make.at(name.pos).Select(make.Ident(owner), names._this) : name;
+        }
+        @Override public void visitClassDef(JCClassDecl inner) { result = inner; }
+      }.translate(statements);
+    }
+
     // ---- what a tree has
 
     private static boolean isAsk(JCMethodInvocation call) {
@@ -525,6 +1119,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
     }
 
     private JCExpression lambda(int pos, List<JCVariableDecl> parameters, List<JCStatement> body) {
+      // javac takes a variable for one of the lambda's own only where it is declared after the lambda begins, by
+      // place in the source: those declared first in its body — copies, a statement's own variable — are put there
+      for (JCStatement statement : body) {
+        if (statement instanceof JCVariableDecl local && local.pos < pos) local.pos = pos;
+      }
       return make.at(pos).Lambda(parameters, make.at(pos).Block(0, body));
     }
 

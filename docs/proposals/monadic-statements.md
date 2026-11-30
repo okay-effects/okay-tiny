@@ -184,16 +184,18 @@ Each statement keeps its line. A stack trace shows the functions of the translat
 ## What the prototype shows
 
 The plugin (`docs/direct.md`) is this translation, from an expression `$(program)` instead of a statement: rules
-1 to 4 and 7, the for-each of rule 6, and the join after an `if` that may end the method, compiled and run by its
-tests. What it refuses, it refuses because it rewrites trees javac has not typed, into lambdas whose captured
-locals must be effectively final — and a compiler need not:
+1 to 7 — every loop with `break` and `continue`, a `switch` statement of rules or of cases, the join after an `if`,
+and locals that change, each function with its own — compiled and run by its tests, among them a handler that
+resumes a rest twice from inside a loop, and a loop of a million turns in 256k of stack. `j`, `loop` and `after`
+are the methods of a class it makes in the body, of the locals as parameters; a for-each that leaves the loop or
+changes a local takes its elements once, as a list, and goes by an index — the plugin's answer to the open question
+of rule 6. What it still refuses, it refuses because it rewrites trees javac has not typed — and a compiler need not:
 
 | The plugin refuses | Because | Here |
 |---|---|---|
-| a local assigned after a `$` | its lambdas capture locals, which must not change | the functions begin with their own locals |
-| a `$` in `while`, `do`, `for (;;)` | a loop over what changes cannot be a chain of such lambdas | rule 5, the locals passed to `loop` |
-| `return`, `break`, `continue` of its for-each | a chain cannot be left from inside | `after(L)` and `back(L)` |
-| a `$` in a `switch` | the plugin rewrites `if` only | a rule is a branch, as in rule 4 |
+| a local declared with `var` that changes across a `$` | its copies are declared with its type, which only attribution knows | the compiler knows every local's type |
+| a labelled `break` or `continue` | it rewrites jumps to the loop they are in | rule 5: to its loop's `after` and `back` |
+| a case that falls into the next | each case is a branch | a fall is the call of the next case's function |
 | a `$` after a call in the same statement (`f(g(), $(p))`) | `p` would be run before `g()` | a binding is a statement: nothing in its statement is before it |
 
 One thing the plugin has that this draft leaves for later: `try { .. $ .. } finally { .. }`, as the library's

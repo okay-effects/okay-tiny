@@ -49,8 +49,11 @@ other program.
 | `T x = $(p); rest` | `bind(p, (T x) -> { rest })` |
 | `$(p); rest` | `bind(p, ignored -> { rest })` |
 | `f($(p), $(q))` in any statement | `bind(p, a -> bind(q, b -> { .. f(a, b) .. }))`: every `$` of a statement first, in the order written |
-| `if (c) { .. $ .. } else { .. } rest` | the `if` as a program, then `rest`; where a branch has a `return`, `rest` is a function made before the `if`, which the branches that go on call |
-| `for (T x : items) { .. $ .. } rest` | `bind(forEach(items, (T x) -> { .. }), ignored -> { rest })` |
+| `if (c) { .. $ .. } else { .. } rest` | the `if` as a program, then `rest`; where a branch has a `return`, or changes a variable `rest` uses, `rest` is a method of the variables that change, which the branches that go on call |
+| `for (T x : items) { .. $ .. } rest` | `bind(forEach(items, (T x) -> { .. }), ignored -> { rest })`; where its body has a `return`, `break` or `continue`, or changes a variable declared before it, a loop as `while`, over a copy of the items by index |
+| `while (c) { .. $ .. } rest`, `do`, `for (init; c; step)` | a class made in the method, of four methods, each of the variables that change: `go` (the condition, the body), `next` (the step), `later` (`defer(() -> go(..))`: a turn takes no stack), `after` (`rest`); a `break` is `return after(..)`, a `continue` `return next(..)` |
+| `switch (s) { case .. -> { .. $ .. } }`, rules or cases | each case a branch, as in an `if`; what follows the `switch` a method of what changes, which a `break` and the end of a case call; a `default` that calls it is added where there is none |
+| a variable that changes, used after a `$` | each function made gets a copy of its own: `final T copy = x;` before it, `T x2 = copy;` at its start, and `x` named `x2` in it — so a rest gone on with twice runs each time with its own |
 | `try { .. $ .. } finally { f } rest` | `bind(ensuring(.., () -> { f }), ignored -> { rest })` |
 | the whole body | `return defer(() -> { .. });` |
 
@@ -64,17 +67,16 @@ that line (`direct/src/test/negative`, checked by `RefusedTest`).
 | A `$` | Why | Write |
 |---|---|---|
 | in a lambda, or a class inside the method | it is not a step of this method | a `@Direct` method of its own; `collect`, `forEach` |
-| in `while`, `do`, `for (;;)`, `switch`, `synchronized` | a loop over what changes cannot be a chain | a for-each, or a method that calls itself in the tail |
-| in a branch of `?:`, on the right of `&&` or <code>&#124;&#124;</code> | it would be run whatever the condition | an `if` |
+| in `synchronized`, or in a labelled statement (`outer: for ..`, `break outer`) | a monitor is held by a thread, and a rest may go on on another; a jump to a label is not rewritten | a method of its own |
+| in a branch of `?:` or of a `switch` expression, on the right of `&&` or <code>&#124;&#124;</code> | it would be run whatever the condition | an `if`, a `switch` statement |
 | after a call, a `new` or an assignment of the same statement: `f(g(), $(p))` | every `$` of a statement is run first, so it would be run before `g()`, which Java runs before it | `var a = g();` on a line of its own |
 | in a `try` with a `catch` or with resources; in a `finally` | an exception is not an effect; what closes asks nothing | `try`-`finally`; a `Fail` effect |
-| with a `return`, `break` or `continue` in its for-each | the loop cannot be left from inside a chain | a method that calls itself |
+| in a `try`-`finally` that changes a variable used after it | the `try` is a part of its own, closed before what follows | change it after the `try` |
+| in a `case` that falls into the next | each case is a branch | end it with a `break` |
+| with a variable that changes across it declared with `var` | its copies are declared with its type, which the plugin, before javac, does not know | write its type |
 
 And javac's own, of what was written:
 
-- `local variables referenced from a lambda expression must be final or effectively final` — a variable changed
-  after a `$` that was declared before it. What follows a `$` is the body of a function: a variable declared
-  before it cannot change after it. Declare it after the last `$`, or carry it in a `fold`.
 - `method bindIn in class Do cannot be applied to given types … inference variable R has incompatible bounds`
   — an effect the row has not, said at the `$` that asks it; the effect is among the `upper bounds` javac lists.
   It is said there because the plugin gives every step the method's row (the second argument of the `Comp` it
@@ -89,11 +91,19 @@ And javac's own, of what was written:
 - **A bare block `{ .. }` with a `$`** is rewritten as if its braces were not there. So a name the block
   declares would, in what follows it, be the block's — not the field or the other variable of that name. The
   plugin refuses that at the block, and says which name: give one of the two another.
-- **After an `if` that may end the method**, what follows is written once, as a function the branches that go
-  on call: a name a branch declares is its own, as in Java, and many such `if`s one after another cost no more
-  than they are.
-- **In a for-each with a `$`**, a `break` or a `continue` of a loop inside it, and a `break` of a `switch`
-  inside it, are their own and stay; one of the for-each itself, like a `return`, is refused.
+- **After an `if` that may end the method**, or changes what follows it uses, what follows is written once, as
+  a method the branches that go on call: a name a branch declares is its own, as in Java, and many such `if`s one
+  after another cost no more than they are.
+- **Variables change as in Java**, across a `$`, in a loop, in a branch: each function made of what follows a
+  `$` begins with copies of its own of those it changes, and a loop or a join takes them as parameters. So a
+  handler that goes on with a rest twice — inside a loop too — gives each way its own (`DirectTest.everyWayThroughALoop`).
+- **A loop with a `$` takes no stack**: a turn ends in `defer`, a step of the machine (a million turns run in
+  256k of stack, `DirectTest.aWhileTakesNoStack`). A `break` or `continue` of a loop or `switch` inside it is that
+  one's; a `return` ends the method, as in Java.
+- **`this` in what is moved into a method of its own** — a loop, what follows a join — is written `Outer.this`
+  by the plugin, so it is still the method's object.
+- **To see what the plugin wrote**, compile with the environment variable `OKAY_DIRECT_SHOW` set: each rewritten
+  method is printed.
 - **Called without the plugin**, `$` throws and says so.
 
 ## Using it

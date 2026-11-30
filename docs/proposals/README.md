@@ -69,7 +69,7 @@ static <R extends Bank & Time> Comp<List<Receipt>, R> payAll(String from, Map<St
       <- move(from, e.getKey(), e.getValue());
       long at <- now();
       paid.add(new Receipt(from, e.getKey(), e.getValue(), at));
-      total += e.getValue();                       // a local changed after a binding: the plugin refuses it
+      total += e.getValue();                       // a local changed after a binding, as in any method
     }
   }
   return Comp.pure(paid);
@@ -91,5 +91,5 @@ static <R extends Bank & Time> Comp<List<Receipt>, R> payAll(String from, Map<St
 ## What these drafts were checked against
 
 Every "today" example is compiled by javac 21 and run; every "does not compile" is javac 26's own message, quoted.
-The second draft's translation is the plugin's (`direct/`), with the two of its refusals that a compiler need not
-make lifted, and the reasons given there.
+The second draft's translation is the plugin's (`direct/`), with what it still refuses that a compiler need not
+lifted, and the reasons given there.

@@ -122,6 +122,77 @@ class DirectTest {
     assertEquals(List.of("run", "run"), log);
   }
 
+  @Test
+  void aLocalThatChangesAfterADollar() {
+    assertEquals(new Final<>(4, 3 + 4), run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(3))
+        .handle(summed())));
+  }
+
+  /** A while of a million turns, each with a $: 256k of stack, 64m of heap. */
+  @Test
+  void aWhileTakesNoStack() {
+    long n = 1_000_000;
+    assertEquals(new Final<>(n, n * (n - 1) / 2), run(Fx.<Final<Long, Long>>top().handler(Steps.state.from(0L))
+        .handle(counting(n))));
+  }
+
+  @Test
+  void aForWithContinueAndBreakAndADoWhile() {
+    assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
+        run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))
+            .handle(jumping(4))));
+  }
+
+  @Test
+  void aForEachThatLeavesAndAddsUp() {
+    assertEquals(7, run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(5))
+        .handle(firstOver(List.of(1, 2, 7, 9)))).value());
+    assertEquals(-3, run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(5))
+        .handle(firstOver(List.of(1, 2)))).value());
+  }
+
+  Told<String, Integer> chose(int n) {
+    return run(Fx.<Told<String, Integer>>top().handler(Log.emit.told()).handle(chosen(n)));
+  }
+
+  @Test
+  void switchesOfRulesAndOfCases() {
+    assertEquals(new Told<>(List.of("zero"), 10), chose(3));
+    assertEquals(new Told<>(List.of("four"), 5), chose(4));
+    assertEquals(new Told<>(List.of("other", "five"), -5), chose(5));
+  }
+
+  /** A loop's rest gone on with twice: each way has its own path and its own count. */
+  @Test
+  void everyWayThroughALoop() {
+    assertEquals(List.of("LL", "LR", "RL", "RR"), run(Fx.<List<String>>top().handler(all()).handle(walks(2))));
+  }
+
+  @Test
+  void loopsOneInAnotherAndWhatAnIfChanges() {
+    assertEquals(new Told<>(List.of("0:0", "1:0", "1:1", "2:0", "2:1", "2:2", "big"), new Final<>(3, "big 6 4")),
+        run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(0))
+            .handle(nested(3))));
+  }
+
+  @Test
+  void aSwitchOfPatternsAndAnIfInAForEach() {
+    assertEquals(new Told<>(List.of("circle", "over", "over"), 20),
+        run(Fx.<Told<String, Integer>>top().handler(Log.emit.told())
+            .handle(areas(List.of(new Shape.Square(2), new Shape.Circle(3), new Shape.Square(2))))));
+  }
+
+  @Test
+  void everyWayThroughAForEachThatAddsUp() {
+    assertEquals(List.of(3, -1, 1, -3), run(Fx.<List<Integer>>top().handler(all()).handle(signed(List.of(1, 2)))));
+  }
+
+  @Test
+  void thisInALoopIsTheObject() {
+    assertEquals(206, run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(3))
+        .handle(new Counter().added(2))).value());
+  }
+
   /** Without the plugin $ is an ordinary method, and says so. */
   @Test
   void aDollarOutsideADirectMethodSaysSo() {
