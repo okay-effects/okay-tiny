@@ -58,6 +58,22 @@ public final class Fx {
     default <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> f) {
       return new Mapped<A, B, Q>(this, f);
     }
+
+    /**
+     * first.flatMap(next), as a function of both: the protocol of a binding statement (docs/proposals, monadic
+     * statements) — a body whose result type declares static bind and pure is written with them, and the plugin of
+     * direct style writes {@code $} so. Both programs are arguments, so javac infers the first's types from what the
+     * second takes; and each may ask less than the whole, R.
+     */
+    @SuppressWarnings("unchecked")
+    static <X, A, R> Comp<A, R> bind(Comp<X, ? super R> first,
+                                     Function<? super X, ? extends Comp<A, ? super R>> next) {
+      // the function as it is, its row said anew — a row is a phantom: nothing of it is in the value
+      return ((Comp<X, R>) first).flatMap((Function<? super X, ? extends Comp<A, R>>) next);
+    }
+
+    /** A program of a value, which asks nothing: the other half of the protocol, as Fx.pure. */
+    static <A, R> Comp<A, R> pure(A value) { return new Pure<>(value); }
   }
 
   public static <A, R> Comp<A, R> pure(A value) { return new Pure<>(value); }

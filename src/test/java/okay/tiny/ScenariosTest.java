@@ -441,6 +441,15 @@ class ScenariosTest {
     assertEquals(0L, assertTimeout(Duration.ofSeconds(20), () -> run(ScenariosTest.<Object>under(300_000))));
   }
 
+  /** The protocol of a binding statement (docs/proposals): Comp.bind is flatMap, Comp.pure is pure, as functions. */
+  @Test
+  void compBindAndPureAreTheProtocolOfABinding() {
+    Comp<Integer, Object> answer = Comp.bind(Comp.pure(20), twenty -> Comp.pure(twenty + 1));
+    assertEquals(21, run(answer));
+    assertEquals(List.of(1L, 2L), run(Fx.<List<Long>>top().handler(Std.all())
+        .handle(Comp.bind(Std.choose(List.of(0L, 1L)), x -> Comp.pure(x + 1)))));
+  }
+
   static <R extends Std.Choice> Comp<Long, R> chosenUnder(int levels) {
     return levels == 0 ? Std.choose(List.of(1L, 2L)) : defer(() ->
         Fx.<R, Long>row().handler(Given.env.<Long, R>given(1)).handle(ScenariosTest.<R>chosenUnder(levels - 1)));

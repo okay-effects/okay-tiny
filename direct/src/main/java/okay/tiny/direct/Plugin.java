@@ -364,11 +364,41 @@ public final class Plugin implements com.sun.source.util.Plugin {
       return statements;
     }
 
+    /**
+     * The program, then the function of its value: the bind of the type the body gives (protocol), Comp.bind. Where
+     * the method says its row, through Do.bindIn, told it: so what javac refuses of a program is said at its $, and
+     * javac does not infer the row of each bind from the binds around it — a search that, for binds one in another,
+     * grows fast with the depth (the test programs, written with Comp.bind alone, did not compile in ten minutes).
+     */
     private JCExpression bind(JCStatement at, int pos, int lambdaPos, JCExpression first, JCVariableDecl as,
                               List<JCStatement> then) {
       JCExpression next = closure(at, lambdaPos, List.of(as), then);
-      return row == null ? call(pos, "okay.tiny.direct.Do.bind", first, next)
-          : call(pos, "okay.tiny.direct.Do.bindIn", make.at(pos).Ident(row), first, next);
+      if (row == null) {
+        make.at(pos);
+        return make.Apply(List.nil(), make.Select(protocol(), names.fromString("bind")), List.of(first, next));
+      }
+      return call(pos, "okay.tiny.direct.Do.bindIn", make.at(pos).Ident(row), first, next);
+    }
+
+    /**
+     * The class whose static bind and pure a body is written with: that of the type the method gives, as written
+     * there, found by its name — the protocol of a binding statement. In a lambda, whose type is javac's to infer
+     * after this, okay-tiny's own.
+     */
+    private JCExpression protocol() {
+      JCExpression type = restype instanceof JCTypeApply applied ? applied.clazz : restype;
+      if (!(type instanceof JCIdent || type instanceof JCFieldAccess)) return name("okay.tiny.Fx.Comp");
+      // The name as written, put here: at the place being made, not at the method's header — javac knows a call by
+      // where it begins, and every bind and pure of the method would else begin at one place, and be one to it.
+      JCExpression named = new TreeCopier<Void>(make).copy(type);
+      int here = make.pos;
+      new TreeScanner() {
+        @Override public void scan(JCTree tree) {
+          if (tree != null) tree.pos = here;
+          super.scan(tree);
+        }
+      }.scan(named);
+      return named;
     }
 
     // ---- what changes: copies for functions, parameters for loops and joins
@@ -969,7 +999,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
      * The statements with every break of this loop or switch, and every continue of this loop, made what is said:
      * not those of a loop or a switch inside, of a lambda or of a class.
      */
-    private static List<JCStatement> jumps(List<JCStatement> statements, java.util.function.Supplier<JCStatement> broken,
+    private static List<JCStatement> jumps(List<JCStatement> statements,
+                                          java.util.function.Supplier<JCStatement> broken,
                                           java.util.function.Supplier<JCStatement> continued) {
       TreeTranslator translator = new TreeTranslator() {
         int loops, switches;
@@ -1175,7 +1206,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
     }
 
     private JCExpression pureNull() {
-      return make.Apply(List.nil(), name("okay.tiny.Fx.pure"), List.of(make.Literal(TypeTag.BOT, null)));
+      return make.Apply(List.nil(), name("okay.tiny.Fx.pure"),
+          List.of(make.Literal(TypeTag.BOT, null)));
     }
 
     private JCExpression call(int pos, String method, JCExpression... arguments) {

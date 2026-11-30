@@ -98,16 +98,23 @@ static .. pure(a)        // a program of a value, which asks nothing
 ```
 
 They are found by name in `C` and resolved, at each use, by the ordinary rules of method invocation (JLS 15.12)
-— no type of the JDK names them, and no other signature is required. For this library:
+— no type of the JDK names them, and no other signature is required. This library declares them (`Fx.Comp`), and its plugin of direct style writes
+every `$` with `Comp.bind`:
 
 ```java
 public sealed interface Comp<A, R> {
-  static <X, A, R> Comp<A, R> bind(Comp<X, ? super R> m, Function<? super X, ? extends Comp<A, R>> f) {
-    return m.flatMap(f);
-  }
+  static <X, A, R> Comp<A, R> bind(Comp<X, ? super R> first,
+                                   Function<? super X, ? extends Comp<A, ? super R>> next) { .. }   // first.flatMap(next)
   static <A, R> Comp<A, R> pure(A value) { return new Pure<>(value); }
 }
 ```
+
+What the plugin learnt of it: with nothing to tell it the row, javac infers the row of a `bind` from the binds
+around it, and for binds one inside another that search grows fast with the depth — the plugin's own test
+programs, written with `Comp.bind` alone, did not compile in ten minutes. The plugin, before attribution, gives
+each `bind` the method's row as an argument (`Do.bindIn(row, ..)`, which calls `Comp.bind`), and they compile at
+once. A compiler that translates after attribution knows the types of what it binds and writes them: it has no
+such search to make.
 
 For a lambda, `C` is known when the lambda's target is: `fold(items, 0L, (sum, item) -> { long p <- price(item);
 return Comp.pure(sum + p); })` is a monadic lambda body, `C` being `Comp` by `fold`'s parameter, whatever the type

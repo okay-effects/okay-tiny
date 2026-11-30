@@ -24,6 +24,7 @@ Everything `okay.tiny.Fx` and `okay.tiny.Std` have. The [guide](guide.md) explai
 | `perform(op)` | `Comp<A, R>`, `R extends F` | asks `op`, gives its answer |
 | `p.flatMap(a -> q)` | `Comp<B, Q>`, `Q extends R` | `p`, then `q` made of what it gave |
 | `p.map(a -> b)` | `Comp<B, Q>`, `Q extends R` | `p`, then `b` made of what it gave |
+| `Comp.bind(p, a -> q)`, `Comp.pure(a)` | `Comp<B, R>`, `Comp<A, R>` | `p.flatMap(a -> q)` and `pure(a)` as static methods of the type: the protocol of a binding statement (docs/proposals), which the direct-style plugin writes `$` with; `q` may ask less than `R` |
 | `ensuring(part, after)` | `Comp<A, R>` | `part`; `after` is run when it ends, however it ends |
 | `defer(() -> program)` | `Comp<A, R>` | the program, made when it is reached: a call with nothing asked before it, as a step of the machine |
 

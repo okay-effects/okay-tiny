@@ -34,7 +34,8 @@ other program.
 - **The row is checked by javac**, of the chain the plugin wrote: an effect the row has not is an error.
 - **Types are inferred** where a chain has to be told them: `List<Integer> prices = $(collect(lines, ..));`
   needs no `Std.<Line, Integer, R>collect(..)`. The rewritten code gives javac both programs as arguments
-  (`Do.bind`), and it infers the first from what the second takes.
+  (`Comp.bind`, the static bind of the type the method gives; told the method's row, `Do.bindIn`), and it
+  infers the first from what the second takes.
 - **Nothing is run when the program is made**: the whole body is put off (`defer`), so `place(lines)` is a
   value, and running it twice runs the body twice.
 - **The rest after a `$` is a value**, as after any operation: a handler may leave it (nothing after the `$` is
