@@ -75,7 +75,8 @@ import javax.tools.Diagnostic;
  * branches have {@code $}; a switch statement whose cases have; every loop — while, do, for, for-each — with its
  * break and continue; a block; try-finally. A local may change across a {@code $}, as in Java: each function made
  * begins with a copy of its own, and a loop, or what follows an if or a switch, is a method of a class made here,
- * of those locals as parameters. Anywhere else a {@code $} is an error said at its place — it is never left to
+ * of those locals as parameters. A lambda whose body has a {@code $} is a body of its own, rewritten as a method's.
+ * Anywhere else a {@code $} is an error said at its place — it is never left to
  * fail when the program runs.
  */
 public final class Plugin implements com.sun.source.util.Plugin {
@@ -127,6 +128,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private final JCCompilationUnit unit;
     private int fresh;
     private JCMethodDecl method;               // the one being rewritten
+    private JCExpression restype;              // what the body gives; none: a lambda's, which is not known here
     private Name row;                          // the variable that has its row for a type; none: the row is not said
     private Name owner;                        // the class of an instance method; none: static, or no name
     // The method's locals that change after they are declared — assigned, or ++, --: those that a function made
@@ -146,7 +148,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     void method(JCMethodDecl method, JCAnnotation direct) {
       this.method = method;
-      locals(method);
+      restype = null;
+      row = null;
+      lambdas(method.body);                       // a lambda of the method that has a $: a body of its own, first
+      restype = method.restype;
+      locals(method.params, method.body.stats);
       JCTypeApply gives = method.restype instanceof JCTypeApply said && said.arguments.size() == 2 ? said : null;
       row = gives == null ? null : names.fromString("$row");
       List<JCStatement> body = block(method.body.stats, false);
@@ -438,10 +444,20 @@ public final class Plugin implements com.sun.source.util.Plugin {
         declared.add(make.VarDef(make.Modifiers(Flags.PARAMETER), parameter,
             type != null ? type : name("java.lang.Object"), null));
       }
+      JCExpression gives;
+      if (restype != null) {
+        gives = new TreeCopier<Void>(make).copy(restype);
+      } else {                                     // in a lambda: what it gives is javac's to infer, after this
+        if (saidOnce.add(at)) refuse(at, "a loop, a switch, or an if that changes what follows it, with a $, in a"
+            + " lambda: what the lambda gives is not known here. Give it a @Direct method of its own");
+        gives = name("okay.tiny.Fx.Comp");
+      }
       make.at(at.pos);
-      return make.MethodDef(make.Modifiers(0), name, new TreeCopier<Void>(make).copy(method.restype), List.nil(),
+      return make.MethodDef(make.Modifiers(0), name, gives, List.nil(),
           declared.toList(), List.nil(), make.Block(0, body), null);
     }
+
+    private final Set<JCTree> saidOnce = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** return object.method(variables); — or, inside the class, method(variables). */
     private JCStatement goes(Name object, Name method, List<Name> variables, int pos) {
@@ -746,22 +762,47 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     // ---- the method's locals: which change, their types, and which are in scope before each statement
 
-    private void locals(JCMethodDecl method) {
+    private void locals(List<JCVariableDecl> params, List<JCStatement> body) {
       changing = new HashSet<>();
       typeOf = new HashMap<>();
       ambiguous = new HashSet<>();
       declaredAt = new HashMap<>();
       visible = new IdentityHashMap<>();
       Set<Name> parameters = new HashSet<>();
-      for (JCVariableDecl parameter : method.params) {
+      for (JCVariableDecl parameter : params) {
         typed(parameter);
         parameters.add(parameter.name);
       }
       new OfTheMethod() {
         @Override public void visitVarDef(JCVariableDecl local) { typed(local); super.visitVarDef(local); }
-      }.scan(method.body);
-      changing = assigned(List.of(method.body));
-      scopes(method.body.stats, parameters);
+      }.scan(body);
+      changing = assigned(body);
+      scopes(body, parameters);
+    }
+
+    /**
+     * Every lambda of the method whose body has a $, the innermost first: a body of its own, rewritten as a method's
+     * is — what follows each $ the function of its bind, the whole put off — with no row said, and no loop, switch
+     * or join that needs what the lambda gives as a type, which only javac, later, infers.
+     */
+    private void lambdas(JCTree body) {
+      new TreeScanner() {
+        @Override public void visitLambda(JCLambda lambda) {
+          super.visitLambda(lambda);                                      // those inside it first
+          if (asks(lambda.body)) lambda(lambda);
+        }
+        @Override public void visitClassDef(JCClassDecl inner) {}
+      }.scan(body);
+    }
+
+    private void lambda(JCLambda lambda) {
+      List<JCStatement> statements = lambda.body instanceof JCBlock block ? block.stats
+          : List.of(make.at(lambda.body.pos).Return((JCExpression) lambda.body));
+      int at = lambda.body.pos;
+      locals(lambda.params, statements);
+      List<JCStatement> body = block(statements, false);
+      JCExpression whole = call(lambda.pos, "okay.tiny.Fx.defer", lambda(at, List.nil(), body));
+      lambda.body = make.at(at).Block(0, List.of(make.at(lambda.pos).Return(whole)));
     }
 
     private void typed(JCVariableDecl local) {

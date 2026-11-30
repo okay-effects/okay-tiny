@@ -188,6 +188,15 @@ class DirectTest {
   }
 
   @Test
+  void aLambdaWithADollarIsABodyOfItsOwn() {
+    assertEquals((3 * 2 + 10 * 1) + (3 + 10), run(Fx.<Integer>top().handler(stock(left, prices))
+        .handle(priced(List.of(new Line("tea", 2), new Line("cup", 1))))));
+    assertEquals(new Told<>(List.of("over 4"), new Final<>(3, List.of("item 1 at 3", "item 4 at 3"))),
+        run(Fx.<Told<String, Final<Integer, List<String>>>>top().handler(Log.emit.told()).handler(Count.state.from(3))
+            .handle(labels(List.of(1, 4)))));
+  }
+
+  @Test
   void thisInALoopIsTheObject() {
     assertEquals(206, run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(3))
         .handle(new Counter().added(2))).value());

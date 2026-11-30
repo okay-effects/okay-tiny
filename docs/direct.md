@@ -56,6 +56,7 @@ other program.
 | a variable that changes, used after a `$` | each function made gets a copy of its own: `final T copy = x;` before it, `T x2 = copy;` at its start, and `x` named `x2` in it — so a rest gone on with twice runs each time with its own |
 | `try { .. $ .. } finally { f } rest` | `bind(ensuring(.., () -> { f }), ignored -> { rest })` |
 | the whole body | `return defer(() -> { .. });` |
+| a lambda with a `$`: `item -> { .. $ .. return pure(x); }`, or `item -> pure($(p))` | a body of its own, rewritten as a method's, the innermost first: `item -> { return defer(() -> { .. }); }` — a program, so the lambda gives one; the scope of each `$` is the lambda |
 
 A statement with no `$` in it is left as it is — a loop, a `switch`, a `return` inside an `if`.
 
@@ -66,7 +67,9 @@ that line (`direct/src/test/negative`, checked by `RefusedTest`).
 
 | A `$` | Why | Write |
 |---|---|---|
-| in a lambda, or a class inside the method | it is not a step of this method | a `@Direct` method of its own; `collect`, `forEach` |
+| in a class inside the method | it is not a step of this method | a `@Direct` method of its own |
+| in a lambda: a loop, a `switch`, or an `if` that changes what follows it | each is made a method that returns what the lambda gives, and that type javac infers only after the plugin | a `@Direct` method of its own, called in the lambda |
+| in a lambda that must give something other than a program (`mapToInt(x -> x + $(p))`) | a lambda with a `$` gives a program; javac says `bad return type in lambda expression` | a `@Direct` method, `collect`, `forEach` |
 | in `synchronized`, or in a labelled statement (`outer: for ..`, `break outer`) | a monitor is held by a thread, and a rest may go on on another; a jump to a label is not rewritten | a method of its own |
 | in a branch of `?:` or of a `switch` expression, on the right of `&&` or <code>&#124;&#124;</code> | it would be run whatever the condition | an `if`, a `switch` statement |
 | after a call, a `new` or an assignment of the same statement: `f(g(), $(p))` | every `$` of a statement is run first, so it would be run before `g()`, which Java runs before it | `var a = g();` on a line of its own |

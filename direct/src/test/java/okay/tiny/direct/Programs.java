@@ -301,6 +301,31 @@ final class Programs {
     return pure(total);
   }
 
+  /** A lambda with a $ is a body of its own, as a method's: a block, or one expression. */
+  @Direct
+  static <R extends Stock> Comp<Integer, R> priced(List<Line> lines) {
+    List<Integer> each = $(collect(lines, line -> {
+      Integer price = $(perform(new Stock.Price(line.sku())));
+      return pure(price * line.qty());
+    }));
+    List<Integer> once = $(collect(lines, line -> pure($(perform(new Stock.Price(line.sku()))))));
+    int sum = 0;
+    for (int i = 0; i < each.size(); i++) sum += each.get(i) + once.get(i);
+    return pure(sum);
+  }
+
+  /** In a lambda: an if, a local that changes after a $; the method itself has no $ of its own. */
+  @Direct
+  static <R extends Count & Log> Comp<List<String>, R> labels(List<Integer> items) {
+    return collect(items, item -> {
+      String label = "item " + item;
+      Integer now = $(Count.state.get());
+      if (item > now) $(Log.emit.tell("over " + item));
+      label += " at " + now;
+      return pure(label);
+    });
+  }
+
   /** this, in what is moved into a method of its own, is still the object of the method. */
   static final class Counter {
     final int base = 100;
