@@ -71,13 +71,13 @@ that line (`direct/src/test/negative`, checked by `RefusedTest`).
 | in a class inside the method | it is not a step of this method | a `@Direct` method of its own |
 | in a lambda: a loop, a `switch`, or an `if` that changes what follows it | each is made a method that returns what the lambda gives, and that type javac infers only after the plugin | a `@Direct` method of its own, called in the lambda |
 | in a lambda that must give something other than a program (`mapToInt(x -> x + $(p))`) | a lambda with a `$` gives a program; javac says `bad return type in lambda expression` | a `@Direct` method, `collect`, `forEach` |
-| in `synchronized`, or in a labelled statement (`outer: for ..`, `break outer`) | a monitor is held by a thread, and a rest may go on on another; a jump to a label is not rewritten | a method of its own |
+| in `synchronized`, or in a labelled statement that is not a loop (`found: { .. break found; }`); a `break` or `continue` of a label outside the loops rewritten | a monitor is held by a thread, and a rest may go on on another; a jump out of the methods a loop is made into is not rewritten | a method of its own; a label of a loop, which is |
 | in a branch of `?:` or of a `switch` expression, on the right of `&&` or <code>&#124;&#124;</code> | it would be run whatever the condition | an `if`, a `switch` statement |
 | after a call, a `new` or an assignment of the same statement: `f(g(), $(p))` | every `$` of a statement is run first, so it would be run before `g()`, which Java runs before it | `var a = g();` on a line of its own |
 | in a `try` with a `catch` or with resources; in a `finally` | an exception is not an effect; what closes asks nothing | `try`-`finally`; a `Fail` effect |
 | in a `try`-`finally` that changes a variable used after it | the `try` is a part of its own, closed before what follows | change it after the `try` |
 | in a `case` that falls into the next | each case is a branch | end it with a `break` |
-| with a variable that changes across it declared with `var` | its copies are declared with its type, which the plugin, before javac, does not know | write its type |
+| with a variable declared with `var` that a loop, or what follows an `if` or a `switch` with a `$`, changes | these are made methods of what changes, whose parameters are declared with their types, which the plugin, before javac, does not know (a copy for a function is declared `var`, and needs none) | write its type |
 
 And javac's own, of what was written:
 

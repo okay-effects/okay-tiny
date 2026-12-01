@@ -197,6 +197,13 @@ class DirectTest {
   }
 
   @Test
+  void aVarThatChangesAndJumpsByLabel() {
+    assertEquals(new Final<>(3, 6), run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(3)).handle(varied())));
+    assertEquals("00 10 11 20 21", run(Fx.<Final<Integer, String>>top().handler(Count.state.from(3))
+        .handle(labelled(3))).value());
+  }
+
+  @Test
   void thisInALoopIsTheObject() {
     assertEquals(206, run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(3))
         .handle(new Counter().added(2))).value());

@@ -326,6 +326,32 @@ final class Programs {
     });
   }
 
+  /** A local declared with var that changes across a $. */
+  @Direct
+  static <R extends Count> Comp<Integer, R> varied() {
+    var sum = 0;
+    Integer now = $(Count.state.get());
+    sum += now;
+    sum += $(Count.state.get());
+    return pure(sum);
+  }
+
+  /** A continue and a break of the outer loop, from a loop inside it, both with a $. */
+  @Direct
+  static <R extends Count> Comp<String, R> labelled(int n) {
+    String seen = "";
+    outer:
+    for (int i = 0; i < n; i++) {
+      for (int j = 0; j < n; j++) {
+        int got = $(Count.state.get());
+        if (j > i) continue outer;
+        if (got + i + j > 6) break outer;
+        seen += i + "" + j + " ";
+      }
+    }
+    return pure(seen.trim());
+  }
+
   /** this, in what is moved into a method of its own, is still the object of the method. */
   static final class Counter {
     final int base = 100;

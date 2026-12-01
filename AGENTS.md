@@ -108,7 +108,8 @@ Direct style, with the artifact `okay-tiny-direct` and `-Xplugin:OkayDirect` (do
 statement, every loop (`while`, `do`, `for`, for-each, with `break`, `continue` and `return`), `try`-`finally`;
 anywhere else it is an error at its line — as is a `$` written after a call of the same statement, which it would
 be run before (`f(g(), $(p))`: put `g()` in a variable first). Variables change across a `$` as in Java, each
-way of a rest gone on with twice with its own; one that does is written with its type, not `var`. A lambda with a `$`
+way of a rest gone on with twice with its own (one a loop changes is written with its type, not `var`); `break`
+and `continue` by label work for loops. A lambda with a `$`
 is a program of its own, its body rewritten as a method's: `collect(items, item -> { .. $(p) .. return pure(x); })`.
 
 In a Spring Boot service, with the artifact `okay-tiny-spring` (docs/spring.md): `Transactions` is a bean —

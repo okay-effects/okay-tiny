@@ -200,8 +200,7 @@ of rule 6. What it still refuses, it refuses because it rewrites trees javac has
 
 | The plugin refuses | Because | Here |
 |---|---|---|
-| a local declared with `var` that changes across a `$` | its copies are declared with its type, which only attribution knows | the compiler knows every local's type |
-| a labelled `break` or `continue` | it rewrites jumps to the loop they are in | rule 5: to its loop's `after` and `back` |
+| a local declared with `var` that a loop or a join with a `$` changes | the methods a loop is made into take it as a parameter, declared with its type, which only attribution knows | the compiler knows every local's type |
 | a case that falls into the next | each case is a branch | a fall is the call of the next case's function |
 | a `$` after a call in the same statement (`f(g(), $(p))`) | `p` would be run before `g()` | a binding is a statement: nothing in its statement is before it |
 

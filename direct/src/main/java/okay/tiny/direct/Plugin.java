@@ -131,6 +131,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private JCExpression restype;              // what the body gives; none: a lambda's, which is not known here
     private Name row;                          // the variable that has its row for a type; none: the row is not said
     private Name owner;                        // the class of an instance method; none: static, or no name
+    private Name label;                        // the label of the statement about to be rewritten, if any
     // The method's locals that change after they are declared — assigned, or ++, --: those that a function made
     // here may not capture. Each function that uses one is given a copy of its own (see closure), and a loop or a
     // join takes them as parameters: so a rest gone on with twice runs each time with its own.
@@ -220,6 +221,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     /** A statement that has a $, with what follows it; or null where it is refused. */
     private List<JCStatement> statement(JCStatement statement, List<JCStatement> rest, boolean unit) {
+      Name named = label;                           // a label of this statement, said by the one around it
+      label = null;
       if (statement instanceof JCVariableDecl declared) {
         Hoist hoist = new Hoist();
         JCExpression init = hoist.translate(declared.init);
@@ -298,7 +301,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
         if (leaves(loop.body) || !changed.isEmpty()) {
           // It leaves the loop, or changes what was declared before it: a loop of its own, over a copy of the items
           // taken when it begins, by their index.
-          List<JCStatement> loops = each(loop, rest, unit);
+          List<JCStatement> loops = each(loop, rest, unit, named);
           return loops == null ? null : chain(statement, hoist, loops);
         }
         ListBuffer<JCStatement> body = new ListBuffer<>();
@@ -309,13 +312,14 @@ public final class Plugin implements com.sun.source.util.Plugin {
         return chain(statement, hoist, List.of(then(statement, loop.pos, each, rest, unit)));
       }
       if (statement instanceof JCWhileLoop loop) {
-        return loop(statement, List.nil(), loop.cond, statements(loop.body), List.nil(), false, rest, unit);
+        return loop(statement, List.nil(), loop.cond, statements(loop.body), List.nil(), false, rest, unit, named);
       }
       if (statement instanceof JCDoWhileLoop loop) {
-        return loop(statement, List.nil(), loop.cond, statements(loop.body), List.nil(), true, rest, unit);
+        return loop(statement, List.nil(), loop.cond, statements(loop.body), List.nil(), true, rest, unit, named);
       }
       if (statement instanceof JCForLoop loop) {
-        return loop(statement, loop.init, loop.cond, statements(loop.body), List.from(loop.step), false, rest, unit);
+        return loop(statement, loop.init, loop.cond, statements(loop.body), List.from(loop.step), false, rest, unit,
+            named);
       }
       if (statement instanceof JCSwitch chosen) return choice(chosen, rest, unit);
       if (statement instanceof JCBlock inner) {            // what follows the block is run inside it
@@ -342,6 +346,16 @@ public final class Plugin implements com.sun.source.util.Plugin {
         JCExpression closed = call(attempt.pos + 1, "okay.tiny.Fx.ensuring", part,
             make.at(attempt.pos + 2).Lambda(List.nil(), attempt.finalizer));
         return List.of(then(statement, attempt.pos, closed, rest, unit));
+      }
+      if (statement instanceof JCLabeledStatement labelled && (labelled.body instanceof JCWhileLoop
+          || labelled.body instanceof JCDoWhileLoop || labelled.body instanceof JCForLoop
+          || labelled.body instanceof JCEnhancedForLoop)) {
+        label = labelled.label;                     // the loop's, for a break or continue of it by name
+        try {
+          return statement(labelled.body, rest, unit);
+        } finally {
+          label = null;
+        }
       }
       if (statement instanceof JCLabeledStatement) {
         return refuse(statement, "a labelled statement that has a $ is not rewritten: a method of its own");
@@ -421,12 +435,12 @@ public final class Plugin implements com.sun.source.util.Plugin {
       Map<Name, Name> own = new HashMap<>();
       ListBuffer<JCStatement> start = new ListBuffer<>();
       for (Name local : sorted(free)) {
-        JCExpression copied = type(local, at), owned = type(local, at);
-        if (copied == null) return lambda(pos, parameters, body);                // refused, and said
+        // Declared as var: javac gives each the type of what it is initialised with, the local's own — so a local
+        // declared with var, or two locals of one name and other types, need no type said here.
         Name copy = fresh(), mine = fresh();
         make.at(at.pos);
-        pending.add(make.VarDef(make.Modifiers(Flags.FINAL), copy, copied, make.Ident(local)));
-        start.add(make.VarDef(make.Modifiers(0), mine, owned, make.Ident(copy)));
+        pending.add(make.VarDef(make.Modifiers(Flags.FINAL), copy, null, make.Ident(local)));
+        start.add(make.VarDef(make.Modifiers(0), mine, null, make.Ident(copy)));
         own.put(local, mine);
       }
       rename(body, own);
@@ -504,8 +518,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
      * takes no stack), after (what follows the loop). A break is a call of after, a continue of next.
      */
     private List<JCStatement> loop(JCStatement loop, List<JCStatement> init, JCExpression cond, List<JCStatement> body,
-                                   List<JCStatement> step, boolean first, List<JCStatement> rest, boolean unit) {
-      if (labelled(body)) return refuse(loop, "a labelled break or continue in a loop that has a $");
+                                   List<JCStatement> step, boolean first, List<JCStatement> rest, boolean unit,
+                                   Name named) {
+      if (foreign(body, named)) {
+        return refuse(loop, "a break or continue, in a loop that has a $, to a label of no loop rewritten here");
+      }
       Set<Name> inner = declared(init);
       ListBuffer<JCTree> parts = new ListBuffer<>();
       parts.addAll(init);
@@ -524,12 +541,13 @@ public final class Plugin implements com.sun.source.util.Plugin {
       List<Name> after = state(loop, List.from(rest));                  // what after takes
       JCExpression bare = cond == null ? null : com.sun.tools.javac.tree.TreeInfo.skipParens(cond);
       boolean forever = bare == null || bare instanceof JCLiteral literal && Boolean.TRUE.equals(literal.value);
-      boolean leaves = !forever || breaks(body);
+      boolean leaves = !forever || breaks(body, named);
       if (!leaves && rest.nonEmpty()) return refuse(rest.head, "this follows a loop that never ends");
       int n = ++fresh;
       Name go = names.fromString("$go" + n), next = names.fromString("$next" + n);
       Name later = names.fromString("$later" + n), done = names.fromString("$after" + n);
-      body = jumps(body, () -> goes(null, done, after, loop.pos), () -> goes(null, next, turn, loop.pos));
+      body = jumps(body, () -> goes(null, done, after, loop.pos), () -> goes(null, next, turn, loop.pos),
+          named);
       ListBuffer<JCStatement> going = new ListBuffer<>();
       if (!first && !forever) going.add(unless(cond, goes(null, done, after, loop.pos), loop.pos));
       going.addAll(body);
@@ -566,7 +584,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
      * their index — a rest gone on with twice goes on from where it was, each time, not from where an iterator
      * shared by both has got to.
      */
-    private List<JCStatement> each(JCEnhancedForLoop loop, List<JCStatement> rest, boolean unit) {
+    private List<JCStatement> each(JCEnhancedForLoop loop, List<JCStatement> rest, boolean unit, Name named) {
       JCVariableDecl item = loop.var;
       if (item.vartype == null || item.declaredUsingVar()) {
         return refuse(loop, "a for-each that has a $ and is rewritten as a loop: write the type of " + item.name);
@@ -596,7 +614,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       Set<Name> scope = new HashSet<>(scope(loop));
       scope.add(all);
       visible.put(item, scope);
-      return loop(loop, init, cond, body, step, false, rest, unit);
+      return loop(loop, init, cond, body, step, false, rest, unit, named);
     }
 
     /**
@@ -1002,13 +1020,22 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private static List<JCStatement> jumps(List<JCStatement> statements,
                                           java.util.function.Supplier<JCStatement> broken,
                                           java.util.function.Supplier<JCStatement> continued) {
+      return jumps(statements, broken, continued, null);
+    }
+
+    /** And every break and continue of this label, however deep: the label is this loop's. */
+    private static List<JCStatement> jumps(List<JCStatement> statements,
+                                          java.util.function.Supplier<JCStatement> broken,
+                                          java.util.function.Supplier<JCStatement> continued, Name named) {
       TreeTranslator translator = new TreeTranslator() {
         int loops, switches;
         @Override public void visitBreak(JCBreak left) {
-          result = left.label == null && loops + switches == 0 ? broken.get() : left;
+          boolean ours = left.label == null ? loops + switches == 0 : left.label == named;
+          result = ours ? broken.get() : left;
         }
         @Override public void visitContinue(JCContinue left) {
-          result = continued != null && left.label == null && loops == 0 ? continued.get() : left;
+          boolean ours = left.label == null ? loops == 0 : left.label == named;
+          result = continued != null && ours ? continued.get() : left;
         }
         @Override public void visitWhileLoop(JCWhileLoop loop) { loops++; super.visitWhileLoop(loop); loops--; }
         @Override public void visitDoLoop(JCDoWhileLoop loop) { loops++; super.visitDoLoop(loop); loops--; }
@@ -1031,11 +1058,16 @@ public final class Plugin implements com.sun.source.util.Plugin {
     }
 
     /** Has a break of this loop or switch: not of one inside it, of a lambda or of a class. */
-    private static boolean breaks(List<JCStatement> statements) {
+    private static boolean breaks(List<JCStatement> statements) { return breaks(statements, null); }
+
+    /** Or of this label, however deep. */
+    private static boolean breaks(List<JCStatement> statements, Name named) {
       boolean[] found = {false};
       new OfTheMethod() {
         int loops, switches;
-        @Override public void visitBreak(JCBreak left) { found[0] |= left.label == null && loops + switches == 0; }
+        @Override public void visitBreak(JCBreak left) {
+          found[0] |= left.label == null ? loops + switches == 0 : left.label == named;
+        }
         @Override public void visitWhileLoop(JCWhileLoop loop) { loops++; super.visitWhileLoop(loop); loops--; }
         @Override public void visitDoLoop(JCDoWhileLoop loop) { loops++; super.visitDoLoop(loop); loops--; }
         @Override public void visitForLoop(JCForLoop loop) { loops++; super.visitForLoop(loop); loops--; }
@@ -1049,6 +1081,31 @@ public final class Plugin implements com.sun.source.util.Plugin {
           switches++;
           super.visitSwitchExpression(chosen);
           switches--;
+        }
+      }.scan(statements);
+      return found[0];
+    }
+
+    /**
+     * Has a break or a continue of a label that is neither this loop's nor of a statement inside it: one of a
+     * statement around, which the methods this loop is made into cannot leave by a jump.
+     */
+    private static boolean foreign(List<JCStatement> statements, Name named) {
+      Set<Name> inside = new HashSet<>();
+      if (named != null) inside.add(named);
+      new OfTheMethod() {
+        @Override public void visitLabelled(JCLabeledStatement labelled) {
+          inside.add(labelled.label);
+          super.visitLabelled(labelled);
+        }
+      }.scan(statements);
+      boolean[] found = {false};
+      new OfTheMethod() {
+        @Override public void visitBreak(JCBreak left) {
+          found[0] |= left.label != null && !inside.contains(left.label);
+        }
+        @Override public void visitContinue(JCContinue left) {
+          found[0] |= left.label != null && !inside.contains(left.label);
         }
       }.scan(statements);
       return found[0];
