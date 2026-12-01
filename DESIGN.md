@@ -162,6 +162,7 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
 | in a rest put back, always a copy of the states with those inside copied in — without the case where nothing around has changed, which is one `clone` | a state outermost of three cost 36 ns an operation, not 30 |
 | one method, `follow`, for an answer given to what was asked — by `answer`, by a clause that only goes on, by a rest put back — where each does it in its own lines | a call more on the path of every answer in place: 18–27% slower (one kind, two kinds, the innermost of seven, a state alone) |
 | `Top` one object for every run, as `End` | a loop of `defer` 9% slower (2.94 → 3.20 ns a turn, three rounds of three), for one object a run |
+| the machine's `switch` over the ten kinds of node, and over the four of steps, as chains of `instanceof`, the frequent first — a sealed `switch` is an `invokedynamic` that gives the index of a case, then a `tableswitch` on it, two dispatches where a chain does one, and in a loop over records of eight kinds mixed at random it was 1.4 times a chain | slower where it was to help: lanes of many kinds of node and operation (`eightKinds` 9.6 → 10.9 ns, `nodesOfManyKinds` 11.4 → 12.9, `threeEffectsDeep` 13.6 → 14.2; minima of five rounds in turn), faster only where one kind is asked over and over (`everyWay` 54.8 → 50.8). The machine's nodes are not a uniform mix: a chain pays for every kind before the one asked |
 
 ## 5. What it costs
 
