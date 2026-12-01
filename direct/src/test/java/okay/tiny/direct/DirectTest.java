@@ -208,6 +208,15 @@ class DirectTest {
     return run(Fx.<Final<Integer, A>>top().handler(Count.state.from(from)).handle(program));
   }
 
+  @Test
+  void loopsAndASwitchInLambdas() {
+    assertEquals(new Told<>(List.of("odd 1", "even 2"), new Final<>(2, 8)),
+        run(Fx.<Told<String, Final<Integer, Integer>>>top().handler(Log.emit.told()).handler(Count.state.from(2))
+            .handle(inLambdas(List.of(1, 2)))));
+    assertEquals(List.of(List.of(0), List.of(1), List.of(1), List.of(2)),
+        run(Fx.<List<List<Integer>>>top().handler(all()).handle(picks(List.of(2)))));
+  }
+
   /** What an independent review found: each of these compiled and computed something else, or was refused. */
   @Test
   void foundByReview() {

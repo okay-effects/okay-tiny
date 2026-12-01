@@ -110,7 +110,8 @@ anywhere else it is an error at its line — as is a `$` written after a call of
 be run before (`f(g(), $(p))`: put `g()` in a variable first). Variables change across a `$` as in Java, each
 way of a rest gone on with twice with its own (one a loop changes is written with its type, not `var`); `break`
 and `continue` by label work for loops. A lambda with a `$`
-is a program of its own, its body rewritten as a method's: `collect(items, item -> { .. $(p) .. return pure(x); })`.
+is a program of its own, its body rewritten as a method's: `collect(items, item -> { .. $(p) .. return pure(x); })` — with loops,
+`switch` and `if` in it too.
 
 In a Spring Boot service, with the artifact `okay-tiny-spring` (docs/spring.md): `Transactions` is a bean —
 `transactions.transactional(part)` puts a transaction around a part of a program (`inNew(part)`: one of its own),

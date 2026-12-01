@@ -131,6 +131,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private int fresh;
     private JCMethodDecl method;               // the one being rewritten
     private JCExpression restype;              // what the body gives; none: a lambda's, which is not known here
+    private Name typing;                       // in a lambda that has methods: the witness of what it gives
     private Name row;                          // the variable that has its row for a type; none: the row is not said
     private Name owner;                        // the class of an instance method; none: static, or no name
     private boolean instance;                  // the method is of an object, not static
@@ -313,7 +314,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
         Set<Name> changed = assigned(List.of(loop.body));
         changed.retainAll(scope(statement));
         changed.retainAll(changing);
-        boolean typed = loop.var.vartype != null && !loop.var.declaredUsingVar();
+        boolean typed = loop.var.vartype != null && !loop.var.declaredUsingVar()
+            && (restype != null || typing != null);
         if (leaves(loop.body) || !changed.isEmpty() || typed) {
           // A loop of its own, over a copy of the items taken when it begins, by index: so an array is a for-each as an
           // Iterable is, and it may leave the loop or change what was declared before it. With var, Std.forEach.
@@ -410,6 +412,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private JCExpression bind(JCStatement at, int pos, int lambdaPos, JCExpression first, JCVariableDecl as,
                               List<JCStatement> then) {
       JCExpression next = closure(at, lambdaPos, List.of(as), then);
+      if (typing != null) return call(pos, "okay.tiny.direct.Do.bindAny", first, next);
       if (row == null) {
         make.at(pos);
         return make.Apply(List.nil(), make.Select(protocol(), names.fromString("bind")), List.of(first, next));
@@ -514,6 +517,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
       JCExpression gives;
       if (restype != null) {
         gives = new TreeCopier<Void>(make).copy(restype);
+      } else if (typing != null) {                // in a lambda, the type checked by its witness: Comp<?, ?>
+        make.at(at.pos);
+        gives = make.TypeApply(name("okay.tiny.Fx.Comp"), List.of(
+            make.Wildcard(make.TypeBoundKind(com.sun.tools.javac.code.BoundKind.UNBOUND), null),
+            make.Wildcard(make.TypeBoundKind(com.sun.tools.javac.code.BoundKind.UNBOUND), null)));
       } else {                                     // in a lambda: what it gives is javac's to infer, after this
         if (saidOnce.add(at)) refuse(at, "a loop, a switch, or an if that changes what follows it, with a $, in a"
             + " lambda: what the lambda gives is not known here. Give it a @Direct method of its own");
@@ -935,10 +943,76 @@ public final class Plugin implements com.sun.source.util.Plugin {
       List<JCStatement> statements = lambda.body instanceof JCBlock block ? block.stats
           : List.of(make.at(lambda.body.pos).Return((JCExpression) lambda.body));
       int at = lambda.body.pos;
-      locals(lambda.params, statements);
-      List<JCStatement> body = block(statements, false);
-      JCExpression whole = call(lambda.pos, "okay.tiny.Fx.defer", lambda(at, List.nil(), body));
-      lambda.body = make.at(at).Block(0, List.of(make.at(lambda.pos).Return(whole)));
+      if (!methods(statements, List.nil())) {
+        locals(lambda.params, statements);
+        List<JCStatement> body = block(statements, false);
+        JCExpression whole = call(lambda.pos, "okay.tiny.Fx.defer", lambda(at, List.nil(), body));
+        lambda.body = make.at(at).Block(0, List.of(make.at(lambda.pos).Return(whole)));
+        return;
+      }
+      // A loop, a switch or a join is made methods, which give what the lambda gives — a type javac infers after
+      // this. They give Comp<?, ?>, and each return the lambda wrote is checked against that type by a witness of it,
+      // typed, which takes it from where the lambda is: return Do.typed(t -> Do.deferAny(() -> { .. t.of(p) .. })).
+      Name witness = fresh();
+      statements = typedReturns(statements, witness);
+      typing = witness;
+      try {
+        locals(lambda.params, statements);
+        List<JCStatement> body = block(statements, false);
+        JCExpression deferred = call(at + 1, "okay.tiny.direct.Do.deferAny", lambda(at, List.nil(), body));
+        int place = lambda.params.isEmpty() ? lambda.pos + 1 : lambda.params.head.pos;
+        JCExpression typed = call(lambda.pos, "okay.tiny.direct.Do.typed",
+            lambda(place, List.of(implicit(witness)), List.of(make.at(at + 1).Return(deferred))));
+        lambda.body = make.at(at).Block(0, List.of(make.at(lambda.pos).Return(typed)));
+      } finally {
+        typing = null;
+      }
+    }
+
+    /** Each return of these — not of a lambda or a class inside — as return witness.of(what it returned). */
+    private List<JCStatement> typedReturns(List<JCStatement> statements, Name witness) {
+      new OfTheMethod() {
+        @Override public void visitReturn(JCReturn returned) {
+          if (returned.expr != null) {
+            make.at(returned.expr.pos);
+            returned.expr = make.Apply(List.nil(), make.Select(make.Ident(witness), names.fromString("of")),
+                List.of(returned.expr));
+          }
+        }
+      }.scan(statements);
+      return statements;
+    }
+
+    /**
+     * These have what is made methods: a loop or a switch with a $, an if with a $ in a branch that ends the method or
+     * changes what follows it uses, a for-each with a $ that leaves the loop or changes what is declared before it.
+     */
+    private static boolean methods(List<JCStatement> statements, List<JCStatement> after) {
+      for (List<JCStatement> at = statements; at.nonEmpty(); at = at.tail) {
+        JCStatement statement = at.head;
+        List<JCStatement> rest = at.tail.appendList(after);
+        if (!asks(statement)) continue;
+        JCStatement inner = statement instanceof JCLabeledStatement labelled ? labelled.body : statement;
+        if (inner instanceof JCWhileLoop || inner instanceof JCDoWhileLoop || inner instanceof JCForLoop) return true;
+        if (inner instanceof JCSwitch chosen) {
+          for (JCCase each : chosen.cases) if (asks(each)) return true;
+        }
+        if (inner instanceof JCEnhancedForLoop loop) {
+          Set<Name> changed = assigned(List.of(loop.body));
+          changed.removeAll(declared(List.of(loop.body)));
+          if (leaves(loop.body) || !changed.isEmpty() || methods(statements(loop.body), List.nil())) return true;
+        }
+        if (inner instanceof JCIf branch
+            && (asks(branch.thenpart) || branch.elsepart != null && asks(branch.elsepart))) {
+          if (returns(branch.thenpart) || branch.elsepart != null && returns(branch.elsepart)) return true;
+          Set<Name> changed = assigned(List.of(branch.cond, branch.thenpart, branch.elsepart));
+          if (!java.util.Collections.disjoint(changed, used(rest))) return true;
+          if (methods(statements(branch.thenpart), rest) || methods(statements(branch.elsepart), rest)) return true;
+        }
+        if (inner instanceof JCBlock block && methods(block.stats, rest)) return true;
+        if (inner instanceof JCTry attempt && methods(attempt.body.stats, rest)) return true;
+      }
+      return false;
     }
 
     private void typed(JCVariableDecl local) {

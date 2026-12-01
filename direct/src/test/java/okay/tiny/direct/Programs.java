@@ -352,6 +352,48 @@ final class Programs {
     return pure(seen.trim());
   }
 
+  /** Loops and a switch in lambdas: what each returns is checked against what the lambda gives. */
+  @Direct
+  static <R extends Count & Log> Comp<Integer, R> inLambdas(List<Integer> items) {
+    int total = $(fold(items, 0, (sum, item) -> {
+      int s = sum;
+      int i = 0;
+      while (i < item) {
+        s += $(Count.state.get());
+        i++;
+      }
+      return pure(s);
+    }));
+    $(forEach(items, item -> {
+      switch (item % 2) {
+        case 0 -> $(Log.emit.tell("even " + item));
+        default -> $(Log.emit.tell("odd " + item));
+      }
+      return pure(null);
+    }));
+    List<Integer> lengths = $(collect(items, item -> {
+      int n = 0;
+      for (int k = 0; k < item; k++) n += $(Count.state.get());
+      return pure(n);
+    }));
+    return pure(total + lengths.get(0));
+  }
+
+  /** Every way through a loop in a lambda: each its own count. */
+  @Direct
+  static <R extends Choice> Comp<List<Integer>, R> picks(List<Integer> items) {
+    return collect(items, item -> {
+      int s = 0;
+      int i = 0;
+      while (i < item) {
+        Integer c = $(choose(List.of(0, 1)));
+        s += c;
+        i++;
+      }
+      return pure(s);
+    });
+  }
+
   // ---- what an independent review found, each a program that compiled and computed something else, or was refused
 
   /** A local an if's condition changes, used after the if. */
