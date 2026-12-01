@@ -198,9 +198,32 @@ class DirectTest {
 
   @Test
   void aVarThatChangesAndJumpsByLabel() {
-    assertEquals(new Final<>(3, 6), run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(3)).handle(varied())));
+    assertEquals(new Final<>(3, 6), run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(3))
+        .handle(varied())));
     assertEquals("00 10 11 20 21", run(Fx.<Final<Integer, String>>top().handler(Count.state.from(3))
         .handle(labelled(3))).value());
+  }
+
+  <A> Final<Integer, A> fromState(int from, Comp<A, Count> program) {
+    return run(Fx.<Final<Integer, A>>top().handler(Count.state.from(from)).handle(program));
+  }
+
+  /** What an independent review found: each of these compiled and computed something else, or was refused. */
+  @Test
+  void foundByReview() {
+    assertEquals(new Final<>(0, 9), fromState(9, changedInACondition()));
+    assertEquals(new Final<>(4, "3 high 3 abc"), fromState(3, givenLater(true, List.of("ab", "c"))));
+    assertEquals(new Final<>(3, "3 low "), fromState(3, givenLater(false, List.of())));
+    assertEquals(new Final<>(3, 6.0), fromState(3, widened()));
+    var log = new ArrayList<String>();
+    assertEquals(new Final<>(11, 11), fromState(0, overAnArray(new int[] {1, 2, 3}, log)));
+    assertEquals(List.of("closing with 5"), log);
+    assertEquals(new Final<>(5, "odd hello"), fromState(0, patterned("hello")));
+    assertEquals(new Final<>(0, "short hi"), fromState(0, patterned("hi")));
+    assertEquals(new Final<>(-1, "not a string"), fromState(0, patterned(7)));
+    assertEquals(new Final<>(13, 18 + 13), fromState(0, innerLabels(3)));
+    assertEquals(new Final<>(4, "named/Named/true/true4 named/Named/true/true4"), fromState(4, new Named().said(2)));
+    assertEquals(new Final<>(4, 9), fromState(4, new Named().inner()));
   }
 
   @Test

@@ -77,6 +77,11 @@ that line (`direct/src/test/negative`, checked by `RefusedTest`).
 | in a `try` with a `catch` or with resources; in a `finally` | an exception is not an effect; what closes asks nothing | `try`-`finally`; a `Fail` effect |
 | in a `try`-`finally` that changes a variable used after it | the `try` is a part of its own, closed before what follows | change it after the `try` |
 | in a `case` that falls into the next | each case is a branch | end it with a `break` |
+| a program that changes a local: `$(log("line " + n++))` | what follows takes a copy of the local made before the statement, which would not see it | `int line = n++;` first |
+| a `break` or `continue` of a loop or `switch` with a `$`, inside a `try` or a `synchronized` | it is made a call of what follows the loop, which would run inside them | leave the `try` first, by a flag |
+| a `try`-`finally` with a `$` whose `finally` reads a local the `try` changes | the `finally` is a function of its own, given the value from before the `try` | change it after the `try` |
+| a local declared in one `case` and used in a later one | each case is a branch of its own | declare it before the `switch` |
+| `this`, `super` or a method of Object in a loop, or after a join, of an anonymous class's method | moved into a class made here, it would be that class's; an anonymous class has no name to say | give the class a name |
 | with a variable declared with `var` that a loop, or what follows an `if` or a `switch` with a `$`, changes | these are made methods of what changes, whose parameters are declared with their types, which the plugin, before javac, does not know (a copy for a function is declared `var`, and needs none) | write its type |
 
 And javac's own, of what was written:
@@ -90,7 +95,13 @@ And javac's own, of what was written:
 ## Worth knowing
 
 - **Every `$` of a statement is run before the statement.** In `log(a()) + $(p)` the program `p` is run first,
-  and then `a()`: put what must come first in a statement of its own.
+  and then `a()`: put what must come first in a statement of its own. A call, a `new` or an assignment written before a
+  `$` in its statement is refused for that; a field read is not: in `total + $(bump())` the field is read after
+  `bump()` has run.
+- **A for-each with a `$` takes its items once, when it begins**, as a list it goes through by index — so a rest
+  gone on with twice goes on from its own place. Unlike Java's: an element of the array or the list changed in the
+  body is not seen by the loop, and an `Iterable` is read to its end before the first turn (one that never ends,
+  never ends here).
 - **An editor without the plugin** sees `$` as an ordinary method and the code as ordinary Java, and is content.
 - **A bare block `{ .. }` with a `$`** is rewritten as if its braces were not there. So a name the block
   declares would, in what follows it, be the block's — not the field or the other variable of that name. The

@@ -352,6 +352,132 @@ final class Programs {
     return pure(seen.trim());
   }
 
+  // ---- what an independent review found, each a program that compiled and computed something else, or was refused
+
+  /** A local an if's condition changes, used after the if. */
+  @Direct
+  static <R extends Count> Comp<Integer, R> changedInACondition() {
+    int n = 0;
+    if ((n = $(Count.state.get())) > 5) {
+      $(Count.state.put(0));
+    }
+    return pure(n);
+  }
+
+  /** Locals declared with no value, given one across a $, in a branch, in a while's condition. */
+  @Direct
+  static <R extends Count> Comp<String, R> givenLater(boolean high, List<String> lines) {
+    int x;
+    x = $(Count.state.get());
+    String said;
+    if (high) said = "high " + $(Count.state.get());
+    else said = "low";
+    String line;
+    String all = "";
+    java.util.Iterator<String> each = lines.iterator();
+    while ((line = each.hasNext() ? each.next() : null) != null) {
+      $(Count.state.put(x + line.length()));
+      all += line;
+    }
+    return pure(x + " " + said + " " + all);
+  }
+
+  /** A program of an Integer, its value a long and a double: unboxed, then widened. */
+  @Direct
+  static <R extends Count> Comp<Double, R> widened() {
+    long x = $(Count.state.get());
+    double d = $(Count.state.get());
+    return pure(x + d);
+  }
+
+  /** A for-each over an array; a finally that reads a local changed before the try. */
+  @Direct
+  static <R extends Count> Comp<Integer, R> overAnArray(int[] items, List<String> log) {
+    for (int item : items) {
+      $(Count.state.update(s -> s + item));
+    }
+    int x = 0;
+    x = 5;
+    try {
+      $(Count.state.put($(Count.state.get()) + x));
+    } finally {
+      log.add("closing with " + x);
+    }
+    return Count.state.get();
+  }
+
+  /** A pattern's variable the if leaves in scope after it; a switch whose cases all return, ending a branch. */
+  @Direct
+  static <R extends Count> Comp<String, R> patterned(Object o) {
+    if (!(o instanceof String s)) {
+      $(Count.state.put(-1));
+      return pure("not a string");
+    }
+    if (s.length() > 3) {
+      $(Count.state.put(s.length()));
+      switch (s.length() % 2) {
+        case 0 -> {
+          return pure("even " + s);
+        }
+        default -> {
+          return pure("odd " + s);
+        }
+      }
+    }
+    return pure("short " + s);
+  }
+
+  /** A labelled continue wholly inside a loop with no $, inside a loop with one; a while(true) that returns. */
+  @Direct
+  static <R extends Count> Comp<Integer, R> innerLabels(int n) {
+    int found = 0;
+    for (int i = 0; i < n; i++) {
+      $(Count.state.update(s -> s + 1));
+      rows:
+      for (int a = 0; a < n; a++) {
+        for (int b = 0; b < n; b++) {
+          if (b > a) continue rows;
+          found++;
+        }
+      }
+    }
+    while (true) {
+      Integer now = $(Count.state.get());
+      if (now > 10) return pure(found + now);
+      $(Count.state.put(now + 5));
+    }
+  }
+
+  /** In what is moved into a method of its own: this, toString(), super, of the object of the method. */
+  static final class Named {
+    @Override public String toString() { return "named"; }
+
+    @Direct
+    <R extends Count> Comp<String, R> said(int times) {
+      String seen = "";
+      for (int i = 0; i < times; i++) {
+        Integer n = $(Count.state.get());
+        seen += toString() + "/" + getClass().getSimpleName() + "/" + equals(this) + "/"
+            + super.toString().startsWith("okay.tiny.direct.Programs$Named@") + n + " ";
+      }
+      return pure(seen.trim());
+    }
+
+    /** A local class whose own method is @Direct, inside a @Direct method. */
+    @Direct
+    <R extends Count> Comp<Integer, R> inner() {
+      class Twice {
+        @Direct
+        <Q extends Count> Comp<Integer, Q> twice() {
+          Integer n = $(Count.state.get());
+          return pure(2 * n);
+        }
+      }
+      Integer twice = $(new Twice().<R>twice());
+      return pure(twice + 1);
+    }
+  }
+
   /** this, in what is moved into a method of its own, is still the object of the method. */
   static final class Counter {
     final int base = 100;

@@ -98,12 +98,14 @@ public final class Plugin implements com.sun.source.util.Plugin {
             owner = outer;
           }
           @Override public void visitMethodDef(JCMethodDecl method) {
+            Name in = owner;
+            super.visitMethodDef(method);                 // the methods of classes inside it first: their $ are theirs
             JCAnnotation direct = method.body == null ? null : direct(method);
             if (direct != null) {
-              rewrite.owner = (method.mods.flags & Flags.STATIC) != 0 ? null : owner;
+              rewrite.instance = (method.mods.flags & Flags.STATIC) == 0;
+              rewrite.owner = rewrite.instance ? in : null;
               rewrite.method(method, direct);
             }
-            super.visitMethodDef(method);                 // and the methods of classes inside it
           }
         }.scan(unit);
       }
@@ -131,6 +133,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private JCExpression restype;              // what the body gives; none: a lambda's, which is not known here
     private Name row;                          // the variable that has its row for a type; none: the row is not said
     private Name owner;                        // the class of an instance method; none: static, or no name
+    private boolean instance;                  // the method is of an object, not static
     private Name label;                        // the label of the statement about to be rewritten, if any
     // The method's locals that change after they are declared — assigned, or ++, --: those that a function made
     // here may not capture. Each function that uses one is given a copy of its own (see closure), and a loop or a
@@ -266,7 +269,19 @@ public final class Plugin implements com.sun.source.util.Plugin {
           return chain(statement, hoist, block(rest.prepend(branch), unit));   // only its condition asked
         }
         List<Name> state = state(statement, List.from(rest));
-        boolean flows = !java.util.Collections.disjoint(assigned(List.of(branch.thenpart, branch.elsepart)), state);
+        // A pattern's variable that the if leaves in scope after it — if (!(o instanceof String s)) return ..; s ..
+        Set<Name> bound = new HashSet<>();
+        new OfTheMethod() {
+          @Override public void visitBindingPattern(JCTree.JCBindingPattern pattern) { bound.add(pattern.var.name); }
+        }.scan(branch.cond);
+        bound.retainAll(used(rest));
+        if (!bound.isEmpty()) {
+          bound.addAll(state);
+          state = sorted(bound);
+        }
+        Set<Name> changes = assigned(List.of(branch.cond, branch.thenpart, branch.elsepart));
+        boolean flows = !java.util.Collections.disjoint(changes,
+            state);
         if (flows || returns(branch.thenpart) || (branch.elsepart != null && returns(branch.elsepart))) {
           // A branch may end the method, or changes what follows the if uses: what follows is then a method of its
           // own, of what changes, and each branch that does not end the method ends by calling it — so it is not
@@ -275,7 +290,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
           ListBuffer<JCStatement> out = new ListBuffer<>();
           if (completes(yes) || completes(no)) {
             Name after = names.fromString("$after" + ++fresh);
-            List<JCStatement> follows = within(statement, state, () -> block(outer(rest), unit));
+            List<JCStatement> follows = within(statement, state, () -> block(outer(rest, statement), unit));
             Name join = join(statement, List.of(method(statement, after, state, follows)), out);
             if (completes(yes)) yes = yes.append(goes(join, after, state, branch.pos));
             if (completes(no)) no = no.append(goes(join, after, state, branch.pos));
@@ -298,9 +313,10 @@ public final class Plugin implements com.sun.source.util.Plugin {
         Set<Name> changed = assigned(List.of(loop.body));
         changed.retainAll(scope(statement));
         changed.retainAll(changing);
-        if (leaves(loop.body) || !changed.isEmpty()) {
-          // It leaves the loop, or changes what was declared before it: a loop of its own, over a copy of the items
-          // taken when it begins, by their index.
+        boolean typed = loop.var.vartype != null && !loop.var.declaredUsingVar();
+        if (leaves(loop.body) || !changed.isEmpty() || typed) {
+          // A loop of its own, over a copy of the items taken when it begins, by index: so an array is a for-each as an
+          // Iterable is, and it may leave the loop or change what was declared before it. With var, Std.forEach.
           List<JCStatement> loops = each(loop, rest, unit, named);
           return loops == null ? null : chain(statement, hoist, loops);
         }
@@ -334,17 +350,24 @@ public final class Plugin implements com.sun.source.util.Plugin {
         }
         if (asks(attempt.finalizer)) return refuse(attempt.finalizer, "a $ in a finally: what closes asks nothing");
         if (returns(attempt.body)) return refuse(attempt, "a return in a try-finally that has a $");
-        Set<Name> changed = assigned(List.of(attempt.body));
+        Set<Name> changed = assigned(List.of(attempt.body, attempt.finalizer));
         changed.retainAll(state(statement, List.from(rest)));
         if (!changed.isEmpty()) {
           return refuse(attempt, "a try-finally that has a $ changes " + changed.iterator().next()
               + ", which is used after it: change it after the try, or give the try a method of its own");
         }
+        Set<Name> read = assigned(List.of(attempt.body));
+        read.retainAll(used(attempt.finalizer));
+        read.retainAll(changing);
+        if (!read.isEmpty()) {
+          return refuse(attempt, "a try-finally that has a $ changes " + read.iterator().next() + ", which its finally"
+              + " reads: the finally is a function of its own, given the value from before the try");
+        }
         JCBlock tried = attempt.body;
         JCExpression part = call(tried.pos, "okay.tiny.Fx.defer",
             closure(statement, tried.endpos, List.nil(), block(tried.stats, true)));
         JCExpression closed = call(attempt.pos + 1, "okay.tiny.Fx.ensuring", part,
-            make.at(attempt.pos + 2).Lambda(List.nil(), attempt.finalizer));
+            closure(statement, attempt.pos + 2, List.nil(), attempt.finalizer.stats));
         return List.of(then(statement, attempt.pos, closed, rest, unit));
       }
       if (statement instanceof JCLabeledStatement labelled && (labelled.body instanceof JCWhileLoop
@@ -523,6 +546,10 @@ public final class Plugin implements com.sun.source.util.Plugin {
       if (foreign(body, named)) {
         return refuse(loop, "a break or continue, in a loop that has a $, to a label of no loop rewritten here");
       }
+      if (guarded(body, named, true)) {
+        return refuse(loop, "a break or continue of a loop that has a $, inside a try or a synchronized: it is made a"
+            + " call of what follows, which would run inside them. Leave the try first");
+      }
       Set<Name> inner = declared(init);
       ListBuffer<JCTree> parts = new ListBuffer<>();
       parts.addAll(init);
@@ -540,7 +567,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       List<Name> turn = sorted(carried);                                // what go, next and later take
       List<Name> after = state(loop, List.from(rest));                  // what after takes
       JCExpression bare = cond == null ? null : com.sun.tools.javac.tree.TreeInfo.skipParens(cond);
-      boolean forever = bare == null || bare instanceof JCLiteral literal && Boolean.TRUE.equals(literal.value);
+      boolean forever = bare == null || bare instanceof JCLiteral literal && Boolean.TRUE.equals(literal.getValue());
       boolean leaves = !forever || breaks(body, named);
       if (!leaves && rest.nonEmpty()) return refuse(rest.head, "this follows a loop that never ends");
       int n = ++fresh;
@@ -556,8 +583,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
       stepping.addAll(step);
       if (first && !forever) stepping.add(unless(cond, goes(null, done, after, loop.pos), loop.pos));
       stepping.add(goes(null, later, turn, loop.pos));
-      List<JCStatement> goBody = within(loop, turn, () -> block(outer(going.toList()), false));
-      List<JCStatement> nextBody = within(loop, turn, () -> block(outer(stepping.toList()), false));
+      List<JCStatement> goBody = within(loop, turn, () -> block(outer(going.toList(), loop), false));
+      List<JCStatement> nextBody = within(loop, turn, () -> block(outer(stepping.toList(), loop), false));
       make.at(loop.pos);
       JCStatement put = make.Return(call(loop.pos, "okay.tiny.Fx.defer",
           lambda(loop.pos + 1, List.nil(), List.of(goes(null, go, turn, loop.pos)))));
@@ -565,7 +592,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       methods.add(method(loop, go, turn, goBody));
       methods.add(method(loop, next, turn, nextBody));
       methods.add(method(loop, later, turn, List.of(put)));
-      if (leaves) methods.add(method(loop, done, after, within(loop, after, () -> block(outer(rest), unit))));
+      if (leaves) methods.add(method(loop, done, after, within(loop, after, () -> block(outer(rest, loop), unit))));
       ListBuffer<JCStatement> out = new ListBuffer<>();
       out.addAll(init);
       Name object = join(loop, methods.toList(), out);
@@ -634,7 +661,20 @@ public final class Plugin implements com.sun.source.util.Plugin {
         for (JCTree label : each.labels) defaulted |= label instanceof JCDefaultCaseLabel;
         List<JCStatement> stats = each.caseKind == CaseTree.CaseKind.RULE ? statements((JCStatement) each.body)
             : each.stats;
-        if (labelled(stats)) return refuse(each, "a labelled break or continue in a switch that has a $");
+        if (foreign(stats, null)) return refuse(each, "a labelled break or continue in a switch that has a $");
+        if (guarded(stats, null, false)) {
+          return refuse(each, "a break of a switch that has a $, inside a try or a synchronized: it is made a call of"
+              + " what follows, which would run inside them. Leave the try first");
+        }
+        if (each.caseKind == CaseTree.CaseKind.STATEMENT) {
+          Set<Name> later = new HashSet<>();
+          for (JCCase next : at.tail) later.addAll(used(next.stats));
+          later.retainAll(declared(stats));
+          if (!later.isEmpty()) {
+            return refuse(each, "a local declared in one case and used in a later one, in a switch that has a $: each"
+                + " case is a branch of its own. Declare " + later.iterator().next() + " before the switch");
+          }
+        }
         boolean falls = stats.nonEmpty() && !(stats.last() instanceof JCBreak) && completes(stats);
         if (each.caseKind == CaseTree.CaseKind.STATEMENT && falls && at.tail.nonEmpty()) {
           return refuse(each, "a case that falls into the next, in a switch that has a $: end it with a break");
@@ -647,7 +687,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       Name done = names.fromString("$after" + ++fresh);
       Name join = null;
       if (goesOn) {
-        List<JCStatement> follows = within(chosen, after, () -> block(outer(rest), unit));
+        List<JCStatement> follows = within(chosen, after, () -> block(outer(rest, chosen), unit));
         join = join(chosen, List.of(method(chosen, done, after, follows)), out);
       }
       Name object = join;
@@ -694,7 +734,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
         Name boxed = fresh();
         declared.init = make.Ident(boxed);
         first.add(declared);
-        return make.VarDef(make.Modifiers(Flags.PARAMETER), boxed, name("java.lang." + box(primitive.typetag)), null);
+        return implicit(boxed);             // what the program gives, as the declaration takes it: unboxed, widened
       }
       return make.VarDef(make.Modifiers(Flags.PARAMETER), declared.name, declared.vartype, null);
     }
@@ -743,6 +783,16 @@ public final class Plugin implements com.sun.source.util.Plugin {
         }
         JCExpression program = translate(call.args.head);                      // a $ inside it is run before it
         acted = null;                                                          // what the program did is in its place
+        // What follows the $ takes copies of the locals made before this statement: a local the program's own
+        // expression changes would be changed in none of them.
+        Set<Name> changed = assigned(List.of(program));
+        changed.retainAll(changing);
+        if (!changed.isEmpty()) {
+          refused = refuse(call, changed.iterator().next() + " is changed in the program of a $, and what follows it"
+              + " would not see that: change it in a statement of its own, before") == null;
+          result = call;
+          return;
+        }
         Name value = fresh();
         found.add(new Bound(implicit(value), program, call.meth.pos, call.pos));
         result = make.at(call.pos).Ident(value);
@@ -826,6 +876,44 @@ public final class Plugin implements com.sun.source.util.Plugin {
       }.scan(body);
       changing = assigned(body);
       scopes(body, parameters);
+      // A local declared with no value and given one later: a copy made of it before then would read it unassigned,
+      // which javac refuses. It is declared with the value of its type that Java reads nothing of — a program that
+      // compiles as written never reads it before it is given one — and not final, as it is given one in a copy.
+      new OfTheMethod() {
+        @Override public void visitVarDef(JCVariableDecl local) {
+          if (local.init == null && local.vartype != null && changing.contains(local.name)) {
+            local.mods.flags &= ~Flags.FINAL;
+            local.init = make.at(local.pos).Literal(local.vartype instanceof JCPrimitiveTypeTree primitive
+                ? switch (primitive.typetag) {
+                    case BOOLEAN -> TypeTag.BOOLEAN;
+                    case CHAR -> TypeTag.CHAR;
+                    case LONG -> TypeTag.LONG;
+                    case FLOAT -> TypeTag.FLOAT;
+                    case DOUBLE -> TypeTag.DOUBLE;
+                    default -> TypeTag.INT;
+                  }
+                : TypeTag.BOT, zero(local.vartype));
+          }
+          super.visitVarDef(local);
+        }
+        // the variables of a for-each, of a pattern, of a catch are given their value by what declares them
+        @Override public void visitForeachLoop(JCEnhancedForLoop loop) { scan(loop.expr); scan(loop.body); }
+        @Override public void visitBindingPattern(JCTree.JCBindingPattern pattern) {}
+        @Override public void visitCatch(JCCatch caught) { scan(caught.body); }
+      }.scan(body);
+    }
+
+    /** The value of a type that nothing is read of: 0, false, the char 0, null. */
+    private static Object zero(JCExpression type) {
+      if (!(type instanceof JCPrimitiveTypeTree primitive)) return null;
+      return switch (primitive.typetag) {
+        case BOOLEAN -> 0;                       // javac's literal of false
+        case CHAR -> 0;
+        case LONG -> 0L;
+        case FLOAT -> 0f;
+        case DOUBLE -> 0d;
+        default -> 0;
+      };
     }
 
     /**
@@ -1111,6 +1199,41 @@ public final class Plugin implements com.sun.source.util.Plugin {
       return found[0];
     }
 
+    /**
+     * Has a break of this loop or switch — of a loop, a continue too — inside a try or a synchronized inside
+     * it: one that, made a call of what follows, would run what follows inside them.
+     */
+    private static boolean guarded(List<JCStatement> statements, Name named, boolean loop) {
+      boolean[] found = {false};
+      new OfTheMethod() {
+        int loops, switches, guards;
+        @Override public void visitBreak(JCBreak left) {
+          boolean ours = left.label == null ? loops + switches == 0 : left.label == named;
+          found[0] |= ours && guards > 0;
+        }
+        @Override public void visitContinue(JCContinue left) {
+          boolean ours = left.label == null ? loops == 0 : left.label == named;
+          found[0] |= loop && ours && guards > 0;
+        }
+        @Override public void visitTry(JCTry attempt) { guards++; super.visitTry(attempt); guards--; }
+        @Override public void visitSynchronized(JCTree.JCSynchronized held) {
+          guards++;
+          super.visitSynchronized(held);
+          guards--;
+        }
+        @Override public void visitWhileLoop(JCWhileLoop inner) { loops++; super.visitWhileLoop(inner); loops--; }
+        @Override public void visitDoLoop(JCDoWhileLoop inner) { loops++; super.visitDoLoop(inner); loops--; }
+        @Override public void visitForLoop(JCForLoop inner) { loops++; super.visitForLoop(inner); loops--; }
+        @Override public void visitForeachLoop(JCEnhancedForLoop inner) {
+          loops++;
+          super.visitForeachLoop(inner);
+          loops--;
+        }
+        @Override public void visitSwitch(JCSwitch inner) { switches++; super.visitSwitch(inner); switches--; }
+      }.scan(statements);
+      return found[0];
+    }
+
     /** Has a break or a continue with a label. */
     private static boolean labelled(List<JCStatement> statements) {
       boolean[] found = {false};
@@ -1121,15 +1244,47 @@ public final class Plugin implements com.sun.source.util.Plugin {
       return found[0];
     }
 
+    /** What a class made here has of its own, from Object: unqualified, a call of one would be that class's. */
+    private static final Set<String> OBJECTS =
+        Set.of("toString", "hashCode", "equals", "getClass", "notify", "notifyAll", "wait", "clone", "finalize");
+
     /**
-     * Statements moved into a method of a class made here: there `this` would be that class's object, so it is said
-     * as the class the method being rewritten is in — Outer.this.
+     * Statements moved into a method of a class made here: there `this` would be that class's object, `super` its
+     * superclass's, and toString() — any method of Object, unqualified — its own. So they are said of the class the
+     * method being rewritten is in: Outer.this, Outer.super, Outer.this.toString(). An anonymous class has no name to
+     * say: there they are refused.
      */
-    private List<JCStatement> outer(List<JCStatement> statements) {
-      if (owner == null) return statements;
+    private List<JCStatement> outer(List<JCStatement> statements, JCTree at) {
+      if (!instance) return statements;
+      if (owner == null) {
+        boolean[] selfish = {false};
+        new OfTheMethod() {
+          @Override public void visitIdent(JCIdent name) {
+            selfish[0] |= name.name == names._this || name.name == names._super;
+          }
+          @Override public void visitApply(JCMethodInvocation call) {
+            selfish[0] |= call.meth instanceof JCIdent named && OBJECTS.contains(named.name.toString());
+            super.visitApply(call);
+          }
+        }.scan(statements);
+        if (selfish[0]) {
+          refuse(at, "this, super, or a method of Object, in a loop or after a join, in a @Direct method of an"
+              + " anonymous class: there it would be the object of a class made here. Give the class a name");
+        }
+        return statements;
+      }
       return new TreeTranslator() {
         @Override public void visitIdent(JCIdent name) {
-          result = name.name == names._this ? make.at(name.pos).Select(make.Ident(owner), names._this) : name;
+          result = name.name == names._this || name.name == names._super
+              ? make.at(name.pos).Select(make.Ident(owner), name.name) : name;
+        }
+        @Override public void visitApply(JCMethodInvocation call) {
+          super.visitApply(call);
+          if (call.meth instanceof JCIdent named && OBJECTS.contains(named.name.toString())) {
+            call.meth = make.at(named.pos).Select(make.at(named.pos).Select(make.Ident(owner), names._this),
+                named.name);
+          }
+          result = call;
         }
         @Override public void visitClassDef(JCClassDecl inner) { result = inner; }
       }.translate(statements);
@@ -1221,7 +1376,34 @@ public final class Plugin implements com.sun.source.util.Plugin {
         for (JCTree.JCCatch caught : attempt.catchers) somewhere |= completes(caught.body);
         return somewhere && (attempt.finalizer == null || completes(attempt.finalizer));
       }
+      if (statement instanceof JCSwitch chosen) {
+        // whole — a default, or patterns, which javac makes whole — and no case goes on past it, nor breaks
+        boolean whole = false;
+        for (JCCase each : chosen.cases) {
+          for (JCTree label : each.labels) {
+            whole |= label instanceof JCDefaultCaseLabel || label instanceof JCTree.JCPatternCaseLabel;
+          }
+        }
+        if (!whole) return true;
+        for (JCCase each : chosen.cases) {
+          List<JCStatement> stats = each.caseKind == CaseTree.CaseKind.RULE && each.body instanceof JCStatement body
+              ? statements(body) : each.stats;
+          if (breaks(stats)) return true;
+          if (each.caseKind == CaseTree.CaseKind.RULE && completes(stats)) return true;
+        }
+        JCCase last = chosen.cases.last();
+        return last.caseKind == CaseTree.CaseKind.STATEMENT && completes(last.stats);
+      }
+      if (statement instanceof JCWhileLoop loop) return !isTrue(loop.cond) || breaks(statements(loop.body));
+      if (statement instanceof JCForLoop loop) {
+        return loop.cond != null && !isTrue(loop.cond) || breaks(statements(loop.body));
+      }
       return true;
+    }
+
+    private static boolean isTrue(JCExpression cond) {
+      return com.sun.tools.javac.tree.TreeInfo.skipParens(cond) instanceof JCLiteral literal
+          && Boolean.TRUE.equals(literal.getValue());
     }
 
     /** This statement, the last of the method, surely lets it go on past its end. */
