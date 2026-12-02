@@ -122,5 +122,7 @@ written so that someone with no context can do it.
     mark), the catching node tried and left, eight unchecked places, DESIGN.md section 5's costs, direct style as
     it is now, 183 + 73 + 32 tests and 31 negative programs.
 
-- [ ] **dispatch-post** — the LinkedIn post on dispatch said instanceof chains are faster; in the kernel they were
+- [x] **dispatch-post** — the LinkedIn post on dispatch said instanceof chains are faster; in the kernel they were
   slower on varied lanes: a correction (dispatch-bench, post drafts).
+  - Done: the draft is `~/work/my/dispatch-bench/post-speed/correction.txt` (2.3k chars, the table of DESIGN.md
+    section 4's row); publishing it is the author's.
