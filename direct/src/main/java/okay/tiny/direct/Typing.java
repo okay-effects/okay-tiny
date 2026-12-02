@@ -106,7 +106,12 @@ final class Typing {
       task.analyze(direct);
       long t3 = System.nanoTime();
       Types types = Types.instance(((BasicJavacTask) task).getContext());
-      for (CompilationUnitTree unit : units) typing.read(unit, types, Symtab.instance(context));
+      javax.lang.model.util.Elements elements = task.getElements();
+      List<Symbol.ClassSymbol> monads = new ArrayList<>();
+      for (String monad : MONADS) {
+        if (elements.getTypeElement(monad) instanceof Symbol.ClassSymbol known) monads.add(known);
+      }
+      for (CompilationUnitTree unit : units) typing.read(unit, types, Symtab.instance(context), monads);
       typing.heard(heard);
       long t4 = System.nanoTime();
       if (System.getenv("OKAY_DIRECT_TIME") != null) System.err.printf("TIME parse %d enter %d analyze %d read %d ms%n",
@@ -276,7 +281,15 @@ final class Typing {
     return String.join(" & ", names);
   }
 
-  private void read(CompilationUnitTree unit, Types types, Symtab symbols) {
+  /** The monads a $ of a program of effects may be given: each is made an effect by Monads.from. */
+  static final List<String> MONADS = List.of("java.util.Optional", "java.util.List", "java.util.stream.Stream",
+      "java.util.concurrent.CompletionStage");
+
+  private final Set<At> monadic = new HashSet<>();         // a $ given one of MONADS, not a program
+
+  boolean monadic(String file, int pos) { return monadic.contains(new At(file, pos)); }
+
+  private void read(CompilationUnitTree unit, Types types, Symtab symbols, List<Symbol.ClassSymbol> monads) {
     String file = unit.getSourceFile().toUri().toString();
     new TreePathScanner<Void, Void>() {
       int direct;                                  // inside a @Direct method, how deep
@@ -329,7 +342,14 @@ final class Typing {
       @Override public Void visitMethodInvocation(MethodInvocationTree call, Void none) {
         if (direct > 0 && Plugin.isAsk((JCTree.JCMethodInvocation) call)) {
           Type program = ((JCTree.JCMethodInvocation) call).args.last().type;
-          if (program instanceof Type.ClassType comp && comp.getTypeArguments().size() == 2) {
+          Type known = null;
+          for (Symbol.ClassSymbol monad : monads) {
+            if (known == null && program != null) known = types.asSuper(program, monad);
+          }
+          if (known instanceof Type.ClassType one && one.getTypeArguments().size() == 1) {
+            monadic.add(new At(file, ((JCTree) call).pos));     // $(optional): its value, the type it holds
+            put(values, file, (JCTree) call, one.getTypeArguments().head);
+          } else if (program instanceof Type.ClassType comp && comp.getTypeArguments().size() == 2) {
             put(values, file, (JCTree) call, comp.getTypeArguments().head);
             String missing = current == null || !((JCTree) call).type.isErroneous() ? null
                 : missing(comp.getTypeArguments().last(), current, types);

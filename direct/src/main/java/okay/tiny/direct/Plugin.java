@@ -1274,6 +1274,9 @@ public final class Plugin implements com.sun.source.util.Plugin {
           return;
         }
         JCExpression program = translate(call.args.head);                      // a $ inside it is run before it
+        if (types.monadic(file, call.pos)) {          // $(optional), $(list), $(stream), $(future): an effect
+          program = call(call.pos, "okay.tiny.Monads.from", program);
+        }
         acted = null;                                                          // what the program did is in its place
         // What follows the $ takes copies of the locals made before this statement: a local the program's own
         // expression changes would be changed in none of them.

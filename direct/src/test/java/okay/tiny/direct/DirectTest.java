@@ -263,6 +263,21 @@ class DirectTest {
   }
 
   @Test
+  void monadsInDirectStyle() {
+    assertEquals(java.util.Optional.of(List.of(new Final<>(1, "x1a:1"), new Final<>(1, "x1b:1"),
+            new Final<>(2, "x2a:2"), new Final<>(2, "x2b:2"))),
+        run(Fx.<java.util.Optional<List<Final<Integer, String>>>>top().handler(okay.tiny.Monads.maybe())
+            .handler(all()).handler(Count.state.from(0)).handle(monadsDirect(java.util.Optional.of("x")))));
+    assertEquals(java.util.Optional.empty(),
+        run(Fx.<java.util.Optional<List<Final<Integer, String>>>>top().handler(okay.tiny.Monads.maybe())
+            .handler(all()).handler(Count.state.from(0)).handle(monadsDirect(java.util.Optional.empty()))));
+    List<java.util.concurrent.CompletableFuture<Integer>> each = List.of(new java.util.concurrent.CompletableFuture<>(),
+        java.util.concurrent.CompletableFuture.completedFuture(2));
+    new Thread(() -> each.get(0).complete(40)).start();
+    assertEquals(42, run(Fx.<Integer>top().handler(okay.tiny.Async.blocking()).handle(futuresDirect(each))));
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))

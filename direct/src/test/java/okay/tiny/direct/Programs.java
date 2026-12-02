@@ -6,6 +6,7 @@ import static okay.tiny.direct.Do.$;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /** Programs in direct style: each is compiled by the plugin, and DirectTest runs it. */
@@ -420,6 +421,25 @@ final class Programs {
       }
       return pure(null);
     });
+  }
+
+  /** Monads in direct style: an optional, a list, a stream, a future — each its effect, with a state between. */
+  @Direct
+  static <R extends okay.tiny.Monads.Maybe & Choice & Count> Comp<String, R> monadsDirect(Optional<String> name) {
+    String n = $(name);
+    int i = $(List.of(1, 2));
+    String letter = $(java.util.stream.Stream.of("a", "b"));
+    $(Count.state.update(s -> s + i));
+    int s = $(Count.state.get());
+    return pure(n + i + letter + ":" + s);
+  }
+
+  /** A future in direct style, in a loop: each wait its own. */
+  @Direct
+  static <R extends okay.tiny.Async> Comp<Integer, R> futuresDirect(List<java.util.concurrent.CompletableFuture<Integer>> each) {
+    int total = 0;
+    for (java.util.concurrent.CompletableFuture<Integer> one : each) total += $(one);
+    return pure(total);
   }
 
   /** A for(;;) with a continue and a break; a do-while. */

@@ -5,6 +5,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletionStage;
+import java.util.stream.Stream;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import okay.tiny.Fx.Comp;
@@ -69,6 +72,28 @@ public final class Do {
 
   /** What a try with a $ changed and what follows it uses: a value, and the next — the rewritten try gives it on. */
   public record Kept<A, B>(A value, B more) {}
+
+  /** In a {@link Direct} method: the value of the optional; absent, the part does not go on (Monads.Maybe). */
+  public static <A> A $(Optional<A> optional) { throw notRewritten(); }
+
+  /** In a {@link Direct} method: each of the items, the rest gone on with for each (Std.Choice). */
+  public static <A> A $(List<A> items) { throw notRewritten(); }
+
+  /** In a {@link Direct} method: each of the items of the stream (Std.Choice). */
+  public static <A> A $(Stream<A> items) { throw notRewritten(); }
+
+  /** In a {@link Direct} method: what the stage ends with, waited for (Async). */
+  public static <A> A $(CompletionStage<A> stage) { throw notRewritten(); }
+
+  /** What the plugin's own look at a method sees for these: told the row, as a program's $ is. */
+  public static <A, R> A $(Row<R> row, Optional<A> optional) { throw notRewritten(); }
+  public static <A, R> A $(Row<R> row, List<A> items) { throw notRewritten(); }
+  public static <A, R> A $(Row<R> row, Stream<A> items) { throw notRewritten(); }
+  public static <A, R> A $(Row<R> row, CompletionStage<A> stage) { throw notRewritten(); }
+
+  private static IllegalStateException notRewritten() {
+    return new IllegalStateException("$ was called: its method was compiled without -Xplugin:OkayDirect");
+  }
 
   /** A row, as a type alone: no value is of it. The plugin gives a method's to every bind of that method. */
   public interface Row<R> {}
