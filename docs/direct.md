@@ -44,7 +44,8 @@ other program.
 - **The rest after a `$` is a value**, as after any operation: a handler may leave it (nothing after the `$` is
   run), or go on with it twice — each way with its own variables (`DirectTest.everyWay`).
 - **`try { .. } finally { .. }` is `ensuring`**: closed at the end, when the part is left at a `$`, under an
-  exception.
+  exception. **A `catch` is `catching`**: the first catch whose type the exception is takes it, as in Java; what a
+  catch throws goes on out, past the others.
 
 ## What is rewritten
 
@@ -61,6 +62,7 @@ other program.
 | `switch (s) { case .. -> { .. $ .. } }`, rules or cases | each case a branch, as in an `if`; what follows the `switch` written once, as after an `if` (a `Supplier`, or a method of what changes), which a `break` and the end of a case go on to; a `default` that calls it is added where there is none |
 | a variable that changes, used after a `$` | each function made gets a copy of its own: `final T copy = x;` before it, and `x` named `copy` in it — where the function changes `x`, `T x2 = copy;` at its start and `x` named `x2` — so a rest gone on with twice runs each time with its own |
 | `try { .. $ .. } finally { f } rest` | `bind(ensuring(.., () -> { f }), ignored -> { rest })` |
+| `try { .. $ .. } catch (E1 e) { .. } catch (E2 e) { .. } rest` | `bind(catching(.., Throwable.class, t -> { if (t instanceof E1 e) { .. } else if (t instanceof E2 e) { .. } return Do.rethrow(t); }), ignored -> { rest })`, inside `ensuring` where there is a `finally`; a `try` whose body and every catch end with a `return` is the method's program, with nothing after it |
 | the whole body | `return defer(() -> { .. });` |
 | a lambda with a `$`: `item -> { .. $ .. return pure(x); }`, or `item -> pure($(p))` | a body of its own, rewritten as a method's, the innermost first: `item -> { return defer(() -> { .. }); }` — a program, so the lambda gives one; the scope of each `$` is the lambda |
 | a lambda with a `$` that has a loop, a `switch` or an `if` | its methods give what the lambda gives, as javac saw it before the rewrite (`Comp<Integer, R>`, a wildcard said by its bound) |
@@ -79,12 +81,14 @@ that line (`direct/src/test/negative`, checked by `RefusedTest`).
 | in `synchronized`, or in a labelled statement that is not a loop (`found: { .. break found; }`); a `break` or `continue` of a label outside the loops rewritten | a monitor is held by a thread, and a rest may go on on another; a jump out of the methods a loop is made into is not rewritten | a method of its own; a label of a loop, which is |
 | in a statement of a case of a `switch` expression, before its `yield` | only what a case gives is made a program | a `switch` statement |
 | after a call, a `new` or an assignment of the same statement: `f(g(), $(p))` | every `$` of a statement is run first, so it would be run before `g()`, which Java runs before it | `var a = g();` on a line of its own |
-| in a `try` with a `catch` or with resources; in a `finally` | an exception is not an effect; what closes asks nothing | `try`-`finally`; a `Fail` effect |
-| in a `try`-`finally` that changes a variable used after it | the `try` is a part of its own, closed before what follows | change it after the `try` |
+| in a `try` with resources; in a `finally` | what closes asks nothing | close them in a `finally` |
+| in a `catch` of several types (`catch (A \| B e)`) | each catch is a branch of its own, of one type | a catch for each |
+| in a `try` that changes a variable used after it | the `try` is a part of its own, closed before what follows | change it after the `try` |
+| in a `try` with a `return`, where it may also go on after the `try` | only a `try` that every way leaves with a `return` is the method's program | a `return` at the end of the body and of every catch, or none |
 | in a `case` that falls into the next | each case is a branch | end it with a `break` |
 | a program that changes a local: `$(log("line " + n++))` | what follows takes a copy of the local made before the statement, which would not see it | `int line = n++;` first |
 | a `break` or `continue` of a loop or `switch` with a `$`, inside a `try` or a `synchronized` | it is made a call of what follows the loop, which would run inside them | leave the `try` first, by a flag |
-| a `try`-`finally` with a `$` whose `finally` reads a local the `try` changes | the `finally` is a function of its own, given the value from before the `try` | change it after the `try` |
+| a `try` with a `$` whose `catch` or `finally` reads a local the `try` changes | each is a function of its own, given the value from before the `try` | change it after the `try` |
 | a local declared in one `case` and used in a later one | each case is a branch of its own | declare it before the `switch` |
 | `this`, `super` or a method of Object in a loop, or after a join, of an anonymous class's method | moved into a class made here, it would be that class's; an anonymous class has no name to say | give the class a name |
 | with a variable declared with `var`, that a loop or a join with a `$` changes, whose type cannot be written (an intersection, a capture, an anonymous class) | these are made methods of what changes, whose parameters say their types | write a type it may have |

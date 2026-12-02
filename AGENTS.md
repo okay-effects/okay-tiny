@@ -61,6 +61,7 @@ Optional<Order> o = run(Fx.<Optional<Order>>top().handler(stock(left)).handler(t
 | to ask another effect | the clause is a program of the row that stays: `<R extends Clock> Handler<Mail, B, B, R>` |
 | to see every operation | `run(program, op -> ..)`; or, for one effect, a handler that asks the operation again outside |
 | to close something | `ensuring(part, () -> ..)`: at the end, when the part is left, under an exception |
+| to catch an exception | `catching(part, E.class, e -> program)`: what the part opened is closed, the program goes on in its place |
 
 `Std` has four templates of effects; an application says an effect of its own of one, in a line, and it is a
 type — in a row as any other:
@@ -105,7 +106,7 @@ answers. Nothing else changes; an effect not marked, and any handler that needs 
 Direct style, with the artifact `okay-tiny-direct` and `-Xplugin:OkayDirect` (docs/direct.md): a method marked
 `@Direct` is plain Java in which `$(program)` runs a program and is its value, and `return` gives a program
 (`return pure(value)`, or a call in the tail). `$` is rewritten in a declaration, a statement, an `if`, a `switch`
-statement, every loop (`while`, `do`, `for`, for-each, with `break`, `continue` and `return`), `try`-`finally`,
+statement, every loop (`while`, `do`, `for`, for-each, with `break`, `continue` and `return`), `try`-`catch`-`finally`,
 a branch of `?:`, the right of `&&` and `||`, what a case of a `switch` expression gives (each run only when Java
 would run it); anywhere else it is an error at its line — as is a `$` written after a call of the same statement,
 which it would be run before (`f(g(), $(p))`: put `g()` in a variable first). Variables change across a `$` as in

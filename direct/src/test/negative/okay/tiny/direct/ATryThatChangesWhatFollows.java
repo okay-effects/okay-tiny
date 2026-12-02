@@ -1,4 +1,4 @@
-// javac: ATryThatChangesWhatFollows.java:14: error: @Direct: a try-finally that has a $ changes got, which is used after it
+// javac: ATryThatChangesWhatFollows.java:14: error: @Direct: a try that has a $ changes got, which is used after it
 package okay.tiny.direct;
 
 import static okay.tiny.Fx.*;

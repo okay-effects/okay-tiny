@@ -14,7 +14,7 @@ Nine records, of which a user makes seven:
 | `Asking(op, next)` | `perform(op).flatMap(next)` | ask an operation, then the program `next` makes of its answer |
 | `FlatMap(first, next)` | `flatMap` | `first`, then the program `next` makes of its value |
 | `Mapped(first, f)` | `map` | `first`, then the value `f` makes of its value |
-| `Ensure(part, after)` | `ensuring` | `part`, and `after` when it ends |
+| `Marked(part, guard)` | `ensuring`, `catching` | `part`, and a mark after it: `Closes` (`after` when it ends) or `Catches` (an exception of a type, the program of it in the part's place) |
 | `Defer(program)` | `defer` | the program, made when it is reached |
 | `Part(handler, part)` | `row()…handle` | `part` with a handler around it |
 | `Resume(k, value, state)` | `k.apply` | go on with a rest that was taken |
@@ -89,7 +89,8 @@ the Java stack, and its depth is in `rest`. Two things keep a move from costing 
   its `cases`
   for the clause. If it is an `answer`, there is a value at once and nothing moves: `Perform` gives it to the
   steps, `Asking` runs the program `next` makes of it. Otherwise the rest is taken (below).
-- **`Ensure`** — put a mark on the steps that holds `after`, go into the part.
+- **`Marked`** — put the guard's mark on the steps (`Closing`, holding `after`; `Catching`, holding the type
+  and the program of an exception), go into the part.
 - **`Part`** — a new part: the handler, its initial state, the steps so far as the steps after the part; the
   part's program is run with no steps yet.
 - **`Resume`** — put a rest back (below).
@@ -163,12 +164,17 @@ part that is being run
 - When a program fails, what was to be closed is found from the `At` the failing move began with — or, where
   a step went on within the move past it (a rest put back, a mark passed), from where that step said the
   machine stands as the exception went by it (`Machine.stood`); or, for a
-  closing that itself fails, the one after it, so that it is not run twice.
-- The six places marked unchecked, and what guards each. Two are a hidden type opened by an identity: the
+  closing that itself fails, the one after it, so that it is not run twice. From there the machine looks out
+  for a `Catching` mark of the exception's type (`catcher`); one walk (`close`) runs the marks before it, or
+  every mark where there is none, and the machine goes on from the mark with the program of the exception. What
+  the observer threw is not looked for: it stops the program.
+- The eight places marked unchecked, and what guards each. Two are a hidden type opened by an identity: the
   operation asked is the one a case was made for, so its answer is of the case's type (`For.asked`, the one
   place for `answer`, `on` and `keep`); what a clause gave is its own rest gone on with because it is that
   very object (`K.only`). One is a part made anew as the part it replaces (`K.its`). One is an operation of a
   template as what that template made it, which the machine has just found by the object it says
   (`OfObject.of`; a handler found by a class needs none: `Class.cast`). And one is outside the machine: the
   row, a phantom, said anew where handlers begin to be put (`row`). And one is the one `End`, of steps of any
-  type: it holds nothing of the type (`end`).
+  type: it holds nothing of the type (`end`). And two are a mark that catches, found among the steps of a part
+  of this machine: the part it is in is the one its steps end in (`Machine.caught`, `Catching.recovering`), and
+  the program of the exception is of the part's value, as `catching` said it.

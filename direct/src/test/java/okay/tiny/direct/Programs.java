@@ -227,6 +227,38 @@ final class Programs {
     return pure(i);
   }
 
+  /** try, catch, finally: the first catch that takes it; what a catch throws goes out past the others. */
+  @Direct
+  static <R extends Count & Log> Comp<String, R> attempted(int n, List<String> closed) {
+    try {
+      int got = $(Count.state.get());
+      if (n == 1) throw new IllegalStateException("one");
+      if (n == 2) throw new ArithmeticException("two");
+      $(Log.emit.tell("body " + got));
+    } catch (IllegalStateException e) {
+      $(Log.emit.tell("caught " + e.getMessage()));
+    } catch (RuntimeException e) {
+      $(Log.emit.tell("runtime " + e.getMessage()));
+      throw new UnsupportedOperationException("from the catch");
+    } finally {
+      closed.add("finally " + n);
+    }
+    $(Log.emit.tell("after"));
+    return pure("done " + n);
+  }
+
+  /** A try whose body and catch both return: its program is the method's. */
+  @Direct
+  static <R extends Count> Comp<Integer, R> parsed(String text) {
+    try {
+      int base = $(Count.state.get());
+      return pure(base + Integer.parseInt(text));
+    } catch (NumberFormatException e) {
+      $(Count.state.put(-1));
+      return pure(-1);
+    }
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {

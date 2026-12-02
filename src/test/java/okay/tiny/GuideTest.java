@@ -215,6 +215,11 @@ class GuideTest {
     assertThrows(IllegalArgumentException.class,
         () -> run(shop.handler(refusing()).handle(ensuring(place(bad), () -> log.add("closed")))));
     assertEquals(List.of("closed"), log);
+
+    Optional<Order> none = run(Fx.<Optional<Order>>top().handler(clockAt(1700)).handler(ids(0))
+        .handler(prices(table)).handler(stock(left)).handler(refusing())
+        .handle(catching(place(bad).map(Optional::of), IllegalArgumentException.class, e -> pure(Optional.empty()))));
+    assertEquals(Optional.empty(), none);
   }
 
   // ---- 12. an entry point of an application

@@ -425,6 +425,16 @@ assertThrows(IllegalArgumentException.class,
 `after` is a `Runnable`: it closes, and asks no operation. A rest gone on with twice ends twice and is closed
 twice.
 
+```java
+catching(place(bad).map(Optional::of), IllegalArgumentException.class, e -> pure(Optional.empty()))
+```
+
+An exception of the type, thrown in the part — by the part, by a handler inside it, by a handler's answer to
+it, by a work it waited for — is given to the function, and the program it makes goes on in the part's place.
+What the part opened is closed first, the innermost first, as when it is left. What the function throws goes on
+out; so does what an observer of `run` throws: a refusal is not the program's to catch. A rest gone on with
+twice is caught in each way, on its own.
+
 ## 11. The usual effects
 
 `okay.tiny.Std` has what every application meets, written with nothing but what this guide has shown.

@@ -180,6 +180,26 @@ class DirectTest {
     assertEquals("Programs.java:" + (line + 1), top.getFileName() + ":" + top.getLineNumber());
   }
 
+  Told<String, Final<Integer, String>> attempt(int n, List<String> closed) {
+    return run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))
+        .handle(attempted(n, closed)));
+  }
+
+  @Test
+  void tryCatchFinally() {
+    List<String> closed = new ArrayList<>();
+    assertEquals(new Told<>(List.of("body 3", "after"), new Final<>(3, "done 0")), attempt(0, closed));
+    assertEquals(new Told<>(List.of("caught one", "after"), new Final<>(3, "done 1")), attempt(1, closed));
+    assertThrows(UnsupportedOperationException.class, () -> attempt(2, closed));
+    assertEquals(List.of("finally 0", "finally 1", "finally 2"), closed);
+  }
+
+  @Test
+  void aTryThatReturnsOnEveryPath() {
+    assertEquals(new Final<>(3, 10), fromState(3, parsed("7")));
+    assertEquals(new Final<>(-1, -1), fromState(3, parsed("x")));
+  }
+
   @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),

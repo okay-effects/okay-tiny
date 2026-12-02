@@ -170,7 +170,9 @@ public final class Fx {
    * `after` is run when the part ends: with a value; left by a clause that does not go on with its rest; or by an
    * exception. A rest gone on with twice ends twice. It is what closes: it asks nothing.
    */
-  public static <A, R> Comp<A, R> ensuring(Comp<A, R> part, Runnable after) { return new Ensure<>(part, after); }
+  public static <A, R> Comp<A, R> ensuring(Comp<A, R> part, Runnable after) {
+    return new Marked<>(part, new Closes<>(Objects.requireNonNull(after, "after")));
+  }
 
   /**
    * The part; where it throws an exception of `type` — itself, a handler inside it, a work it waited for — the
@@ -180,7 +182,8 @@ public final class Fx {
    */
   public static <A, R, E extends Throwable> Comp<A, R> catching(Comp<A, R> part, Class<E> type,
                                                                Function<? super E, ? extends Comp<A, R>> recover) {
-    return new Catch<>(part, Objects.requireNonNull(type, "type"), Objects.requireNonNull(recover, "recover"));
+    return new Marked<>(part, new Catches<A, E>(Objects.requireNonNull(type, "type"),
+        Objects.requireNonNull(recover, "recover")));
   }
 
   /**
@@ -240,8 +243,8 @@ public final class Fx {
   // ---- a program as data: its nodes ---------------------------------------------------------------------------------
 
   // What a program needs: a value; an operation asked, with the program of its answer; one program after another;
-  // a part under a handler; a rest gone on with; a part with what closes it; a part with what it is given if it
-  // throws; a program made when it is reached.
+  // a part under a handler; a rest gone on with; a part with a mark after it — what closes it, what catches what
+  // it throws; a program made when it is reached.
 
   private record Pure<A, R>(A value) implements Comp<A, R> {}
   /** An operation asked, and the program of its answer: the node a free monad is named for. */
@@ -255,10 +258,8 @@ public final class Fx {
   private record Part<A, B, V, R>(Handler<? super V, A, B, ? super R> handler, Comp<A, ? super V> part)
       implements Comp<B, R> {}
   private record Resume<X, S, B, R>(K<X, ?, ?, S, B, R> k, X value, S state) implements Comp<B, R> {}
-  private record Ensure<A, R>(Comp<A, R> part, Runnable after) implements Comp<A, R> {}
-  private record Catch<A, R, E extends Throwable>(Comp<A, R> part, Class<E> type,
-                                                  Function<? super E, ? extends Comp<A, R>> recover)
-      implements Comp<A, R> {}
+  /** A part, and a mark put among the steps after it: what closes it, or what catches what it throws. */
+  private record Marked<A, R>(Comp<A, R> part, Guard<A> guard) implements Comp<A, R> {}
   private record Defer<A, R>(Supplier<? extends Comp<A, ? super R>> program) implements Comp<A, R> {}
 
   // The same as one node, where those above would be two: they say nothing new, and save a move.
@@ -396,6 +397,22 @@ public final class Fx {
 
     /** It has ended: with a value, or — `thrown` — under an exception. */
     void ended(Throwable thrown);
+  }
+
+  /** What a Marked part puts after it: a mark, once the steps after the part are known. */
+  private sealed interface Guard<A> {
+    <Z> Mark<A, Z> before(Rest<A, Z> after);
+  }
+
+  /** ensuring's: what closes the part. */
+  private record Closes<A>(Runnable close) implements Guard<A> {
+    @Override public <Z> Mark<A, Z> before(Rest<A, Z> after) { return new Closing<>(close, after); }
+  }
+
+  /** catching's: the exceptions it takes, and the program of one. */
+  private record Catches<A, E extends Throwable>(Class<E> type, Function<? super E, ? extends Comp<A, ?>> recover)
+      implements Guard<A> {
+    @Override public <Z> Mark<A, Z> before(Rest<A, Z> after) { return new Catching<>(type, recover, after); }
   }
 
   /** The mark of ensuring: the part it was for has ended. */
@@ -709,16 +726,11 @@ public final class Fx {
         case Asked<?, A, ?> asked -> ask(asked.asking(), rest, around, more);
         case FlatMap<?, A, ?> bound -> bind(bound, rest, around, more);
         case Mapped<?, A, ?> mapped -> map(mapped, rest, around, more);
-        case Ensure<A, ?> ensured -> new Run<>(ensured.part(), new Closing<>(ensured.after(), rest), around);
-        case Catch<A, ?, ?> caught -> new Run<>(caught.part(), catching(caught, rest), around);
+        case Marked<A, ?> marked -> new Run<>(marked.part(), marked.guard().before(rest), around);
         case Part<?, A, ?, ?> part -> part(part, rest, around);
         case Resume<?, ?, A, ?> on -> resume(on, rest, around, more);
         case Defer<A, ?> deferred -> go(deferred.program().get(), rest, around, more);
       };
-    }
-
-    private static <A, Y, E extends Throwable> Rest<A, Y> catching(Catch<A, ?, E> caught, Rest<A, Y> rest) {
-      return new Catching<A, Y, E>(caught.type(), caught.recover(), rest);
     }
 
     /** Another program, within this move or as the next. */

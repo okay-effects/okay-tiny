@@ -128,6 +128,12 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
   rest was never gone on with, it was left, and the marks in it are run, the innermost first. A clause that only
   goes on takes its mark off with it. Under an exception every mark still in the stack is run, and what a closing
   throws is added to the exception.
+- `catching(part, type, recover)` puts a mark too (`Catching`), which does nothing when the value passes it. Under
+  an exception the machine looks out from where it stood for the nearest such mark of the exception's type; the
+  marks before it are run as under any exception, and the program of the exception goes on from the mark, with
+  the steps and the part it is in. One walk out serves both — closing a left rest and going out under an
+  exception — stopping at a mark that catches or at none. What the observer throws is caught by no mark: it is
+  not the program's.
 - `run(program, see)` gives an observer every operation asked, before it is answered; what it throws stops the
   program there. It is the one thing a handler cannot do alone — see the operations of every effect — and is the
   second argument of `run`, not a part of a program: an application has one.
@@ -161,6 +167,7 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
 | the states of the handlers in an array by the depth of their parts, the innermost in a variable of the loop; copied before a write once a rest had it | each state is in its part's record, with its handler: no array, no depth, no copying. 22 lines less, and a state outermost of seven costs 16.4 ns, not 19.4 |
 | in a rest put back, always a copy of the states with those inside copied in — without the case where nothing around has changed, which is one `clone` | a state outermost of three cost 36 ns an operation, not 30 |
 | one method, `follow`, for an answer given to what was asked — by `answer`, by a clause that only goes on, by a rest put back — where each does it in its own lines | a call more on the path of every answer in place: 18–27% slower (one kind, two kinds, the innermost of seven, a state alone) |
+| `catching` as a node of its own, `Catch`, beside `Ensure` | an eleventh kind of node in the machine's `switch` made every program slower, those that catch nothing too: 10.3 → 12.5 ns a node of many kinds, 6.1 → 7.1 an operation, 3.2 → 3.6 a call put off (two rounds each, master and branch in turn). One node, `Marked(part, guard)`, for both — a part with a mark after it — keeps ten kinds and the old times |
 | `Top` one object for every run, as `End` | a loop of `defer` 9% slower (2.94 → 3.20 ns a turn, three rounds of three), for one object a run |
 | the machine's `switch` over the ten kinds of node, and over the four of steps, as chains of `instanceof`, the frequent first — a sealed `switch` is an `invokedynamic` that gives the index of a case, then a `tableswitch` on it, two dispatches where a chain does one, and in a loop over records of eight kinds mixed at random it was 1.4 times a chain | slower where it was to help: lanes of many kinds of node and operation (`eightKinds` 9.6 → 10.9 ns, `nodesOfManyKinds` 11.4 → 12.9, `threeEffectsDeep` 13.6 → 14.2; minima of five rounds in turn), faster only where one kind is asked over and over (`everyWay` 54.8 → 50.8). The machine's nodes are not a uniform mix: a chain pays for every kind before the one asked |
 

@@ -36,6 +36,7 @@ import com.sun.tools.javac.tree.JCTree.JCSwitchExpression;
 import com.sun.tools.javac.tree.JCTree.JCTry;
 import com.sun.tools.javac.tree.JCTree.JCTypeApply;
 import com.sun.tools.javac.tree.JCTree.JCWildcard;
+import com.sun.tools.javac.tree.JCTree.JCTypeUnion;
 import com.sun.tools.javac.tree.JCTree.JCYield;
 import com.sun.tools.javac.tree.JCTree.JCUnary;
 import com.sun.tools.javac.tree.JCTree.JCVariableDecl;
@@ -386,30 +387,60 @@ public final class Plugin implements com.sun.source.util.Plugin {
         return block(inner.stats.appendList(rest), unit);
       }
       if (statement instanceof JCTry attempt) {
-        if (attempt.catchers.nonEmpty() || attempt.resources.nonEmpty() || attempt.finalizer == null) {
-          return refuse(attempt, "a $ in a try with a catch or with resources: only try-finally is rewritten");
+        if (attempt.resources.nonEmpty()) {
+          return refuse(attempt, "a $ in a try with resources: close them in a finally");
         }
-        if (asks(attempt.finalizer)) return refuse(attempt.finalizer, "a $ in a finally: what closes asks nothing");
-        if (returns(attempt.body)) return refuse(attempt, "a return in a try-finally that has a $");
-        Set<Name> changed = assigned(List.of(attempt.body, attempt.finalizer));
+        if (attempt.finalizer != null && asks(attempt.finalizer)) {
+          return refuse(attempt.finalizer, "a $ in a finally: what closes asks nothing");
+        }
+        ListBuffer<JCTree> parts = new ListBuffer<>();
+        parts.add(attempt.body);
+        for (JCCatch caught : attempt.catchers) {
+          if (caught.param.vartype instanceof JCTypeUnion) {
+            return refuse(caught, "a catch of several types, in a try that has a $: a catch for each");
+          }
+          parts.add(caught.body);
+        }
+        // A try whose body and every catch end with a return is the end of the method: its program is what the
+        // method gives. One that may also go on is refused where it returns.
+        boolean last = !completes(attempt.body.stats);
+        for (JCCatch caught : attempt.catchers) last &= !completes(caught.body.stats);
+        if (attempt.finalizer != null && returns(attempt.finalizer)) {
+          return refuse(attempt.finalizer, "a return in a finally that has a $");
+        }
+        if (!last || unit) {                      // in a part whose value nobody reads, a return is not the method's
+          for (JCTree part : parts) {
+            if (returns(part)) {
+              return refuse(attempt, "a return in a try that has a $, where it may also go on after the try: end"
+                  + " the body and every catch with a return, or none");
+            }
+          }
+        }
+        if (attempt.finalizer != null) parts.add(attempt.finalizer);
+        Set<Name> changed = assigned(parts.toList());
         changed.retainAll(state(statement, List.from(rest)));
         if (!changed.isEmpty()) {
-          return refuse(attempt, "a try-finally that has a $ changes " + changed.iterator().next()
+          return refuse(attempt, "a try that has a $ changes " + changed.iterator().next()
               + ", which is used after it: change it after the try, or give the try a method of its own");
         }
         Set<Name> read = assigned(List.of(attempt.body));
-        read.retainAll(used(attempt.finalizer));
+        read.retainAll(used(parts.toList().tail));
         read.retainAll(changing);
         if (!read.isEmpty()) {
-          return refuse(attempt, "a try-finally that has a $ changes " + read.iterator().next() + ", which its finally"
-              + " reads: the finally is a function of its own, given the value from before the try");
+          return refuse(attempt, "a try that has a $ changes " + read.iterator().next() + ", which its catch or"
+              + " finally reads: each is a function of its own, given the value from before the try");
         }
         JCBlock tried = attempt.body;
+        boolean gives = last && !unit;             // what the method gives, not a value nobody reads
         JCExpression part = call(tried.pos, "okay.tiny.Fx.defer",
-            closure(statement, tried.endpos, List.nil(), block(tried.stats, true)));
-        JCExpression closed = call(attempt.pos + 1, "okay.tiny.Fx.ensuring", part,
-            closure(statement, attempt.pos + 2, List.nil(), attempt.finalizer.stats));
-        return List.of(then(statement, attempt.pos, closed, rest, unit));
+            closure(statement, tried.endpos, List.nil(), block(tried.stats, !gives)));
+        if (attempt.catchers.nonEmpty()) part = caught(statement, attempt.catchers, part, !gives);
+        if (attempt.finalizer != null) {
+          part = call(attempt.pos + 1, "okay.tiny.Fx.ensuring", part,
+              closure(statement, attempt.pos + 2, List.nil(), attempt.finalizer.stats));
+        }
+        if (gives) return List.of(make.at(attempt.pos).Return(part));          // nothing after it is reached
+        return List.of(then(statement, attempt.pos, part, rest, unit));
       }
       if (statement instanceof JCLabeledStatement labelled && (labelled.body instanceof JCWhileLoop
           || labelled.body instanceof JCDoWhileLoop || labelled.body instanceof JCForLoop
@@ -738,6 +769,26 @@ public final class Plugin implements com.sun.source.util.Plugin {
       Name object = join(loop, methods.toList(), out);
       out.add(goes(object, go, turn, loop.pos));
       return List.of(make.at(loop.pos).Block(0, block(out.toList(), unit)));
+    }
+
+    /**
+     * The catches of a try, around its part: catching(part, Throwable.class, $t -> { if ($t instanceof E1 e) { .. }
+     * else if .. ; return Do.rethrow($t); }) — the first catch whose type the exception is takes it, as in Java; an
+     * exception none takes, or one a catch throws, goes on out, past the others.
+     */
+    private JCExpression caught(JCStatement at, List<JCCatch> catchers, JCExpression part, boolean unit) {
+      int pos = catchers.head.pos;
+      Name thrown = fresh();
+      make.at(pos);
+      JCStatement chosen = make.Return(call(pos, "okay.tiny.direct.Do.rethrow", make.Ident(thrown)));
+      for (JCCatch caught : catchers.reverse()) {
+        make.at(caught.pos);
+        JCExpression is = make.TypeTest(make.Ident(thrown), make.BindingPattern(caught.param));
+        chosen = make.If(is, make.Block(0, block(caught.body.stats, unit)), chosen);
+      }
+      JCExpression any = make.at(pos).Select(name("java.lang.Throwable"), names._class);
+      return call(pos + 1, "okay.tiny.Fx.catching", part, any,
+          closure(at, pos + 2, List.of(implicit(thrown)), List.of(chosen)));
     }
 
     /** if (!(cond)) then */
