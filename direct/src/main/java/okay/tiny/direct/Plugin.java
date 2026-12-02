@@ -718,6 +718,9 @@ public final class Plugin implements com.sun.source.util.Plugin {
       boolean forever = bare == null || bare instanceof JCLiteral literal && Boolean.TRUE.equals(literal.getValue());
       boolean leaves = !forever || breaks(body, named);
       if (!leaves && rest.nonEmpty()) return refuse(rest.head, "this follows a loop that never ends");
+      // A turn whose first statement asks a $ goes back to the machine there, so the next turn may be called at once.
+      // Else a turn could pass with nothing asked, and a call of the next would grow the stack: it is put off (later).
+      boolean asksFirst = body.nonEmpty() && runsAsk(body.head);
       int n = ++fresh;
       Name go = names.fromString("$go" + n), next = names.fromString("$next" + n);
       Name later = names.fromString("$later" + n), done = names.fromString("$after" + n);
@@ -730,7 +733,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       ListBuffer<JCStatement> stepping = new ListBuffer<>();
       stepping.addAll(step);
       if (first && !forever) stepping.add(unless(cond, goes(null, done, after, loop.pos), loop.pos));
-      stepping.add(goes(null, later, turn, loop.pos));
+      stepping.add(goes(null, asksFirst ? go : later, turn, loop.pos));
       List<JCStatement> goBody = within(loop, turn, () -> block(outer(going.toList(), loop), false));
       List<JCStatement> nextBody = within(loop, turn, () -> block(outer(stepping.toList(), loop), false));
       make.at(loop.pos);
@@ -739,13 +742,23 @@ public final class Plugin implements com.sun.source.util.Plugin {
       ListBuffer<JCTree> methods = new ListBuffer<>();
       methods.add(method(loop, go, turn, goBody));
       methods.add(method(loop, next, turn, nextBody));
-      methods.add(method(loop, later, turn, List.of(put)));
+      if (!asksFirst) methods.add(method(loop, later, turn, List.of(put)));
       if (leaves) methods.add(method(loop, done, after, within(loop, after, () -> block(outer(rest, loop), unit))));
       ListBuffer<JCStatement> out = new ListBuffer<>();
       out.addAll(init);
       Name object = join(loop, methods.toList(), out);
       out.add(goes(object, go, turn, loop.pos));
       return List.of(make.at(loop.pos).Block(0, block(out.toList(), unit)));
+    }
+
+    /** A statement that, whenever it is run, asks a $ first: of a declaration, a statement, an if's condition. */
+    private static boolean runsAsk(JCStatement statement) {
+      return switch (statement) {
+        case JCVariableDecl declared -> declared.init != null && asks(declared.init);
+        case JCExpressionStatement executed -> asks(executed.expr);
+        case JCIf branch -> asks(branch.cond);
+        default -> false;
+      };
     }
 
     /** if (!(cond)) then */
