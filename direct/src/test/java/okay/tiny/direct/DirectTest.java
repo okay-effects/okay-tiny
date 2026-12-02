@@ -137,6 +137,13 @@ class DirectTest {
   }
 
   @Test
+  void aWhileThatMostlyAsksNothingTakesNoStack() {
+    long n = 1_000_000;
+    assertEquals(new Final<>(n / 1000, n * (n - 1) / 2), run(Fx.<Final<Long, Long>>top()
+        .handler(Steps.state.from(0L)).handle(countingSome(n))));
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))

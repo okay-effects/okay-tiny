@@ -175,6 +175,18 @@ final class Programs {
     return pure(total);
   }
 
+  /** A loop whose turns mostly ask nothing: each is put off, so a million take no stack. */
+  @Direct
+  static <R extends Steps> Comp<Long, R> countingSome(long n) {
+    long i = 0, total = 0;
+    while (i < n) {
+      if (i % 1000 == 0) $(Programs.<R>bump());
+      total += i;
+      i++;
+    }
+    return pure(total);
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {
