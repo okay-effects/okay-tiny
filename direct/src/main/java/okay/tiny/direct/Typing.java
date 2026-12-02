@@ -56,6 +56,10 @@ final class Typing {
   private final Map<At, String> locals = new HashMap<>();     // a local's type, by the place of its declaration
   private final Map<At, String> uses = new HashMap<>();       // a local's type, by the place of a name of it
   private final Map<At, String> lambdas = new HashMap<>();    // what a lambda gives, by its place
+  // A lambda whose program's row cannot be written — R & Gen, the method's row and a delimiter: the value of its
+  // program, and what the row is made of, each a type that can be (Count, Gen)
+  private final Map<At, String> lambdaValues = new HashMap<>();
+  private final Map<At, List<String>> lambdaRows = new HashMap<>();
   private final Set<At> fields = new HashSet<>();             // the names that read a field that may change
   private final Set<At> throwing = new HashSet<>();           // the @Direct methods that may throw a checked exception
   private final List<Said> said = new ArrayList<>();          // javac's words of checked exceptions, in such methods
@@ -73,6 +77,8 @@ final class Typing {
   String local(String file, int pos) { return locals.get(new At(file, pos)); }
   String use(String file, int pos) { return uses.get(new At(file, pos)); }
   String lambda(String file, int pos) { return lambdas.get(new At(file, pos)); }
+  String lambdaValue(String file, int pos) { return lambdaValues.get(new At(file, pos)); }
+  List<String> lambdaRow(String file, int pos) { return lambdaRows.get(new At(file, pos)); }
   boolean field(String file, int pos) { return fields.contains(new At(file, pos)); }
   boolean throwing(String file, int pos) { return throwing.contains(new At(file, pos)); }
   List<Said> said() { return said; }
@@ -355,7 +361,9 @@ final class Typing {
         Type type = ((JCTree) lambda).type;
         if (direct > 0 && type != null && !type.isErroneous()) {
           try {
-            put(lambdas, file, (JCTree) lambda, types.findDescriptorType(type).getReturnType());
+            Type gives = types.findDescriptorType(type).getReturnType();
+            put(lambdas, file, (JCTree) lambda, gives);
+            parts(file, (JCTree) lambda, gives, types);
           } catch (RuntimeException notAFunction) {
             // no type of a function: none kept
           }
@@ -363,6 +371,37 @@ final class Typing {
         return super.visitLambdaExpression(lambda, none);
       }
     }.scan(new TreePath(unit), null);
+  }
+
+  /** Of a program's type whose row cannot be written: the value's type, and the row as the types it is made of. */
+  private void parts(String file, JCTree at, Type gives, Types types) {
+    Type program = gives instanceof Type.WildcardType wild && wild.type != null ? wild.type : gives;
+    if (!(program instanceof Type.ClassType comp) || comp.getTypeArguments().size() != 2) return;
+    Type value = comp.getTypeArguments().head, row = comp.getTypeArguments().last();
+    if (value instanceof Type.WildcardType wild) value = wild.isExtendsBound() && wild.type != null ? wild.type : null;
+    if (row instanceof Type.WildcardType wild) row = wild.type;
+    String said = value == null ? "java.lang.Object" : source(value);
+    List<String> made = new ArrayList<>();
+    if (said == null || row == null || !made(row, types, made) || made.isEmpty()) return;
+    lambdaValues.put(new At(file, at.pos), said);
+    lambdaRows.put(new At(file, at.pos), made);
+  }
+
+  /** The classes and interfaces the row is made of, a type variable by its bounds; false where one cannot be said. */
+  private static boolean made(Type row, Types types, List<String> into) {
+    if (row.isCompound()) {
+      for (Type part : types.directSupertypes(row)) if (!made(part, types, into)) return false;
+      return true;
+    }
+    if (row.getTag() == TypeTag.TYPEVAR) {
+      for (Type bound : types.getBounds((Type.TypeVar) row)) if (!made(bound, types, into)) return false;
+      return true;
+    }
+    if (row.tsym != null && row.tsym.getQualifiedName().contentEquals("java.lang.Object")) return true;
+    String said = source(row);
+    if (said == null) return false;
+    if (!into.contains(said)) into.add(said);
+    return true;
   }
 
   private static void put(Map<At, String> into, String file, JCTree at, Type type) {

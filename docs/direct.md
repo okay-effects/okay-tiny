@@ -89,7 +89,7 @@ other program.
 | `try (R r = init; S s = ..) { .. }` | as the language says it (JLS 14.20.3): `{ final R r = init; try { { final S s = ..; try { .. } finally { if (s != null) s.close(); } } } finally { if (r != null) r.close(); } }`, a `catch` or `finally` of the `try` around it all; what closing throws under an exception is added to it as suppressed, by `ensuring` |
 | the whole body | `return defer(() -> { .. });` |
 | a lambda with a `$`: `item -> { .. $ .. return pure(x); }`, or `item -> pure($(p))` | a body of its own, rewritten as a method's, the innermost first: `item -> { return defer(() -> { .. }); }` — a program, so the lambda gives one; the scope of each `$` is the lambda |
-| a lambda with a `$` that has a loop, a `switch` or an `if` | its methods give what the lambda gives, as javac saw it before the rewrite (`Comp<Integer, R>`, a wildcard said by its bound) |
+| a lambda with a `$` that has a loop, a `switch` or an `if` | its methods give what the lambda gives, as javac saw it before the rewrite (`Comp<Integer, R>`, a wildcard said by its bound) where its row is the method's; anywhere else — a lambda in another, a row that cannot be written, as `R & Gen` inside a `reset` — they are of a row of their own, `<$V extends Count & Gen> Comp<Void, $V>`, which javac takes to be the lambda's where they are called (`DirectTest.aGeneratorInDirectStyle`) |
 
 A statement with no `$` in it is left as it is — a loop, a `switch`, a `return` inside an `if`.
 

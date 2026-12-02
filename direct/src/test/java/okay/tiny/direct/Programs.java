@@ -6,6 +6,7 @@ import static okay.tiny.direct.Do.$;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /** Programs in direct style: each is compiled by the plugin, and DirectTest runs it. */
 final class Programs {
@@ -395,6 +396,30 @@ final class Programs {
       return pure(y + 1);
     }));
     return pure("got " + got);
+  }
+
+  interface Gen { Prompt<List<Integer>, Gen> p = Prompt.of(Gen.class); }
+
+  /**
+   * A generator: each shift0 gives a value out — the body, run where the delimiter was, puts it before what the rest
+   * gives — and the loop goes on in k. The part gives Void; the delimiter, a list: dollar's return clause makes one
+   * of the end.
+   */
+  @Direct
+  static <R extends Count> Comp<List<Integer>, R> evens(int n) {
+    return dollar(Gen.p, (Void end) -> pure(List.of()), () -> {
+      for (int i = 0; i < n; i++) {
+        int step = $(Count.state.get());
+        if (i % step == 0) {
+          int given = i;
+          $(Gen.p.shift0(k -> {
+            List<Integer> rest = $(k.apply(null));
+            return pure(Stream.concat(Stream.of(given), rest.stream()).toList());
+          }));
+        }
+      }
+      return pure(null);
+    });
   }
 
   /** A for(;;) with a continue and a break; a do-while. */

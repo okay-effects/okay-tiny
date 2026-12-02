@@ -257,6 +257,12 @@ class DirectTest {
   }
 
   @Test
+  void aGeneratorInDirectStyle() {
+    assertEquals(new Final<>(2, List.of(0, 2, 4, 6)), fromState(2, evens(7)));
+    assertEquals(new Final<>(3, List.of(0, 3, 6, 9)), fromState(3, evens(10)));
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))

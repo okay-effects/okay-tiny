@@ -35,6 +35,7 @@ import com.sun.tools.javac.tree.JCTree.JCStatement;
 import com.sun.tools.javac.tree.JCTree.JCSwitchExpression;
 import com.sun.tools.javac.tree.JCTree.JCTry;
 import com.sun.tools.javac.tree.JCTree.JCTypeApply;
+import com.sun.tools.javac.tree.JCTree.JCTypeParameter;
 import com.sun.tools.javac.tree.JCTree.JCWildcard;
 import com.sun.tools.javac.tree.JCTree.JCTypeUnion;
 import com.sun.tools.javac.tree.JCTree.JCYield;
@@ -843,15 +844,21 @@ public final class Plugin implements com.sun.source.util.Plugin {
             type != null ? type : name("java.lang.Object"), null));
       }
       JCExpression gives;
+      List<JCTypeParameter> generic = List.nil();
       if (restype != null) {
         gives = new TreeCopier<Void>(make).copy(restype);
+      } else if (rowOf != null) {                  // of a row of its own: <$V extends Count & Gen> Comp<A, $V>
+        TreeCopier<Void> copier = new TreeCopier<>(make);
+        make.at(at.pos);
+        generic = List.of(make.TypeParameter(rowOf, copier.copy(rowBounds)));
+        gives = make.TypeApply(name("okay.tiny.Fx.Comp"), List.of(copier.copy(valueOf), make.Ident(rowOf)));
       } else {                                     // in a lambda whose result type Typing did not say
         if (saidOnce.add(at)) refuse(at, "a loop, a switch, or an if, with a $, in a lambda whose program's type"
             + " cannot be written: give it a @Direct method of its own");
         gives = name("okay.tiny.Fx.Comp");
       }
       make.at(at.pos);
-      return make.MethodDef(make.Modifiers(0), name, gives, List.nil(),
+      return make.MethodDef(make.Modifiers(0), name, gives, generic,
           declared.toList(), List.nil(), make.Block(0, through(body, at.pos)), null);
     }
 
@@ -1550,6 +1557,29 @@ public final class Plugin implements com.sun.source.util.Plugin {
           : List.of(make.at(lambda.body.pos).Return((JCExpression) lambda.body));
       int at = lambda.body.pos;
       restype = gives(typed(types.lambda(file, lambda.pos), lambda.pos));  // none: a loop or join in it is refused
+      // A row seen of the source as written is the lambda's own where it is the method's row: what a $ asks there
+      // was told that row. Anywhere else — a lambda inside another, or a row that cannot be written (R & Gen) — it
+      // is not said: the lambda's binds infer it, and its methods are of a row of their own, <$V extends Count &
+      // Gen>, which javac takes to be the lambda's where they are called
+      if (!(restype instanceof JCTypeApply seen && seen.arguments.last() instanceof JCIdent named
+          && method.typarams.stream().anyMatch(parameter -> parameter.name == named.name))) {
+        restype = null;
+      }
+      if (restype == null) {
+        JCExpression value = typed(types.lambdaValue(file, lambda.pos), lambda.pos);
+        List<String> parts = types.lambdaRow(file, lambda.pos) == null ? null
+            : List.from(types.lambdaRow(file, lambda.pos));
+        ListBuffer<JCExpression> bounds = new ListBuffer<>();
+        for (String part : parts == null ? List.<String>nil() : parts) {
+          JCExpression bound = typed(part, lambda.pos);
+          if (bound != null) bounds.add(bound);
+        }
+        if (value != null && parts != null && bounds.size() == parts.size()) {
+          rowOf = names.fromString("$V" + ++fresh);
+          rowBounds = bounds.toList();
+          valueOf = boxed(value);
+        }
+      }
       try {
         locals(lambda.params, statements);
         JCExpression whole = deferred(statements, at, lambda.pos, at);
@@ -1557,8 +1587,13 @@ public final class Plugin implements com.sun.source.util.Plugin {
       } finally {
         restype = null;
         row = null;
+        rowOf = null;
       }
     }
+
+    private Name rowOf;                        // a lambda's row that cannot be written: of its methods, this
+    private List<JCExpression> rowBounds;      //   bounded by these
+    private JCExpression valueOf;              //   and of this value
 
     /**
      * A body rewritten and put off: Fx.<A, R>defer(() -> { final Do.Row<R> $row = null; ... }), where restype says
