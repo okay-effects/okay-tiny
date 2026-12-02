@@ -294,6 +294,20 @@ final class Typing {
 
   private final Set<At> monadic = new HashSet<>();         // a $ given one of MONADS, not a program
   private final Set<At> monadsAsked = new HashSet<>();     // the places of each $ of a method that gives a monad
+  // A condition of an if that javac's code takes for decided: a constant ("true", "false"), or one a constant of it
+  // decides, false && e ("partly")
+  private final Map<At, String> constants = new HashMap<>();
+
+  String constant(String file, int pos) { return constants.get(new At(file, pos)); }
+
+  private static boolean partly(JCTree tree) {
+    JCTree e = com.sun.tools.javac.tree.TreeInfo.skipParens((JCTree.JCExpression) tree);
+    if (e.type != null && e.type.constValue() != null) return true;
+    if (e instanceof JCTree.JCBinary binary && (binary.hasTag(JCTree.Tag.AND) || binary.hasTag(JCTree.Tag.OR))) {
+      return partly(binary.lhs) || partly(binary.rhs);
+    }
+    return e instanceof JCTree.JCUnary not && not.hasTag(JCTree.Tag.NOT) && partly(not.arg);
+  }
 
   boolean monadic(String file, int pos) { return monadic.contains(new At(file, pos)); }
 
@@ -403,6 +417,16 @@ final class Typing {
           }
         }
         return super.visitMethodInvocation(call, none);
+      }
+
+      @Override public Void visitIf(com.sun.source.tree.IfTree branch, Void none) {
+        JCTree cond = (JCTree) branch.getCondition();
+        if (direct > 0 && cond.type != null && cond.type.constValue() instanceof Integer value) {
+          constants.put(new At(file, cond.pos), value != 0 ? "true" : "false");      // a boolean constant is an int
+        } else if (direct > 0 && partly(cond)) {
+          constants.put(new At(file, cond.pos), "partly");
+        }
+        return super.visitIf(branch, none);
       }
 
       @Override public Void visitConditionalExpression(com.sun.source.tree.ConditionalExpressionTree chosen,

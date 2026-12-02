@@ -101,6 +101,9 @@ public final class Do {
     return new IllegalStateException("$ was called: its method was compiled without -Xplugin:OkayDirect");
   }
 
+  /** The condition as it is: what a constant condition of an if is made, so javac does not take a branch for dead. */
+  public static boolean is(boolean condition) { return condition; }
+
   /** A row, as a type alone: no value is of it. The plugin gives a method's to every bind of that method. */
   public interface Row<R> {}
 

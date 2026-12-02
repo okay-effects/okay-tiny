@@ -309,6 +309,27 @@ public final class Plugin implements com.sun.source.util.Plugin {
       throwing = types.throwing(file, method.pos) || withResources(method.body);
       restype = null;
       row = null;
+      // A condition that is a constant — if ((-2) < 0) return .. — is not one in what is made of the method: javac
+      // takes what a constant if leaves out for dead, and makes no class of it — not one of a loop or a join in it,
+      // which a lambda it did make refers to (a class javac then never writes). Do.is(cond) is the same value.
+      // A constant if is the branch it takes, where that leaves nothing (as javac makes it); else, and where a constant
+      // only decides it (false && e), its condition is Do.is(cond) — for definite assignment the same if
+      method.body = new com.sun.tools.javac.tree.TreeTranslator() {
+        @Override public void visitIf(JCIf branch) {
+          super.visitIf(branch);
+          result = branch;
+          String decided = types.constant(file, branch.cond.pos);
+          if (decided == null) return;
+          JCStatement taken = decided.equals("true") ? branch.thenpart
+              : decided.equals("false") ? branch.elsepart : null;
+          if (!decided.equals("partly") && (taken == null || !leaves(taken))) {
+            result = taken != null ? taken : make.at(branch.pos).Block(0, List.nil());
+          } else {
+            branch.cond = call(branch.cond.pos, "okay.tiny.direct.Do.is", branch.cond);
+          }
+        }
+        @Override public void visitClassDef(JCClassDecl inner) { result = inner; }
+      }.translate(method.body);
       String monad = types.monad(file, method.pos);
       // a monad of one's own is the base of its reflects; the JDK's are their effects, as in a program's $
       if (monad != null && monad.contains(".")) base = names.fromString("$monad");
@@ -325,7 +346,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
           default -> "okay.tiny.Std.Choice";
         };
         make.at(at);
-        restype = make.TypeApply(name("okay.tiny.Fx.Comp"), List.of(name("java.lang.Object"), name(effect)));
+        // of what the monad holds, as the method says it (Optional<Integer>: Comp<Integer, Maybe>): a return of it
+        // is a program of that, and Comp is of its value exactly
+        JCExpression holds = method.restype instanceof JCTypeApply said && said.arguments.size() == 1
+            ? new TreeCopier<Void>(make).copy(said.arguments.head) : name("java.lang.Object");
+        restype = make.TypeApply(name("okay.tiny.Fx.Comp"), List.of(holds, name(effect)));
         new TreeScanner() {
           @Override public void visitReturn(JCReturn returned) {
             if (returned.expr != null) returned.expr = call(returned.pos, "okay.tiny.Monads.from", returned.expr);
@@ -1145,6 +1170,20 @@ public final class Plugin implements com.sun.source.util.Plugin {
       JCExpression any = make.at(pos).Select(name("java.lang.Throwable"), names._class);
       return call(pos + 1, "okay.tiny.Fx.catching", part, any,
           closure(at, pos + 2, List.of(implicit(thrown)), List.of(chosen)));
+    }
+
+    /** Has a break, a continue, a return or a throw: what follows a constant if of it is not dead to Java. */
+    private static boolean leaves(JCTree tree) {
+      boolean[] found = {false};
+      new TreeScanner() {
+        @Override public void visitBreak(JCBreak left) { found[0] = true; }
+        @Override public void visitContinue(JCTree.JCContinue left) { found[0] = true; }
+        @Override public void visitReturn(JCReturn returned) { found[0] = true; }
+        @Override public void visitThrow(JCTree.JCThrow thrown) { found[0] = true; }
+        @Override public void visitLambda(JCLambda lambda) {}
+        @Override public void visitClassDef(JCClassDecl inner) {}
+      }.scan(tree);
+      return found[0];
     }
 
     /** Monads.reflect($monad, value): a value of the method's monad, asked. */
