@@ -19,7 +19,7 @@ written so that someone with no context can do it.
     leaves nothing, else and where a constant only decides it the condition is `Do.is(cond)`. A Writer of one's
     own is reified, a run within a run each `$`: the test runs each program on a stack of its own.
 
-- [ ] **fuzz-coverage** — the random programs cover what the plugin rewrites and they do not yet.
+- [~] **fuzz-coverage** — the random programs cover what the plugin rewrites and they do not yet.
   - Why: every bug of the plugin found so far was found by them; what they do not write is where the next is.
   - How: extend `RandomProgramsTest.Maker`/`java(..)`/`Meaning` with: lambdas with `$` (`collect(items, x -> {..})`,
     `fold`), `switch` expressions with `$` in what a case gives, `try` with `finally` (a log in a `List` given to
@@ -35,7 +35,7 @@ written so that someone with no context can do it.
   - Done when: a test per law, each over a few hundred random cases.
   - Done (526d1fa): `LawsTest`, six laws, 300 cases each; all hold.
 
-- [~] **gradle-plugin** — `plugins { id("io.github.okay-effects.direct") }` wires the javac plugin: the
+- [x] **gradle-plugin** — `plugins { id("io.github.okay-effects.direct") }` wires the javac plugin: the
   processor path, `-Xplugin:OkayDirect`, the four `--add-exports`, a forked compiler; and the same for Maven as a
   `pom.xml` fragment in `docs/direct.md`.
   - Why: today a build says ten lines by hand (see okay-tiny-petclinic `build.gradle` and `pom.xml`).
@@ -43,8 +43,9 @@ written so that someone with no context can do it.
     with Gradle TestKit on a project that compiles one `@Direct` method; PetClinic switched to it.
   - Done when: PetClinic builds with the plugin line alone; RELEASING.md says how it is published.
   - So far (a55ac42): `gradle-plugin/`, `DirectPluginTest` (a build of its own, the plugin line alone, compiles and
-    runs a `@Direct` program and a method of Optional), RELEASING.md and docs/direct.md. Left: PetClinic on it,
-    once the release has the plugin on the Pages maven.
+    runs a `@Direct` program and a method of Optional), RELEASING.md and docs/direct.md. Released with 0.1.0
+    (0070386, the marker `io.github.okay-effects.direct.gradle.plugin` on the Pages maven); PetClinic builds with
+    the plugin line alone (okay-tiny-petclinic 5eec697), its tests green on Gradle and Maven.
 
 - [x] **debugging-doc** — a page of `docs/direct.md`: what the rewritten method looks like (`OKAY_DIRECT_SHOW=1`),
   what a stack trace shows (`lambda$..`, the lines are the source's — `DirectTest.aStackTraceNamesTheLineWritten`),
