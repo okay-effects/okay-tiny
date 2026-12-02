@@ -206,6 +206,45 @@ final class Typing {
     return found[0];
   }
 
+  /**
+   * Of a $ that javac refused: what its program asks that the row of the method has not — said as one who wrote
+   * it would, `this $ asks Log, which the row R of place() has not (R extends Stock & Refusal)` — where that is it.
+   */
+  private static String missing(Type asks, JCTree.JCMethodDecl method, Types types) {
+    if (!(method.sym != null && method.sym.getReturnType() instanceof Type.ClassType gives)
+        || gives.getTypeArguments().size() != 2) {
+      return null;
+    }
+    Type row = gives.getTypeArguments().last();
+    List<Type> effects = new ArrayList<>();
+    Type bound = asks;
+    if (asks.getTag() == TypeTag.TYPEVAR) {
+      effects.addAll(types.getBounds((Type.TypeVar) asks));                  // as written: R extends Log & Choice
+    } else if (bound.isCompound()) {
+      effects.add(types.supertype(bound));
+      effects.addAll(types.interfaces(bound));
+    } else {
+      effects.add(bound);
+    }
+    List<String> lacking = new ArrayList<>();
+    for (Type effect : effects) {
+      if (effect.getTag() == TypeTag.CLASS && !effect.tsym.getQualifiedName().contentEquals("java.lang.Object")
+          && !types.isSubtype(row, effect)) {
+        lacking.add(effect.tsym.getSimpleName().toString());
+      }
+    }
+    if (lacking.isEmpty()) return null;
+    String of = row.getTag() == TypeTag.TYPEVAR ? " (" + row + " extends " + bounds(row, types) + ")" : "";
+    return "@Direct: this $ asks " + String.join(" & ", lacking) + ", which the row " + row + " of "
+        + method.name + "() has not" + of;
+  }
+
+  private static String bounds(Type variable, Types types) {
+    List<String> names = new ArrayList<>();
+    for (Type bound : types.getBounds((Type.TypeVar) variable)) names.add(bound.tsym.getSimpleName().toString());
+    return String.join(" & ", names);
+  }
+
   private void read(CompilationUnitTree unit, Types types, Symtab symbols) {
     String file = unit.getSourceFile().toUri().toString();
     new TreePathScanner<Void, Void>() {
@@ -220,11 +259,16 @@ final class Typing {
               com.sun.tools.javac.tree.TreeInfo.endPos(declared.body)});     // endpos in 21, bracePos later
           if (checks(declared, types, symbols)) throwing.add(new At(file, declared.pos));
         }
+        JCTree.JCMethodDecl was = current;
+        if (is) current = (JCTree.JCMethodDecl) method;
         if (is) direct++;
         super.visitMethod(method, none);
         if (is) direct--;
+        current = was;
         return null;
       }
+
+      JCTree.JCMethodDecl current;                 // the @Direct method being read
 
       @Override public Void visitClass(ClassTree type, Void none) {
         int was = direct;
@@ -256,6 +300,11 @@ final class Typing {
           Type program = ((JCTree.JCMethodInvocation) call).args.last().type;
           if (program instanceof Type.ClassType comp && comp.getTypeArguments().size() == 2) {
             put(values, file, (JCTree) call, comp.getTypeArguments().head);
+            String missing = current == null || !((JCTree) call).type.isErroneous() ? null
+                : missing(comp.getTypeArguments().last(), current, types);
+            if (missing != null) {
+              said.add(new Said(file, ((JCTree.JCMethodInvocation) call).meth.pos, missing));
+            }
           }
         }
         return super.visitMethodInvocation(call, none);

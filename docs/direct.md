@@ -31,7 +31,9 @@ other program.
 
 ## What you get
 
-- **The row is checked by javac**, of the chain the plugin wrote: an effect the row has not is an error.
+- **The row is checked by javac**, of the chain the plugin wrote: an effect the row has not is an error, at the
+  `$` that asks it, and said plainly before javac's words: `@Direct: this $ asks Log, which the row R of place()
+  has not (R extends Stock & Refusal)`.
 - **Types are javac's, said.** The method as written is ordinary Java — `$` is a method of one argument — and
   the plugin first has javac attribute it so (the files compiled once more, in a task of their own): the type
   of each local, of the value of each `$`, of what each lambda gives. It then writes the chain with every type
