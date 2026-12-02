@@ -13,7 +13,8 @@ While nobody depends on a version, a fix is released as that version again: the 
 ## Making one
 
 1. On `master`, everything green: `./gradlew test javadoc`, and what is Spring's on the other line of Spring
-   Boot as well: `./gradlew :spring:test :spring-sample:test -PspringBoot=4.2.0`. CI runs both.
+   Boot as well: `./gradlew :spring:test :spring-sample:test -PspringBoot=4.2.0`; and the plugin run by a later
+   JDK's javac: `./gradlew :direct:test -PjavacJdk=26`. CI runs all three.
 
 2. The version: `version` in `build.gradle.kts` and in the README's Install; committed, tagged (`v0.1.0`).
 

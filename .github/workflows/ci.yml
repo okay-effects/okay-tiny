@@ -11,7 +11,12 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          # 26 for the plugin's javac below; the last is the default
+          java-version: |
+            26
+            21
       - run: ./gradlew test javadoc
       # the Spring module and the sample again, on the other line of Spring Boot (Spring 7, Hibernate 7)
       - run: ./gradlew :spring:test :spring-sample:test -PspringBoot=4.2.0
+      # the plugin run by the javac of a later JDK: javac's trees change between them
+      - run: ./gradlew :direct:test -PjavacJdk=26

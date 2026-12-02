@@ -216,7 +216,8 @@ final class Typing {
         if (is && method.getBody() != null) {
           JCTree.JCMethodDecl declared = (JCTree.JCMethodDecl) method;
           spans.computeIfAbsent(file, any -> new ArrayList<>()).add(new int[] {
-              com.sun.tools.javac.tree.TreeInfo.getStartPos(declared), declared.body.endpos});
+              com.sun.tools.javac.tree.TreeInfo.getStartPos(declared),
+              com.sun.tools.javac.tree.TreeInfo.endPos(declared.body)});     // endpos in 21, bracePos later
           if (checks(declared, types, symbols)) throwing.add(new At(file, declared.pos));
         }
         if (is) direct++;

@@ -50,6 +50,19 @@ tasks.withType<Javadoc>().configureEach {
         listOf("api", "code", "tree", "util").map { "jdk.compiler/com.sun.tools.javac.$it=ALL-UNNAMED" }
 }
 
+// -PjavacJdk=26: the tests compiled — so the plugin run — by the javac of another JDK, and run on it. javac's trees
+// change between JDKs (JCBlock.endpos is bracePos in 26), and a build that uses the plugin runs the javac it has.
+val javacJdk = (findProperty("javacJdk") as String?)?.toInt()
+if (javacJdk != null) {
+    tasks.compileTestJava {
+        javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(javacJdk) }
+        options.release = 21
+    }
+    tasks.test {
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(javacJdk) }
+    }
+}
+
 // src/test/negative: methods the plugin must refuse, each for the reason its first line names
 tasks.test {
     useJUnitPlatform()

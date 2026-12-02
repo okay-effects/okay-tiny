@@ -460,7 +460,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
         JCBlock tried = attempt.body;
         boolean gives = last && !unit;             // what the method gives, not a value nobody reads
         JCExpression part = call(tried.pos, "okay.tiny.Fx.defer",
-            closure(statement, tried.endpos, List.nil(), block(tried.stats, !gives)));
+            closure(statement, com.sun.tools.javac.tree.TreeInfo.endPos(tried), List.nil(),
+                block(tried.stats, !gives)));
         if (attempt.catchers.nonEmpty()) part = caught(statement, attempt.catchers, part, !gives);
         if (attempt.finalizer != null) {
           part = call(attempt.pos + 1, "okay.tiny.Fx.ensuring", part,
