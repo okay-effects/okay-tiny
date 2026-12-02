@@ -504,32 +504,97 @@ public final class Plugin implements com.sun.source.util.Plugin {
             }
           }
         }
-        if (attempt.finalizer != null) parts.add(attempt.finalizer);
-        Set<Name> changed = assigned(parts.toList());
-        changed.retainAll(state(statement, List.from(rest)));
-        if (!changed.isEmpty()) {
-          return refuse(attempt, "a try that has a $ changes " + changed.iterator().next()
-              + ", which is used after it: change it after the try, or give the try a method of its own");
+        List<Name> after = state(statement, List.from(rest));
+        if (attempt.finalizer != null) {
+          Set<Name> closed = assigned(List.of(attempt.finalizer));
+          closed.retainAll(after);
+          if (!closed.isEmpty()) {
+            return refuse(attempt.finalizer, "a finally that changes " + closed.iterator().next() + ", which is used"
+                + " after the try that has a $: a finally is a function of its own, and its changes stay in it");
+          }
         }
+        // What the try changes and what follows uses is given on, kept, as the value of the try's program. A catch
+        // that goes on gives it from before the try, with its own changes — not what the body had changed when it
+        // threw: so one the body changes, a catch that goes on gives a value of its own.
+        Set<Name> kept = assigned(parts.toList());
+        kept.retainAll(after);
+        Set<Name> byBody = assigned(List.of(attempt.body));
+        for (JCCatch caught : attempt.catchers) {
+          if (!completes(caught.body.stats)) continue;
+          for (Name changed : sorted(kept)) {
+            if (byBody.contains(changed) && !givesAtTop(caught.body.stats, changed)) {
+              return refuse(caught, "a catch that goes on, after a try that has a $ and changes " + changed
+                  + ", used after it: what the try had made of it when it threw is not known here — give "
+                  + changed + " a value in the catch");
+            }
+          }
+        }
+        if (attempt.finalizer != null) parts.add(attempt.finalizer);
+        // A catch or finally is given what was from before the try: one that reads what the body changes would not
+        // see the change — unless a catch gives it a value of its own first
         Set<Name> read = assigned(List.of(attempt.body));
-        read.retainAll(used(parts.toList().tail));
         read.retainAll(changing);
+        Set<Name> before = new HashSet<>();
+        for (JCCatch caught : attempt.catchers) {
+          for (Name local : read) if (readFirst(caught.body.stats, local)) before.add(local);
+        }
+        if (attempt.finalizer != null) before.addAll(reads(List.of(attempt.finalizer)));
+        read.retainAll(before);
         if (!read.isEmpty()) {
           return refuse(attempt, "a try that has a $ changes " + read.iterator().next() + ", which its catch or"
               + " finally reads: each is a function of its own, given the value from before the try");
         }
         JCBlock tried = attempt.body;
         boolean gives = last && !unit;             // what the method gives, not a value nobody reads
-        JCExpression part = call(tried.pos, "okay.tiny.Fx.defer",
-            closure(statement, com.sun.tools.javac.tree.TreeInfo.endPos(tried), List.nil(),
-                block(tried.stats, !gives)));
-        if (attempt.catchers.nonEmpty()) part = caught(statement, attempt.catchers, part, !gives);
+        List<Name> keep = gives ? List.nil() : sorted(kept);
+        List<JCExpression> types = List.nil();
+        for (Name local : keep) {
+          JCExpression type = boxed(type(local, attempt));
+          if (type == null) return null;            // said
+          types = types.append(type);
+        }
+        List<JCStatement> body = keep.isEmpty() ? tried.stats : kept(tried.stats, keep, types, tried.pos);
+        if (!keep.isEmpty()) {
+          for (JCCatch caught : attempt.catchers) caught.body.stats = kept(caught.body.stats, keep, types, caught.pos);
+        }
+        // The body and the catches give the try's own program — of what it keeps, or of nothing read — not the
+        // method's: the methods made in them (a loop, a join) say that type
+        JCExpression outer = restype;
+        if (!gives && restype instanceof JCTypeApply method && method.arguments.size() == 2) {
+          make.at(attempt.pos);
+          restype = make.TypeApply(name("okay.tiny.Fx.Comp"), List.of(
+              keep.isEmpty() ? name("java.lang.Object") : keptType(types, attempt.pos),
+              new TreeCopier<Void>(make).copy(method.arguments.last())));
+        }
+        JCExpression part;
+        try {
+          part = call(tried.pos, "okay.tiny.Fx.defer",
+              closure(statement, com.sun.tools.javac.tree.TreeInfo.endPos(tried), List.nil(),
+                  block(body, !gives)));
+          if (attempt.catchers.nonEmpty()) part = caught(statement, attempt.catchers, part, !gives);
+        } finally {
+          restype = outer;
+        }
         if (attempt.finalizer != null) {
           part = call(attempt.pos + 1, "okay.tiny.Fx.ensuring", part,
               closure(statement, attempt.pos + 2, List.nil(), attempt.finalizer.stats));
         }
         if (gives) return List.of(make.at(attempt.pos).Return(part));          // nothing after it is reached
-        return List.of(then(statement, attempt.pos, part, rest, unit));
+        if (keep.isEmpty()) return List.of(then(statement, attempt.pos, part, rest, unit));
+        // what follows begins by taking back what the try kept: x = $k.value(); y = $k.more().value(); ..
+        Name given = fresh();
+        ListBuffer<JCStatement> back = new ListBuffer<>();
+        JCExpression at = make.at(attempt.pos).Ident(given);
+        for (Name local : keep) {
+          make.at(attempt.pos);
+          back.add(make.Exec(make.Assign(make.Ident(local),
+              make.Apply(List.nil(), make.Select(at, names.fromString("value")), List.nil()))));
+          at = make.Apply(List.nil(), make.Select(new TreeCopier<Void>(make).copy(at), names.fromString("more")),
+              List.nil());
+        }
+        List<JCStatement> follows = within(statement, keep, () -> block(back.toList().appendList(rest), unit));
+        return List.of(make.at(attempt.pos).Return(
+            bind(statement, attempt.pos, attempt.pos, part, implicit(given), follows)));
       }
       if (statement instanceof JCLabeledStatement labelled && (labelled.body instanceof JCWhileLoop
           || labelled.body instanceof JCDoWhileLoop || labelled.body instanceof JCForLoop
@@ -858,6 +923,67 @@ public final class Plugin implements com.sun.source.util.Plugin {
       Name object = join(loop, methods.toList(), out);
       out.add(goes(object, go, turn, loop.pos));
       return List.of(make.at(loop.pos).Block(0, block(out.toList(), unit)));
+    }
+
+    /** The statements, and — where they go on — the program of what they kept: pure(new Do.Kept<..>(x, ..)). */
+    private List<JCStatement> kept(List<JCStatement> statements, List<Name> keep, List<JCExpression> types, int pos) {
+      if (!completes(statements)) return statements;
+      return statements.append(make.at(pos).Return(call(pos, "okay.tiny.Fx.pure", keptOf(keep, types, pos))));
+    }
+
+    /** new Do.Kept<X, Do.Kept<Y, Void>>(x, new Do.Kept<Y, Void>(y, null)) */
+    private JCExpression keptOf(List<Name> keep, List<JCExpression> types, int pos) {
+      if (keep.isEmpty()) return make.at(pos).Literal(TypeTag.BOT, null);
+      make.at(pos);
+      JCExpression type = make.TypeApply(name("okay.tiny.direct.Do.Kept"),
+          List.of(new TreeCopier<Void>(make).copy(types.head), keptType(types.tail, pos)));
+      return make.at(pos).NewClass(null, List.nil(), type,
+          List.of(make.at(pos).Ident(keep.head), keptOf(keep.tail, types.tail, pos)), null);
+    }
+
+    private JCExpression keptType(List<JCExpression> types, int pos) {
+      make.at(pos);
+      if (types.isEmpty()) return name("java.lang.Void");
+      return make.TypeApply(name("okay.tiny.direct.Do.Kept"),
+          List.of(new TreeCopier<Void>(make).copy(types.head), keptType(types.tail, pos)));
+    }
+
+    /** A statement of these, not inside another, gives the local a value: local = .. */
+    private static boolean givesAtTop(List<JCStatement> statements, Name local) {
+      for (JCStatement statement : statements) {
+        if (statement instanceof JCExpressionStatement executed && executed.expr instanceof JCAssign given
+            && given.lhs instanceof JCIdent name && name.name == local) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    /** The local is read in these before a statement of them, not inside another, gives it a value. */
+    private static boolean readFirst(List<JCStatement> statements, Name local) {
+      for (JCStatement statement : statements) {
+        if (reads(List.of(statement)).contains(local)) return true;
+        if (givesAtTop(List.of(statement), local)) return false;
+      }
+      return false;
+    }
+
+    /** The names these read: used, but not only given a value (x = ..). */
+    private static Set<Name> reads(List<? extends JCTree> trees) {
+      Set<Name> read = new HashSet<>();
+      new TreeScanner() {
+        @Override public void visitIdent(JCIdent name) { read.add(name.name); }
+        @Override public void visitAssign(JCAssign given) {
+          if (!(given.lhs instanceof JCIdent)) scan(given.lhs);
+          scan(given.rhs);
+        }
+        @Override public void visitApply(JCMethodInvocation call) {
+          if (!(call.meth instanceof JCIdent)) scan(call.meth);
+          scan(call.args);
+        }
+        @Override public void visitClassDef(JCClassDecl inner) {}
+      }.scan(List.from(trees));
+      return read;
     }
 
     /**

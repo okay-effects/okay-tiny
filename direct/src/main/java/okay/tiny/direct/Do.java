@@ -67,6 +67,9 @@ public final class Do {
   @SuppressWarnings("unchecked")
   private static <T, E extends Throwable> T as(Throwable thrown) throws E { throw (E) thrown; }
 
+  /** What a try with a $ changed and what follows it uses: a value, and the next — the rewritten try gives it on. */
+  public record Kept<A, B>(A value, B more) {}
+
   /** A row, as a type alone: no value is of it. The plugin gives a method's to every bind of that method. */
   public interface Row<R> {}
 

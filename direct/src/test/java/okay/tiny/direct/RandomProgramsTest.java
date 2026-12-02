@@ -100,9 +100,10 @@ class RandomProgramsTest {
 
     S statement(int depth, boolean inLoop, boolean inTry) {
       int k = random.nextInt(depth <= 0 ? 4 : 14);
-      if (inTry) {                     // a try changes nothing used after it, and leaves only by an exception
-        return switch (k % 5) {
+      if (inTry) {                     // a try leaves only by an exception or at its end
+        return switch (k % 6) {
           case 0 -> new Put(expr(2, true));
+          case 5 -> new Assign(random.nextInt(3), expr(2, true));
           case 1, 2 -> new Tell(expr(2, true));
           case 3 -> new Throw(cond(1, true), ids++);
           default -> depth > 0 ? new If(cond(1, true), block(depth - 1, false, true), block(depth - 1, false, true))
@@ -124,9 +125,28 @@ class RandomProgramsTest {
           yield new Switch(expr(1, true), cases);
         }
         case 11 -> new Throw(cond(1, true), ids++);
-        case 12 -> new Try(block(depth - 1, false, true), ids++, block(depth - 1, false, true));
+        case 12 -> {
+          // a catch that goes on gives a value to what the body changed: the rule of the plugin, and of the meaning
+          List<S> body = block(depth - 1, false, true);
+          List<S> handler = new ArrayList<>();
+          for (int v : assigned(body)) handler.add(new Assign(v, new Lit(random.nextInt(9) - 4)));
+          handler.addAll(block(depth - 1, false, true));
+          yield new Try(body, ids++, handler);
+        }
         default -> new ReturnIf(cond(1, true), expr(1, true));
       };
+    }
+
+    static java.util.Set<Integer> assigned(List<S> block) {
+      java.util.Set<Integer> out = new java.util.TreeSet<>();
+      for (S s : block) {
+        switch (s) {
+          case Assign a -> out.add(a.v());
+          case If i -> { out.addAll(assigned(i.yes())); out.addAll(assigned(i.no())); }
+          default -> { }
+        }
+      }
+      return out;
     }
 
     Program program() { return new Program(block(random.nextInt(4) == 0 ? 3 : 2, false, false), expr(2, true)); }
@@ -388,8 +408,13 @@ class RandomProgramsTest {
     String said = javac(dir, source(programs, -1), out);
     if (said != null) {
       for (int i = 0; i < programs.size(); i++) {         // the first program that does not compile, made small
-        if (alone(programs.get(i)) != null) {
-          Program small = shrink(programs.get(i), p -> alone(p) != null);
+        String why = alone(programs.get(i));
+        if (why != null) {
+          String kind = kind(why);                         // made small, failing the same way
+          Program small = shrink(programs.get(i), p -> {
+            String again = alone(p);
+            return again != null && kind(again).equals(kind);
+          });
           fail("a program does not compile:\n" + alone(small) + "\n" + java(small, 0));
         }
       }
@@ -415,6 +440,16 @@ class RandomProgramsTest {
   }
 
   // ---- made small: a program still bad, with less in it
+
+  /** What a failure to compile is: javac's first error, without where; or the exception javac threw. */
+  static String kind(String said) {
+    for (String line : said.split("\\n")) {
+      int error = line.indexOf("error: ");
+      if (error >= 0) return line.substring(error).replaceAll("\\d+", "#");
+      if (line.startsWith("java.lang.") || line.contains("Exception:")) return line;
+    }
+    return said;
+  }
 
   static String meaning(Program p) {
     List<Way> ways = new ArrayList<>();
@@ -558,7 +593,8 @@ class RandomProgramsTest {
   static String source(List<Program> programs, int only) {
     StringBuilder source = new StringBuilder();
     source.append("package fuzz;\n\n")
-        .append("import static okay.tiny.Fx.*;\nimport static okay.tiny.Std.*;\nimport static okay.tiny.direct.Do.$;\n\n")
+        .append("import static okay.tiny.Fx.*;\nimport static okay.tiny.Std.*;\n")
+        .append("import static okay.tiny.direct.Do.$;\n\n")
         .append("import java.util.List;\nimport okay.tiny.Fx;\nimport okay.tiny.direct.Direct;\n\n")
         .append("public class Programs {\n")
         .append("  interface Count { State<Integer, Count> state = State.of(Count.class); }\n")

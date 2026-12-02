@@ -1,11 +1,11 @@
-// javac: ATryThatChangesWhatFollows.java:14: error: @Direct: a try that has a $ changes got, which is used after it
+// javac: ACatchThatGoesOnWithoutAValue.java:16: error: @Direct: a catch that goes on, after a try that has a $ and changes got
 package okay.tiny.direct;
 
 import static okay.tiny.Fx.*;
 import static okay.tiny.Std.*;
 import static okay.tiny.direct.Do.$;
 
-class ATryThatChangesWhatFollows {
+class ACatchThatGoesOnWithoutAValue {
   interface Count { State<Integer, Count> state = State.of(Count.class); }
 
   @Direct
@@ -13,8 +13,8 @@ class ATryThatChangesWhatFollows {
     int got = 0;
     try {
       got = $(Count.state.get());
-    } finally {
-      log.add("closed");
+    } catch (IllegalStateException failed) {
+      log.add("failed");
     }
     return pure(got);
   }

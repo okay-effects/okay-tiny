@@ -311,6 +311,25 @@ final class Programs {
     return pure(x);
   }
 
+  /** What a try changes and what follows uses: kept, and given on — from the body, or from a catch. */
+  @Direct
+  static <R extends Count & Log> Comp<String, R> keptByATry(int n, List<String> closed) {
+    int got = 0;
+    String said = "none";
+    try {
+      got = $(Count.state.get());
+      if (n == 1) throw new IllegalStateException("one");
+      said = "read " + got;
+    } catch (IllegalStateException e) {
+      got = -1;
+      said = "caught " + e.getMessage();
+    } finally {
+      closed.add("closed " + n);
+    }
+    $(Log.emit.tell(said));
+    return pure(got + " " + said);
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {

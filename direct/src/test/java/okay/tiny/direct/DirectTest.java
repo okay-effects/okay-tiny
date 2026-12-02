@@ -211,6 +211,18 @@ class DirectTest {
   }
 
   @Test
+  void whatATryChangesIsKept() {
+    List<String> closed = new ArrayList<>();
+    assertEquals(new Told<>(List.of("read 3"), new Final<>(3, "3 read 3")),
+        run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))
+            .handle(keptByATry(0, closed))));
+    assertEquals(new Told<>(List.of("caught one"), new Final<>(3, "-1 caught one")),
+        run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))
+            .handle(keptByATry(1, closed))));
+    assertEquals(List.of("closed 0", "closed 1"), closed);
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))
