@@ -21,3 +21,8 @@ What can wait, or is not yet sure to be done. Promoted to `SPRINT.md` with its "
 - **a strict monad of one's own and the stack** — a method of a monad of one's own is reified: each `$` runs the
   rest within the monad's bind, a run within a run, so a long loop of `$` in a strict monad overflows. A monad
   that maps to an effect (as the JDK's do) does not: an interface for that mapping (`Monadic.effect()`).
+
+- **direct style's cost a turn** (DESIGN.md section 5): +31% a turn of a loop, +60% with a join, ×3.8 a method of
+  Optional. Where it goes: the two variables a copy of a local makes in each closure, `$next` when it only calls
+  `$go` after a step, `Do.bindIn` as a call more than `Comp.bind`; for Optional, an operation and a handler found
+  each `$`. Measure each away on `DirectBench` (`./gradlew :direct:jmh`), master and the change in turn.

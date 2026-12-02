@@ -451,6 +451,16 @@ operation itself but asks each again outside, where the state's handler answers,
 before a change and after it, of their own type. It costs nothing where it is not put, and 57 ns a change
 where it is (`LoopBench.updateSeen`): an update is a get and a put outside, each with its rest taken off.
 
+**Direct style costs a third or more a turn** (`direct/src/jmh`, `DirectBench`: ns a turn, two rounds, the same
+both times; M-series Mac, JDK 21). A loop with a `$` each turn: 7.2 written in direct style, 5.5 by hand as a
+chain of `flatMap` (+31%). The same with an `if` whose one branch has the `$`, a join each turn: 7.2 against 4.4
+(+60%) — the branch with no `$` goes on by `defer` by hand, by a call of the join's method in direct style. What a
+turn of direct style has that one by hand has not: the copies of the locals that change (two variables a local
+a closure), the methods of the loop's class (`$go`, then `$next` where there is a step), and `Do.bindIn` around
+`Comp.bind`. A method of `Optional` with a loop of `$` is 8.7 against 2.3 for the same loop of `Optional.flatMap`
+(×3.8): its `$` are the program of `Maybe`, each an operation the machine finds the handler of — what buys that
+a loop of a million takes no stack, where a chain of `flatMap` of a strict monad, written as a loop, recurses.
+
 ## 6. What is not here
 
 - **Direct style, in the kernel.** Without threads or a transformation there is none in Java. It is beside the

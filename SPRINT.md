@@ -3,7 +3,7 @@
 A queue: `[~]` in progress, `[x]` done (with its outcome). What is not started is in `BACKLOG.md`. Each entry is
 written so that someone with no context can do it.
 
-- [~] **fuzz-monads** — random programs of methods that give a monad, each against an interpreter of its own.
+- [x] **fuzz-monads** — random programs of methods that give a monad, each against an interpreter of its own.
   - Why: the new parts of direct style for monads — returns and `$` wrapped (`Monads.from`, `reflect`), the method
     run into its monad (`Monads.optional/list/stream/future`, `reified`) — are covered by unit tests only.
   - How: in `direct/src/test/java/okay/tiny/direct/`, a test like `RandomProgramsTest` (reuse its `javac(..)` in a
@@ -12,6 +12,12 @@ written so that someone with no context can do it.
     early returns; the interpreter enumerates as the monad means (Optional: first empty stops; List: every way,
     in order; Writer: the log in order).
   - Done when: 250 programs per monad pass on the fixed seed and on `-PfuzzSeed` 1..5.
+  - Done (211d0e3): `RandomMonadsTest`, 150 programs a monad, seeds 1..5 pass. Found and fixed: a `return` in a
+    method of a JDK monad was of `Comp<Object, ..>`, not of the element (`Optional<Integer>` -> `Comp<Integer,
+    Maybe>`); javac takes a branch decided by a constant (`if ((-2) < 0)`, `false && e`) for dead and writes no
+    class of a loop or a join in it, while a lambda refers to it — a constant if is the branch it takes where that
+    leaves nothing, else and where a constant only decides it the condition is `Do.is(cond)`. A Writer of one's
+    own is reified, a run within a run each `$`: the test runs each program on a stack of its own.
 
 - [ ] **fuzz-coverage** — the random programs cover what the plugin rewrites and they do not yet.
   - Why: every bug of the plugin found so far was found by them; what they do not write is where the next is.
@@ -23,26 +29,32 @@ written so that someone with no context can do it.
     refused and the test fails on purpose.
   - Done when: the fixed seed and seeds 1..5 pass; what was found is fixed or written in BACKLOG.
 
-- [ ] **laws** — laws of `Monads.from` (a monad morphism: `from(pure x) = pure x`, `from(m.flatMap(f)) =
+- [x] **laws** — laws of `Monads.from` (a monad morphism: `from(pure x) = pure x`, `from(m.flatMap(f)) =
   from(m).flatMap(x -> from(f x))`, under the effect's handler) and of `shift`/`reset`
   (`reset(pure v) = pure v`, `reset(shift(k -> k(v))) = reset(pure v)`, ..), on random values, in `src/test`.
   - Done when: a test per law, each over a few hundred random cases.
+  - Done (526d1fa): `LawsTest`, six laws, 300 cases each; all hold.
 
-- [ ] **gradle-plugin** — `plugins { id("io.github.okay-effects.direct") }` wires the javac plugin: the
+- [~] **gradle-plugin** — `plugins { id("io.github.okay-effects.direct") }` wires the javac plugin: the
   processor path, `-Xplugin:OkayDirect`, the four `--add-exports`, a forked compiler; and the same for Maven as a
   `pom.xml` fragment in `docs/direct.md`.
   - Why: today a build says ten lines by hand (see okay-tiny-petclinic `build.gradle` and `pom.xml`).
   - How: a module `gradle-plugin/` (java-gradle-plugin), published to the Pages maven with the others; test it
     with Gradle TestKit on a project that compiles one `@Direct` method; PetClinic switched to it.
   - Done when: PetClinic builds with the plugin line alone; RELEASING.md says how it is published.
+  - So far (a55ac42): `gradle-plugin/`, `DirectPluginTest` (a build of its own, the plugin line alone, compiles and
+    runs a `@Direct` program and a method of Optional), RELEASING.md and docs/direct.md. Left: PetClinic on it,
+    once the release has the plugin on the Pages maven.
 
-- [ ] **debugging-doc** — a page of `docs/direct.md`: what the rewritten method looks like (`OKAY_DIRECT_SHOW=1`),
+- [x] **debugging-doc** — a page of `docs/direct.md`: what the rewritten method looks like (`OKAY_DIRECT_SHOW=1`),
   what a stack trace shows (`lambda$..`, the lines are the source's — `DirectTest.aStackTraceNamesTheLineWritten`),
-  where to put a breakpoint, `OKAY_DIRECT_TIME=1`.
+  where to put a breakpoint, `OKAY_DIRECT_TIME=1`. Done (1900c25): docs/direct.md, "Debugging".
 
-- [ ] **bench-direct** — JMH: a method in direct style against the same chain of flatMap written by hand (a loop
+- [x] **bench-direct** — JMH: a method in direct style against the same chain of flatMap written by hand (a loop
   with a state, an if with a join, a try), and a method of Optional against `Optional.flatMap`.
   - How: `src/jmh` is the core's; the direct ones need the plugin at compile time — a `jmh` source set in
     `direct/` compiled with `-Xplugin:OkayDirect` as `compileTestJava` is. Measure as `KindsBench` does; master
     and the change in turn, two rounds (see DESIGN.md section 5 for how numbers are kept).
   - Done when: the numbers are in DESIGN.md section 5, and what is slow is in BACKLOG with its cause.
+  - Done (2408ec8): `./gradlew :direct:jmh`. A loop with a `$` a turn 7.2 ns against 5.5 by hand; with a join 7.2
+    against 4.4; a method of Optional 8.7 against 2.3. In DESIGN.md section 5; the causes in BACKLOG.
