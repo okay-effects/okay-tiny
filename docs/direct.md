@@ -191,4 +191,7 @@ word `if`, `for` or `try`, of a brace, of the annotation.
 
 It depends on javac's internal classes, as Lombok does. A new JDK may ask for changes in the plugin; the
 programs written with it are plain Java with one method call, and what they compile to is `flatMap`. The second
-compilation costs a little: a file with `@Direct` methods compiles some 10 to 25% slower.
+compilation costs a little: in it the bodies of methods that are not `@Direct` are left out — what the plugin asks
+of javac is not in them — so a class of one `@Direct` method and three hundred others compiles 8% slower (985 ms
+against 910, javac 21, a fresh JVM; 45% before the bodies were left out), a file of `@Direct` methods alone some
+25%. `OKAY_DIRECT_TIME=1` prints what the second look took: parsing, entering, attributing.

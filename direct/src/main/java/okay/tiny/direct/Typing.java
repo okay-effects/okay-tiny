@@ -85,7 +85,9 @@ final class Typing {
       List<javax.tools.Diagnostic<? extends JavaFileObject>> heard = new ArrayList<>();
       JavacTaskImpl task = (JavacTaskImpl) javac.getTask(null, manager, heard::add,
           List.of("-proc:none", "-XDshould-stop.ifError=FLOW"), null, files);
+      long t0 = System.nanoTime();
       Iterable<? extends CompilationUnitTree> units = task.parse();
+      long t1 = System.nanoTime();
       com.sun.tools.javac.util.Context context = ((BasicJavacTask) task).getContext();
       for (CompilationUnitTree unit : units) rowed((JCTree.JCCompilationUnit) unit, context);
       List<Element> direct = new ArrayList<>();
@@ -94,10 +96,15 @@ final class Typing {
       }
       if (System.getenv("OKAY_DIRECT_SHOW") != null) System.err.println("Typing: classes with @Direct " + direct);
       if (direct.isEmpty()) return typing;
+      long t2 = System.nanoTime();
       task.analyze(direct);
+      long t3 = System.nanoTime();
       Types types = Types.instance(((BasicJavacTask) task).getContext());
       for (CompilationUnitTree unit : units) typing.read(unit, types, Symtab.instance(context));
       typing.heard(heard);
+      long t4 = System.nanoTime();
+      if (System.getenv("OKAY_DIRECT_TIME") != null) System.err.printf("TIME parse %d enter %d analyze %d read %d ms%n",
+          (t1 - t0) / 1000000, (t2 - t1) / 1000000, (t3 - t2) / 1000000, (t4 - t3) / 1000000);
     } catch (RuntimeException | Error failed) {
       if (System.getenv("OKAY_DIRECT_SHOW") != null) failed.printStackTrace();
       throw new IllegalStateException("javac's own look at the files failed: " + failed, failed);
@@ -116,6 +123,13 @@ final class Typing {
     new com.sun.tools.javac.tree.TreeScanner() {
       @Override public void visitMethodDef(JCTree.JCMethodDecl method) {
         super.visitMethodDef(method);
+        if (method.body != null && !Plugin.isDirect(method.mods.annotations) && !method.name.contentEquals("<init>")
+            && !hasDirect(method.body)) {
+          // A method not @Direct, with none inside: what the plugin asks of javac is not in it. Its body is not
+          // attributed here — the most of the time this look takes, in a class of many such methods
+          method.body.stats = com.sun.tools.javac.util.List.nil();
+          return;
+        }
         if (method.body == null || !Plugin.isDirect(method.mods.annotations)
             || !(method.restype instanceof JCTree.JCTypeApply gives) || gives.arguments.size() != 2) {
           return;
@@ -141,6 +155,17 @@ final class Typing {
             make.Literal(TypeTag.BOT, null)));
       }
     }.scan(unit);
+  }
+
+  private static boolean hasDirect(JCTree tree) {
+    boolean[] found = {false};
+    new com.sun.tools.javac.tree.TreeScanner() {
+      @Override public void visitMethodDef(JCTree.JCMethodDecl method) {
+        found[0] |= Plugin.isDirect(method.mods.annotations);
+        super.visitMethodDef(method);
+      }
+    }.scan(tree);
+    return found[0];
   }
 
   private static boolean hasDirect(JavacTask task, TypeElement type) {
