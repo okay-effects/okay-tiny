@@ -91,3 +91,24 @@ written so that someone with no context can do it.
   - Done: `ShapeBench`, the loop as the plugin writes it and less one thing at a time — without `$next`, without
     `Do.bindIn` — moved nothing out of the noise; the cost is the shape (DESIGN.md section 4). Nothing taken away;
     what is left to try is in BACKLOG.
+
+- [~] **fuzz-nightly** — the random programs on a new seed every night in CI, the seed named where one fails.
+  - How: `.github/workflows/fuzz.yml`, `schedule` (cron) and `workflow_dispatch`; `./gradlew :direct:test --tests
+    '*Random*' -PfuzzSeed=${{ github.run_number }}`; the test's failure names its seed (add it to the message).
+  - Done when: the workflow is on master and a run passes.
+
+- [ ] **optional-chain** — a method of Optional (List, CompletableFuture) with no loop is a chain of the monad's own
+  flatMap, not a program of its effect run by a handler (×3.8 a `$`, DESIGN.md section 5): no stack is at risk
+  without a loop. Measure on `DirectBench` (`optionalDirect` with no loop, against `Optional.flatMap` by hand).
+
+- [ ] **static-loops** — a loop whose methods read none of the method's locals (but those they are given) made of
+  static methods: no object of the loop held by each lambda (`ShapeBench`). Measure, keep only if it shows.
+
+- [ ] **monadic-effect** — a monad of one's own maps itself to an effect (`Monadic.effect()`, as Optional is Maybe),
+  so it goes anywhere in a stack and a long loop of `$` takes no stack.
+
+- [ ] **book-repin** — effects-book chapter 3j cites okay-tiny `8962bdf`: pin it to today's master, check that its
+  examples still are as the code is (catching, Marked, Monads).
+
+- [ ] **dispatch-post** — the LinkedIn post on dispatch said instanceof chains are faster; in the kernel they were
+  slower on varied lanes: a correction (dispatch-bench, post drafts).
