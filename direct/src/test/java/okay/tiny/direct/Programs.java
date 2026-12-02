@@ -471,7 +471,7 @@ final class Programs {
   }
 
   /** A monad of one's own: a value and a log; static pure and bind. */
-  record Writer<A>(A value, List<String> log) {
+  record Writer<A>(A value, List<String> log) implements okay.tiny.Monads.Monadic<A> {
     static <A> Writer<A> pure(A value) { return new Writer<>(value, List.of()); }
 
     static <A, B> Writer<B> bind(Writer<A> first, java.util.function.Function<A, Writer<B>> next) {

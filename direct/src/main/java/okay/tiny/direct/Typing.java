@@ -111,7 +111,7 @@ final class Typing {
       for (String monad : MONADS) {
         if (elements.getTypeElement(monad) instanceof Symbol.ClassSymbol known) monads.add(known);
       }
-      for (CompilationUnitTree unit : units) typing.read(unit, types, Symtab.instance(context), monads);
+      for (CompilationUnitTree unit : units) typing.read(unit, types, Symtab.instance(context), monads, elements);
       typing.heard(heard);
       long t4 = System.nanoTime();
       if (System.getenv("OKAY_DIRECT_TIME") != null) System.err.printf("TIME parse %d enter %d analyze %d read %d ms%n",
@@ -199,9 +199,16 @@ final class Typing {
   /** javac's words of checked exceptions, kept where they are of a @Direct method. */
   private void heard(List<javax.tools.Diagnostic<? extends JavaFileObject>> heard) {
     for (javax.tools.Diagnostic<? extends JavaFileObject> one : heard) {
-      if (!CHECKED.contains(one.getCode()) || one.getSource() == null) continue;
+      if (one.getSource() == null) continue;
       String file = one.getSource().toUri().toString();
       int pos = (int) one.getPosition();
+      // of a $ of a method that gives a monad: what javac says of it as written — its type, a monad that does not
+      // say it is one — the rewritten method, a program of reflects, cannot say
+      if (one.getKind() == javax.tools.Diagnostic.Kind.ERROR && monadsAsked.contains(new At(file, pos))) {
+        said.add(new Said(file, pos, one.getMessage(null)));
+        continue;
+      }
+      if (!CHECKED.contains(one.getCode())) continue;
       for (int[] span : spans.getOrDefault(file, List.of())) {
         if (span[0] <= pos && pos <= span[1]) {
           said.add(new Said(file, pos, one.getMessage(null)));
@@ -286,6 +293,7 @@ final class Typing {
       "java.util.concurrent.CompletionStage");
 
   private final Set<At> monadic = new HashSet<>();         // a $ given one of MONADS, not a program
+  private final Set<At> monadsAsked = new HashSet<>();     // the places of each $ of a method that gives a monad
 
   boolean monadic(String file, int pos) { return monadic.contains(new At(file, pos)); }
 
@@ -314,7 +322,8 @@ final class Typing {
     return pure && bind && gives.getTypeArguments().size() == 1 ? name : null;
   }
 
-  private void read(CompilationUnitTree unit, Types types, Symtab symbols, List<Symbol.ClassSymbol> monads) {
+  private void read(CompilationUnitTree unit, Types types, Symtab symbols, List<Symbol.ClassSymbol> monads,
+                    javax.lang.model.util.Elements elements) {
     String file = unit.getSourceFile().toUri().toString();
     new TreePathScanner<Void, Void>() {
       int direct;                                  // inside a @Direct method, how deep
@@ -368,13 +377,18 @@ final class Typing {
       @Override public Void visitMethodInvocation(MethodInvocationTree call, Void none) {
         if (direct > 0 && Plugin.isAsk((JCTree.JCMethodInvocation) call)) {
           Type program = ((JCTree.JCMethodInvocation) call).args.last().type;
+          if (current != null && monadOf(current) != null) {
+            monadsAsked.add(new At(file, ((JCTree) call).pos));
+            monadsAsked.add(new At(file, ((JCTree.JCMethodInvocation) call).meth.pos));
+            if (((JCTree) call).type == null || ((JCTree) call).type.isErroneous()) program = null;  // said, below
+          }
           Type known = null;
           for (Symbol.ClassSymbol monad : monads) {
             if (known == null && program != null) known = types.asSuper(program, monad);
           }
-          if (known == null && current != null && monadOf(current) != null && program instanceof Type.ClassType own
-              && own.tsym == current.sym.getReturnType().tsym && own.getTypeArguments().size() == 1) {
-            known = own;                              // $ of the method's own monad, of a class of one's own
+          if (known == null && current != null && monadOf(current) != null && program != null
+              && elements.getTypeElement("okay.tiny.Monads.Monadic") instanceof Symbol.ClassSymbol monadic) {
+            known = types.asSuper(program, monadic);   // $ of a monad of one's own: Monadic<A>, the type it holds
           }
           if (known instanceof Type.ClassType one && one.getTypeArguments().size() == 1) {
             monadic.add(new At(file, ((JCTree) call).pos));     // $(optional): its value, the type it holds

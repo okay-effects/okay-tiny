@@ -50,8 +50,9 @@ other program.
   catch throws goes on out, past the others.
 - **Every monad**: in a method of a program, `$(optional)`, `$(list)`, `$(stream)`, `$(future)` ask each as its
   effect (`Monads.from`: `R extends Maybe & Choice & Async`). And a method may give a monad instead of a program —
-  `Optional`, `List`, `Stream`, `CompletableFuture`, or a class of one's own with static `pure` and `bind` — each
-  `$` its value, each `return` one of it (`DirectTest.methodsOfMonads`):
+  `Optional`, `List`, `Stream`, `CompletableFuture`, or a class of one's own with static `pure` and `bind` that
+  says it is a monad of what it holds, `implements Monads.Monadic<A>` — each `$` its value, of its type as javac
+  and an editor see the method as written, each `return` one of it (`DirectTest.methodsOfMonads`):
 
   ```java
   @Direct
@@ -66,7 +67,9 @@ other program.
 
   A JDK monad's method is a program of the monad's effect, run into it by the effect's handler: a loop of a
   million `$` takes no stack. One of one's own is a program of its reflects, reified: each `$` runs the rest of
-  the method within the monad's `bind`, so a strict monad's stack grows with the `$` a run goes through.
+  the method within the monad's `bind`, so a strict monad's stack grows with the `$` a run goes through. What
+  javac says of a `$` of such a method as written — a value of another type, a monad that is not `Monadic` — is
+  said at the `$`.
 - **Delimited continuations read as Java**: `shift` is a program asked with `$`, its body a lambda that may ask
   with `$` too; `reset` and `dollar` take the part as a lambda (`DirectTest.shiftAndResetInDirectStyle`):
 

@@ -84,7 +84,7 @@ rest up to the delimiter, under it anew; `shift0`'s body runs outside it). Every
 (an `Async` wait), anywhere in the stack; any monad as the base, `reflect(monad, m)` and `reify(monad, program)`
 (`Monad.of(pure, bind)`; `OPTIONAL`, `LIST`, `STREAM`, `FUTURE`). In direct style `$(optional)` etc. ask these, and a
 `@Direct` method may give a monad (`Optional`, `List`, `Stream`, `CompletableFuture`, a class with static `pure` and
-`bind`) instead of a program.
+`bind` that `implements Monads.Monadic<A>`) instead of a program.
 
 Asynchrony is a file of its own, `okay.tiny.Async` (`import static okay.tiny.Async.*;`, a row says
 `R extends Async`), on plain functions: a work is `done -> ..`, a function given what to call when it

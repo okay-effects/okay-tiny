@@ -83,6 +83,13 @@ public final class Monads {
     return (T) Async.future((Comp<Object, Async>) program);
   }
 
+  /**
+   * A monad of one's own says it is one, of A, by this — nothing else is asked of it: so a $ of it in a @Direct
+   * method is of the type it holds, as javac and an editor see the method as written. Its class has static pure
+   * and bind, which the plugin calls.
+   */
+  public interface Monadic<A> {}
+
   // ---- any monad, as the base ---------------------------------------------------------------------------------------
 
   /**
