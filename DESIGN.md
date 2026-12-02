@@ -134,6 +134,13 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
   the steps and the part it is in. One walk out serves both — closing a left rest and going out under an
   exception — stopping at a mark that catches or at none. What the observer throws is caught by no mark: it is
   not the program's.
+- Monads go into the effects two ways, and neither is a node of the kernel. One that is an effect of its own
+  is mapped to it — `Optional` to `Maybe`, a list or a stream to `Choice`, a future to `Async` — and is handled
+  anywhere, beside any other effect. Any monad at all is a base (Filinski): `reflect` asks its value, and the
+  handler of `reify` — outermost, nothing left outside — gives the monad's `bind` the rest as a function that runs
+  it, by `run`: so a list goes on with it for each value, a future later, on its thread. A run within a run is a
+  stack frame a reflect, which a strict monad pays in stack; a @Direct method of a JDK monad is therefore its
+  effect's program, run by that effect's handler, and only a monad of one's own is reified.
 - Delimited control is not a node of the kernel: a deep handler is `shift0`'s `dollar` — its clause is given the
   rest up to it, runs where it was, and the rest goes on under it put anew — so `Std.Prompt` is a template of
   one operation, `shift0`, and `shift` is `shift0` with its body under a `reset` of its own. The return clause of

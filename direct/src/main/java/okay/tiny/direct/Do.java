@@ -91,6 +91,9 @@ public final class Do {
   public static <A, R> A $(Row<R> row, Stream<A> items) { throw notRewritten(); }
   public static <A, R> A $(Row<R> row, CompletionStage<A> stage) { throw notRewritten(); }
 
+  /** In a {@link Direct} method that gives a monad of one's own (a class with static pure and bind): its value. */
+  public static <A> A $(Object monadic) { throw notRewritten(); }
+
   private static IllegalStateException notRewritten() {
     return new IllegalStateException("$ was called: its method was compiled without -Xplugin:OkayDirect");
   }

@@ -218,6 +218,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private final JCCompilationUnit unit;
     private int fresh;
     private JCMethodDecl method;               // the one being rewritten
+    private Name base;                         // the method's monad, where it gives one: each $ a reflect of it
     private boolean throwing;                  // the method may throw a checked exception: let them through
     private JCExpression restype;              // what the body gives; none: not known (Typing)
     private Name row;                          // the variable that has its row for a type; none: the row is not said
@@ -308,11 +309,62 @@ public final class Plugin implements com.sun.source.util.Plugin {
       throwing = types.throwing(file, method.pos) || withResources(method.body);
       restype = null;
       row = null;
+      String monad = types.monad(file, method.pos);
+      // a monad of one's own is the base of its reflects; the JDK's are their effects, as in a program's $
+      if (monad != null && monad.contains(".")) base = names.fromString("$monad");
       lambdas(method.body);                       // a lambda of the method that has a $: a body of its own, first
       restype = method.restype;
-      locals(method.params, method.body.stats);
-      JCExpression whole = deferred(method.body.stats, method.body.pos, direct.pos, direct.annotationType.pos);
-      method.body.stats = List.of(make.at(method.body.pos).Return(whole));
+      if (monad != null && !monad.contains(".")) {
+        // A method of a JDK monad: its body a program of the monad's effect — each $ and each return Monads.from of
+        // the monad, Optional a failure, a list or a stream a choice, a future a wait — run into the monad by the
+        // effect's handler (Monads.optional, ..): no run within a run, so a loop of a million $ takes no stack
+        int at = direct.annotationType.pos;
+        String effect = switch (monad) {
+          case "optional" -> "okay.tiny.Monads.Maybe";
+          case "future" -> "okay.tiny.Async";
+          default -> "okay.tiny.Std.Choice";
+        };
+        make.at(at);
+        restype = make.TypeApply(name("okay.tiny.Fx.Comp"), List.of(name("java.lang.Object"), name(effect)));
+        new TreeScanner() {
+          @Override public void visitReturn(JCReturn returned) {
+            if (returned.expr != null) returned.expr = call(returned.pos, "okay.tiny.Monads.from", returned.expr);
+          }
+          @Override public void visitLambda(JCLambda lambda) {}
+          @Override public void visitClassDef(JCClassDecl inner) {}
+        }.scan(method.body);
+        locals(method.params, method.body.stats);
+        JCExpression whole = deferred(method.body.stats, method.body.pos, direct.pos, at);
+        method.body.stats = List.of(make.at(method.body.pos).Return(
+            call(method.body.pos, "okay.tiny.Monads." + monad, whole)));
+      } else if (monad != null) {
+        // A method of a monad of one's own: its body a program whose one effect is the monad — each $ a reflect of
+        // its value, each return a reflect of what it gives — run in the monad by reify (Monads)
+        int at = direct.annotationType.pos;
+        make.at(at);
+        restype = make.TypeApply(name("okay.tiny.Fx.Comp"),
+            List.of(name("java.lang.Object"), name("okay.tiny.Monads.Reflected")));
+        new TreeScanner() {
+          @Override public void visitReturn(JCReturn returned) {
+            if (returned.expr != null) returned.expr = reflected(returned.expr, returned.pos);
+          }
+          @Override public void visitLambda(JCLambda lambda) {}
+          @Override public void visitClassDef(JCClassDecl inner) {}
+        }.scan(method.body);
+        JCExpression made = protocol(monad, at);
+        locals(method.params, method.body.stats);
+        JCExpression whole = deferred(method.body.stats, method.body.pos, direct.pos, at);
+        make.at(method.body.pos);
+        method.body.stats = List.of(
+            make.VarDef(make.Modifiers(Flags.FINAL), base, make.TypeApply(name("okay.tiny.Monads.Monad"),
+                List.of(make.Wildcard(make.TypeBoundKind(com.sun.tools.javac.code.BoundKind.UNBOUND), null))), made),
+            make.Return(call(method.body.pos, "okay.tiny.Monads.reified", make.Ident(base), whole)));
+        base = null;
+      } else {
+        locals(method.params, method.body.stats);
+        JCExpression whole = deferred(method.body.stats, method.body.pos, direct.pos, direct.annotationType.pos);
+        method.body.stats = List.of(make.at(method.body.pos).Return(whole));
+      }
       unique(method.body);
       if (System.getenv("OKAY_DIRECT_SHOW") != null) System.err.println(method);
     }
@@ -1095,6 +1147,26 @@ public final class Plugin implements com.sun.source.util.Plugin {
           closure(at, pos + 2, List.of(implicit(thrown)), List.of(chosen)));
     }
 
+    /** Monads.reflect($monad, value): a value of the method's monad, asked. */
+    private JCExpression reflected(JCExpression monadic, int pos) {
+      return call(pos, "okay.tiny.Monads.reflect", make.at(pos).Ident(base), monadic);
+    }
+
+    /** The monad of a class of one's own: Monad.<C<Object>>of(x -> C.pure(x), (m, f) -> C.bind(m, y -> f.apply(y))) */
+    private JCExpression protocol(String type, int pos) {
+      make.at(pos);
+      Name x = fresh(), m = fresh(), f = fresh(), y = fresh();
+      JCExpression monad = make.TypeApply(name(type), List.of(name("java.lang.Object")));
+      JCExpression pure = make.Lambda(List.of(implicit(x)), make.Apply(List.nil(),
+          make.Select(name(type), names.fromString("pure")), List.of(make.Ident(x))));
+      JCExpression next = make.Lambda(List.of(implicit(y)), make.Apply(List.nil(),
+          make.Select(make.Ident(f), names.fromString("apply")), List.of(make.Ident(y))));
+      JCExpression bind = make.Lambda(List.of(implicit(m), implicit(f)), make.Apply(List.nil(),
+          make.Select(name(type), names.fromString("bind")), List.of(make.Ident(m), next)));
+      return make.Apply(List.of(monad), make.Select(name("okay.tiny.Monads.Monad"), names.fromString("of")),
+          List.of(pure, bind));
+    }
+
     /** if (!(cond)) then */
     private JCStatement unless(JCExpression cond, JCStatement then, int pos) {
       make.at(pos);
@@ -1274,7 +1346,9 @@ public final class Plugin implements com.sun.source.util.Plugin {
           return;
         }
         JCExpression program = translate(call.args.head);                      // a $ inside it is run before it
-        if (types.monadic(file, call.pos)) {          // $(optional), $(list), $(stream), $(future): an effect
+        if (base != null) {                          // in a method of a monad: a reflect of it
+          program = reflected(program, call.pos);
+        } else if (types.monadic(file, call.pos)) {   // $(optional), $(list), $(stream), $(future): an effect
           program = call(call.pos, "okay.tiny.Monads.from", program);
         }
         acted = null;                                                          // what the program did is in its place

@@ -511,6 +511,24 @@ second `shift0` reaches the outer delimiter, and `1 + []` is left — and with `
 (`ControlTest`). `reset` and `dollar` take the prompt, and so the row inside: what is outside, and the prompt's
 effect, which is gone outside.
 
+Every monad goes into a program of effects (`okay.tiny.Monads`). One that is an effect of its own is made one by
+`from`: an `Optional` a failure (`Maybe`, handled by `maybe()`), a list or a stream a choice (`all()`), a future a
+wait (`Async`) — in a program of any others, each handled where its handler is put:
+
+```java
+static <R extends Maybe & Choice & Count> Comp<String, R> mixed(Optional<String> name) {
+  return Monads.<String, R>from(name).flatMap(n -> Monads.<Integer, R>from(List.of(1, 2)).flatMap(i ->
+      Count.state.<R>update(s -> s + i).flatMap(none -> Count.state.<R>get()).map(s -> n + i + ":" + s)));
+}
+run(Fx.<Optional<List<Final<Integer, String>>>>top().handler(maybe()).handler(all())
+    .handler(Count.state.from(0)).handle(mixed(Optional.of("x"))));  // Optional[[Final[1, x1:1], Final[2, x2:2]]]
+```
+
+Any monad at all — written as `pure` and `bind`, `Monad.of(Writer::pure, ..)` — is the base of a program:
+`reflect(monad, m)` asks its value, `reify(monad, program)` runs the program in it, and the monad's own `bind` is
+given the rest of the program as a function, so a list goes on with it for each value, a future when it ends
+(Filinski, "Representing monads"; `MonadsTest`). The base is outermost: every other effect is handled inside it.
+
 The order of two handlers is meaning. A failure inside a state keeps the state; a state inside a failure is
 lost with the part (`StdTest.theOrderOfTwoHandlersIsTheOrderOfTwoMonads`):
 

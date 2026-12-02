@@ -278,6 +278,26 @@ class DirectTest {
   }
 
   @Test
+  void methodsOfMonads() throws Exception {
+    assertEquals(java.util.Optional.of(21), halfOf(java.util.Optional.of(7), 6));
+    assertEquals(java.util.Optional.empty(), halfOf(java.util.Optional.of(70), 6));
+    assertEquals(java.util.Optional.empty(), halfOf(java.util.Optional.empty(), 6));
+    assertEquals(List.of("1a", "1b", "2a", "2b"), pairsOf());
+    java.util.concurrent.CompletableFuture<Integer> a = new java.util.concurrent.CompletableFuture<>();
+    java.util.concurrent.CompletableFuture<Integer> sum = sumLater(a, java.util.concurrent.CompletableFuture
+        .completedFuture(2));
+    new Thread(() -> a.complete(40)).start();
+    assertEquals(42, sum.get());
+    assertEquals(new Writer<>(6, List.of("begin", "add 1", "add 2", "add 3")), written(3));
+  }
+
+  @Test
+  void aLoopOfAMillionInAMethodOfOptionalTakesNoStack() {
+    long n = 1_000_000;
+    assertEquals(java.util.Optional.of(n * (n - 1) / 2), sumOf(n));
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))

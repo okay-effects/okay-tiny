@@ -48,6 +48,25 @@ other program.
 - **`try { .. } finally { .. }` is `ensuring`**: closed at the end, when the part is left at a `$`, under an
   exception. **A `catch` is `catching`**: the first catch whose type the exception is takes it, as in Java; what a
   catch throws goes on out, past the others.
+- **Every monad**: in a method of a program, `$(optional)`, `$(list)`, `$(stream)`, `$(future)` ask each as its
+  effect (`Monads.from`: `R extends Maybe & Choice & Async`). And a method may give a monad instead of a program —
+  `Optional`, `List`, `Stream`, `CompletableFuture`, or a class of one's own with static `pure` and `bind` — each
+  `$` its value, each `return` one of it (`DirectTest.methodsOfMonads`):
+
+  ```java
+  @Direct
+  static Optional<Integer> halfOf(Optional<Integer> given, int times) {
+    int x = $(given);
+    int total = 0;
+    for (int i = 0; i < times; i++) total += x;
+    if (total > 100) return Optional.empty();
+    return Optional.of(total / 2);
+  }
+  ```
+
+  A JDK monad's method is a program of the monad's effect, run into it by the effect's handler: a loop of a
+  million `$` takes no stack. One of one's own is a program of its reflects, reified: each `$` runs the rest of
+  the method within the monad's `bind`, so a strict monad's stack grows with the `$` a run goes through.
 - **Delimited continuations read as Java**: `shift` is a program asked with `$`, its body a lambda that may ask
   with `$` too; `reset` and `dollar` take the part as a lambda (`DirectTest.shiftAndResetInDirectStyle`):
 

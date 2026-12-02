@@ -57,6 +57,32 @@ public final class Monads {
     return folding(Maybe.class, null, (none, a) -> Optional.of(a), op -> leave(Optional.empty()));
   }
 
+  // The program of a JDK monad's effect run into that monad: what a @Direct method of it gives. A program of each
+  // gives the value the caller says — its element is the method's to say.
+
+  @SuppressWarnings("unchecked")
+  public static <T> T optional(Comp<?, ? super Maybe> program) {
+    return (T) run(Fx.<Optional<Object>>top().handler(Monads.<Object, Object>maybe())
+        .handle((Comp<Object, Maybe>) program));
+  }
+
+  @SuppressWarnings("unchecked")
+  public static <T> T list(Comp<?, ? super Std.Choice> program) {
+    return (T) run(Fx.<List<Object>>top().handler(Std.<Object, Object>all())
+        .handle((Comp<Object, Std.Choice>) program));
+  }
+
+  public static <T> T stream(Comp<?, ? super Std.Choice> program) {
+    List<Object> all = list(program);
+    @SuppressWarnings("unchecked") T made = (T) all.stream();
+    return made;
+  }
+
+  @SuppressWarnings("unchecked")
+  public static <T> T future(Comp<?, ? super Async> program) {
+    return (T) Async.future((Comp<Object, Async>) program);
+  }
+
   // ---- any monad, as the base ---------------------------------------------------------------------------------------
 
   /**
@@ -117,6 +143,12 @@ public final class Monads {
           case Reflected.Reflect<?> asked -> bound(monad, asked);
         });
     return run(Fx.<M>top().handler(base).handle(program));
+  }
+
+  /** reify, of a value of the monad the program's caller says: what a @Direct method of a monad gives. */
+  @SuppressWarnings("unchecked")
+  public static <T> T reified(Monad<?> monad, Comp<?, ? super Reflected> program) {
+    return (T) reify((Monad<Object>) monad, program);
   }
 
   @SuppressWarnings("unchecked")

@@ -84,6 +84,7 @@ an effect marked `@Effect` gets a function for each operation and its port as a 
 | `handling(Effect.class, op -> switch (op) { .. })` | a handler with no state that gives what its part gives |
 | `ensuring(part, after)` | `after` runs when the part ends: with a value, left by a clause, or by an exception |
 | `catching(part, E.class, e -> program)` | where the part throws an `E`, the program of it goes on in its place |
+| `Monads.from(optional \| list \| stream \| future)` | a monad as its effect, anywhere; `reflect` / `reify`: any monad as the base |
 | `Fx.<R, B>row().handler(outer).handler(inner).handle(part)` | handlers around a part of a program, the outermost first; `B` is what the whole gives, the row `R` is left |
 | `Fx.<B>top().handler(h).handle(program)` | around the whole program: nothing is left, and `run` takes it |
 | `run(program)`, `run(program, see)` | runs it; `see` is given every operation asked, as data, before it is answered |

@@ -289,6 +289,31 @@ final class Typing {
 
   boolean monadic(String file, int pos) { return monadic.contains(new At(file, pos)); }
 
+  // A @Direct method that gives a monad, not a program: the JDK's by its name (Optional), another by its class, which
+  // has static pure and bind
+  private final Map<At, String> monadOf = new HashMap<>();
+
+  String monad(String file, int pos) { return monadOf.get(new At(file, pos)); }
+
+  /** The JDK's monads a @Direct method may give: each made of the program of its effect (Monads.from). */
+  static final Map<String, String> BASES = Map.of("java.util.Optional", "optional", "java.util.List", "list",
+      "java.util.stream.Stream", "stream", "java.util.concurrent.CompletableFuture", "future");
+
+  private static String monadOf(JCTree.JCMethodDecl method) {
+    if (method.sym == null || !(method.sym.getReturnType() instanceof Type.ClassType gives)) return null;
+    String name = gives.tsym.getQualifiedName().toString();
+    if (name.equals("okay.tiny.Fx.Comp")) return null;
+    if (BASES.containsKey(name)) return BASES.get(name);
+    boolean pure = false, bind = false;
+    for (Symbol member : gives.tsym.members().getSymbols()) {
+      if (member instanceof Symbol.MethodSymbol static_ && static_.isStatic()) {
+        pure |= member.name.contentEquals("pure");
+        bind |= member.name.contentEquals("bind");
+      }
+    }
+    return pure && bind && gives.getTypeArguments().size() == 1 ? name : null;
+  }
+
   private void read(CompilationUnitTree unit, Types types, Symtab symbols, List<Symbol.ClassSymbol> monads) {
     String file = unit.getSourceFile().toUri().toString();
     new TreePathScanner<Void, Void>() {
@@ -305,6 +330,7 @@ final class Typing {
         }
         JCTree.JCMethodDecl was = current;
         if (is) current = (JCTree.JCMethodDecl) method;
+        if (is && monadOf(current) != null) monadOf.put(new At(file, current.pos), monadOf(current));
         if (is) direct++;
         super.visitMethod(method, none);
         if (is) direct--;
@@ -345,6 +371,10 @@ final class Typing {
           Type known = null;
           for (Symbol.ClassSymbol monad : monads) {
             if (known == null && program != null) known = types.asSuper(program, monad);
+          }
+          if (known == null && current != null && monadOf(current) != null && program instanceof Type.ClassType own
+              && own.tsym == current.sym.getReturnType().tsym && own.getTypeArguments().size() == 1) {
+            known = own;                              // $ of the method's own monad, of a class of one's own
           }
           if (known instanceof Type.ClassType one && one.getTypeArguments().size() == 1) {
             monadic.add(new At(file, ((JCTree) call).pos));     // $(optional): its value, the type it holds

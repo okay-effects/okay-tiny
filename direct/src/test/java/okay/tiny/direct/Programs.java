@@ -436,10 +436,72 @@ final class Programs {
 
   /** A future in direct style, in a loop: each wait its own. */
   @Direct
-  static <R extends okay.tiny.Async> Comp<Integer, R> futuresDirect(List<java.util.concurrent.CompletableFuture<Integer>> each) {
+  static <R extends okay.tiny.Async> Comp<Integer, R> futuresDirect(
+      List<java.util.concurrent.CompletableFuture<Integer>> each) {
     int total = 0;
     for (java.util.concurrent.CompletableFuture<Integer> one : each) total += $(one);
     return pure(total);
+  }
+
+  /** A method of Optional: each $ its value; empty, the method gives empty. */
+  @Direct
+  static Optional<Integer> halfOf(Optional<Integer> given, int times) {
+    int x = $(given);
+    int total = 0;
+    for (int i = 0; i < times; i++) total += x;
+    if (total > 100) return Optional.empty();
+    return Optional.of(total / 2);
+  }
+
+  /** A method of List: the rest gone on with for each. */
+  @Direct
+  static List<String> pairsOf() {
+    int n = $(List.of(1, 2));
+    String s = $(List.of("a", "b"));
+    return List.of(n + s);
+  }
+
+  /** A method of CompletableFuture: each $ a wait, the rest gone on with when it ends. */
+  @Direct
+  static java.util.concurrent.CompletableFuture<Integer> sumLater(java.util.concurrent.CompletableFuture<Integer> a,
+                                                                 java.util.concurrent.CompletableFuture<Integer> b) {
+    int x = $(a);
+    int y = $(b);
+    return java.util.concurrent.CompletableFuture.completedFuture(x + y);
+  }
+
+  /** A monad of one's own: a value and a log; static pure and bind. */
+  record Writer<A>(A value, List<String> log) {
+    static <A> Writer<A> pure(A value) { return new Writer<>(value, List.of()); }
+
+    static <A, B> Writer<B> bind(Writer<A> first, java.util.function.Function<A, Writer<B>> next) {
+      Writer<B> then = next.apply(first.value());
+      List<String> both = new ArrayList<>(first.log());
+      both.addAll(then.log());
+      return new Writer<>(then.value(), both);
+    }
+
+    static Writer<Void> note(String line) { return new Writer<>(null, List.of(line)); }
+  }
+
+  /** A method of a monad of one's own, with a loop. */
+  @Direct
+  static Writer<Integer> written(int n) {
+    $(Writer.note("begin"));
+    int total = 0;
+    for (int i = 1; i <= n; i++) {
+      $(Writer.note("add " + i));
+      total += i;
+    }
+    return Writer.pure(total);
+  }
+
+  /** A loop of many $ in a method of Optional: no stack. */
+  @Direct
+  static Optional<Long> sumOf(long n) {
+    long total = 0;
+    for (long i = 0; i < n; i++) total += $(Optional.of(i));
+    return Optional.of(total);
   }
 
   /** A for(;;) with a continue and a break; a do-while. */
