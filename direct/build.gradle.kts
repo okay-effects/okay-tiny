@@ -70,6 +70,8 @@ tasks.test {
     inputs.dir("src/test/negative")
     systemProperty("negative", file("src/test/negative").path)
     systemProperty("plugin", sourceSets.main.get().output.asPath)
+    // RandomProgramsTest: -PfuzzSeed=n for other programs than the fixed ones
+    (findProperty("fuzzSeed") as String?)?.let { systemProperty("fuzz.seed", it) }
 }
 
 publishing {

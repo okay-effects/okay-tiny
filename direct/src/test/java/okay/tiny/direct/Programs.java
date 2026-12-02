@@ -286,6 +286,31 @@ final class Programs {
     return pure(parse(text, got));
   }
 
+  /** Found by RandomProgramsTest: && with a $ on both sides, in a catch. */
+  @Direct
+  static <R extends Count & Log & Choice> Comp<Integer, R> bothSides() {
+    try {
+    } catch (IllegalStateException e) {
+      $(Log.emit.tell("c" + e.getMessage()));
+      if ((0 < $(choose(List.of(2, 6)))) && ($(choose(List.of(2, 4))) < 1)) {
+      } else {
+      }
+    }
+    return pure(2);
+  }
+
+  /** Found by RandomProgramsTest: a local changed after a try with a catch. */
+  @Direct
+  static <R extends Log> Comp<Integer, R> changedAfterACatch() {
+    int x = 2;
+    try {
+    } catch (IllegalStateException e) {
+      $(Log.emit.tell("c" + e.getMessage()));
+    }
+    x = -1;
+    return pure(x);
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {

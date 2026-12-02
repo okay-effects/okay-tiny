@@ -236,9 +236,69 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private final Typing types;                // the types of the file as written; none where they are not known
     private final String file;
 
+    /**
+     * A place for a tree made here that no other has: javac knows an argument by its place. It is a character
+     * near `near` that begins no tree — a space, a bracket that closes, `? : ; ,`, the second of `&&` — and was not
+     * given before.
+     */
+    private int place(int near) {
+      for (int at = near; at < source.length(); at++) {
+        if (FREE.indexOf(source.charAt(at)) >= 0 && placed.add(at)) return at;
+      }
+      throw new IllegalStateException("no place left after " + near);
+    }
+
+    /**
+     * Every tree javac may meet as an argument — a call, a `new`, a lambda, a method reference, a conditional, a
+     * bracket, a switch expression — at a place no other has: javac keeps what it found of an argument by its
+     * place, and two trees of one place are one to it (and of two kinds, a crash of javac). The first keeps its
+     * place; one that comes again is given a free one, a place no tree of the method has.
+     */
+    private void unique(JCTree body) {
+      java.util.List<JCTree> trees = new ArrayList<>();
+      new TreeScanner() {
+        @Override public void scan(JCTree tree) {
+          if (tree instanceof JCMethodInvocation || tree instanceof JCNewClass || tree instanceof JCLambda
+              || tree instanceof JCTree.JCMemberReference || tree instanceof JCConditional
+              || tree instanceof JCTree.JCParens || tree instanceof JCSwitchExpression) {
+            trees.add(tree);
+          }
+          super.scan(tree);
+        }
+      }.scan(body);
+      Set<Integer> seen = new HashSet<>();
+      for (JCTree tree : trees) placed.add(tree.pos);                    // no free place is one of theirs
+      // A lambda keeps its place where it can: javac takes a variable for a lambda's own by where it is declared,
+      // after the lambda begins. One that must move takes the variables declared in it along.
+      for (JCTree tree : trees) {
+        if (tree instanceof JCLambda lambda && !seen.add(lambda.pos)) {
+          int at = place(lambda.pos);
+          lambda.pos = at;
+          new TreeScanner() {
+            @Override public void visitVarDef(JCVariableDecl local) {
+              if (local.pos < at) local.pos = at;
+              super.visitVarDef(local);
+            }
+          }.scan(lambda);
+        }
+      }
+      for (JCTree tree : trees) {
+        if (!(tree instanceof JCLambda) && !seen.add(tree.pos)) tree.pos = place(tree.pos);
+      }
+    }
+
+    private static final String FREE = " \t\r\n?:)]};,&|=<>";
+    private final Set<Integer> placed = new HashSet<>();
+    private final CharSequence source;
+
     Rewrite(TreeMaker make, Names names, Trees trees, JCCompilationUnit unit, Typing typing) {
       this.make = make; this.names = names; this.trees = trees; this.unit = unit; this.types = typing;
       this.file = unit.getSourceFile().toUri().toString();
+      try {
+        this.source = unit.getSourceFile().getCharContent(true);
+      } catch (java.io.IOException unread) {
+        throw new java.io.UncheckedIOException(unread);
+      }
     }
 
     void method(JCMethodDecl method, JCAnnotation direct) {
@@ -251,6 +311,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       locals(method.params, method.body.stats);
       JCExpression whole = deferred(method.body.stats, method.body.pos, direct.pos, direct.annotationType.pos);
       method.body.stats = List.of(make.at(method.body.pos).Return(whole));
+      unique(method.body);
       if (System.getenv("OKAY_DIRECT_SHOW") != null) System.err.println(method);
     }
 
@@ -1110,7 +1171,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
         Name value = fresh();
         JCVariableDecl as = gives == null ? implicit(value)
             : make.at(chosen.pos).VarDef(make.Modifiers(Flags.PARAMETER), value, gives, null);
-        found.add(new Bound(as, chosen, chosen.pos, chosen.pos + 1));
+        found.add(new Bound(as, chosen, chosen.pos + 2, chosen.pos + 1));     // in the word switch: the switch's
+                                                                              // own place is where it begins
         result = make.at(chosen.pos).Ident(value);
       }
 
@@ -1146,12 +1208,15 @@ public final class Plugin implements com.sun.source.util.Plugin {
         }
         JCExpression decided = translate(cond);                                // a $ of the condition is run first
         acted = null;
-        JCExpression gives = boxed(typed(types.value(file, whole.pos), whole.pos));  // as Typing saw it, a class
-        JCExpression program = make.at(whole.pos).Conditional(decided, branch(yes, gives), branch(no, gives));
+        // Three places of their own — javac knows an argument by its place: the bind, its function, the conditional
+        int word = place(whole.pos), function = place(whole.pos), own = place(whole.pos);
+        JCExpression gives = boxed(typed(types.value(file, whole.pos), function));  // as Typing saw it, a class
+        JCExpression program = make.at(own).Conditional(decided,
+            branch(yes, gives), branch(no, gives));
         Name value = fresh();
         JCVariableDecl as = gives == null ? implicit(value)
-            : make.at(whole.pos).VarDef(make.Modifiers(Flags.PARAMETER), value, gives, null);
-        found.add(new Bound(as, program, whole.pos, whole.pos + 1));
+            : make.at(function).VarDef(make.Modifiers(Flags.PARAMETER), value, gives, null);
+        found.add(new Bound(as, program, word, function));
         return make.at(whole.pos).Ident(value);
       }
 
