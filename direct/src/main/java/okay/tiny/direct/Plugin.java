@@ -338,11 +338,9 @@ public final class Plugin implements com.sun.source.util.Plugin {
           if (completes(yes)) yes = yes.appendList(rest);
           else no = no.appendList(rest);
         } else if (completes(yes) || completes(no)) {
-          Name after = names.fromString("$after" + ++fresh);
-          List<JCStatement> follows = within(statement, state, () -> block(outer(rest, statement), unit));
-          Name join = join(statement, List.of(method(statement, after, state, follows)), out);
-          if (completes(yes)) yes = yes.append(goes(join, after, state, branch.pos));
-          if (completes(no)) no = no.append(goes(join, after, state, branch.pos));
+          java.util.function.Supplier<JCStatement> goes = joined(statement, state, rest, unit, out);
+          if (completes(yes)) yes = yes.append(goes.get());
+          if (completes(no)) no = no.append(goes.get());
         }
         branch.thenpart = make.at(branch.pos).Block(0, block(yes, unit));
         branch.elsepart = make.at(branch.pos).Block(0, block(no, unit));
@@ -600,6 +598,29 @@ public final class Plugin implements com.sun.source.util.Plugin {
       }
     }
 
+    /**
+     * What follows an if or a switch, written once, put in `out`; and how a branch goes on to it. Of no variable that
+     * changes, a Supplier — `final Supplier<Comp<A, R>> $after = () -> { .. };`, gone on to with `$after.get()` —
+     * where `this` is the method's own. Else a class of one method, of those variables: a lambda could not declare
+     * them again, and Java has no function of any number of them.
+     */
+    private java.util.function.Supplier<JCStatement> joined(JCStatement at, List<Name> state, List<JCStatement> rest,
+                                                            boolean unit, ListBuffer<JCStatement> out) {
+      Name after = names.fromString("$after" + ++fresh);
+      if (state.isEmpty() && restype != null) {
+        List<JCStatement> follows = within(at, state, () -> block(rest, unit));
+        make.at(at.pos);
+        JCExpression type = make.TypeApply(name("java.util.function.Supplier"),
+            List.of(placed(new TreeCopier<Void>(make).copy(restype), at.pos)));
+        out.add(make.VarDef(make.Modifiers(Flags.FINAL), after, type, lambda(at.pos, List.nil(), follows)));
+        Name get = names.fromString("get");
+        return () -> goes(after, get, List.nil(), at.pos);
+      }
+      List<JCStatement> follows = within(at, state, () -> block(outer(rest, at), unit));
+      Name join = join(at, List.of(method(at, after, state, follows)), out);
+      return () -> goes(join, after, state, at.pos);
+    }
+
     /** A class of these methods, made here, and its one object: the name of that. */
     private Name join(JCStatement at, List<JCTree> methods, ListBuffer<JCStatement> out) {
       make.at(at.pos);
@@ -780,20 +801,14 @@ public final class Plugin implements com.sun.source.util.Plugin {
       goesOn |= !defaulted;
       List<Name> after = state(chosen, List.from(rest));
       ListBuffer<JCStatement> out = new ListBuffer<>();
-      Name done = names.fromString("$after" + ++fresh);
-      Name join = null;
-      if (goesOn) {
-        List<JCStatement> follows = within(chosen, after, () -> block(outer(rest, chosen), unit));
-        join = join(chosen, List.of(method(chosen, done, after, follows)), out);
-      }
-      Name object = join;
+      java.util.function.Supplier<JCStatement> goes = goesOn ? joined(chosen, after, rest, unit, out) : null;
       ListBuffer<JCCase> cases = new ListBuffer<>();
       for (JCCase each : chosen.cases) {
         List<JCStatement> stats = each.caseKind == CaseTree.CaseKind.RULE ? statements((JCStatement) each.body)
             : each.stats;
-        stats = jumps(stats, () -> goes(object, done, after, chosen.pos), null);
+        stats = jumps(stats, goes, null);
         if (completes(stats) && (each.caseKind == CaseTree.CaseKind.RULE || stats.nonEmpty())) {
-          stats = stats.append(goes(object, done, after, chosen.pos));
+          stats = stats.append(goes.get());
         }
         List<JCStatement> rewritten = stats.isEmpty() ? stats : block(stats, unit);
         if (each.caseKind == CaseTree.CaseKind.RULE) {
@@ -808,7 +823,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       if (!defaulted) {
         CaseTree.CaseKind kind = chosen.cases.head.caseKind;
         make.at(chosen.pos);
-        List<JCStatement> otherwise = List.of(goes(object, done, after, chosen.pos));
+        List<JCStatement> otherwise = List.of(goes.get());
         JCBlock body = make.Block(0, otherwise);
         cases.add(kind == CaseTree.CaseKind.RULE
             ? make.Case(kind, List.of(make.DefaultCaseLabel()), null, List.of(body), body)

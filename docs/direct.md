@@ -53,10 +53,10 @@ other program.
 | `T x = $(p); rest` | `bind(p, (T x) -> { rest })` |
 | `$(p); rest` | `bind(p, ignored -> { rest })` |
 | `f($(p), $(q))` in any statement | `bind(p, a -> bind(q, b -> { .. f(a, b) .. }))`: every `$` of a statement first, in the order written |
-| `if (c) { .. $ .. } else { .. } rest` | where one branch alone goes on (the other ends the method, as a guard does), `rest` at its end; else `rest` a method of the variables that change, which each branch calls at its end |
+| `if (c) { .. $ .. } else { .. } rest` | where one branch alone goes on (the other ends the method, as a guard does), `rest` at its end; else, where no variable changes, `final Supplier<Comp<A, R>> after = () -> { rest };`, and each branch ends with `return after.get();`; where some do, `rest` a method of a class made here, of those variables, which each branch calls at its end |
 | `for (T x : items) { .. $ .. } rest` | `final var all = Do.items(items);` and a loop as `while` over it by index, `T x = all.get(i)` |
 | `while (c) { .. $ .. } rest`, `do`, `for (init; c; step)` | a class made in the method, of four methods, each of the variables that change: `go` (the condition, the body), `next` (the step), `later` (`defer(() -> go(..))`: a turn takes no stack), `after` (`rest`); a `break` is `return after(..)`, a `continue` `return next(..)` |
-| `switch (s) { case .. -> { .. $ .. } }`, rules or cases | each case a branch, as in an `if`; what follows the `switch` a method of what changes, which a `break` and the end of a case call; a `default` that calls it is added where there is none |
+| `switch (s) { case .. -> { .. $ .. } }`, rules or cases | each case a branch, as in an `if`; what follows the `switch` written once, as after an `if` (a `Supplier`, or a method of what changes), which a `break` and the end of a case go on to; a `default` that calls it is added where there is none |
 | a variable that changes, used after a `$` | each function made gets a copy of its own: `final T copy = x;` before it, `T x2 = copy;` at its start, and `x` named `x2` in it — so a rest gone on with twice runs each time with its own |
 | `try { .. $ .. } finally { f } rest` | `bind(ensuring(.., () -> { f }), ignored -> { rest })` |
 | the whole body | `return defer(() -> { .. });` |
@@ -109,9 +109,9 @@ And javac's own, of what was written:
   declares would, in what follows it, be the block's — not the field or the other variable of that name. The
   plugin refuses that at the block, and says which name: give one of the two another.
 - **After an `if` with a `$`** what follows is written once: at the end of the branch that goes on, where the
-  other ends the method (`if (bad) { $(..); return ..; }`); else as a method the branches call. A name a branch
-  declares is its own, as in Java — a branch that declares one that follows is given the method — and many such
-  `if`s one after another cost no more than they are.
+  other ends the method (`if (bad) { $(..); return ..; }`); else as a `Supplier` the branches call, or, where
+  variables change, a method of them. A name a branch declares is its own, as in Java — a branch that declares one
+  that follows is given the join — and many such `if`s one after another cost no more than they are.
 - **Variables change as in Java**, across a `$`, in a loop, in a branch: each function made of what follows a
   `$` begins with copies of its own of those it changes, and a loop or a join takes them as parameters. So a
   handler that goes on with a rest twice — inside a loop too — gives each way its own (`DirectTest.everyWayThroughALoop`).
