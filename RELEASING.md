@@ -5,7 +5,9 @@ https://okay-effects.github.io/okay-tiny/maven. No account and no token is neede
 Four artifacts, each with its sources and its javadoc: `io.github.okay-effects:okay-tiny`, which has no
 dependency; `okay-tiny-direct` (the plugin of javac for direct style), `okay-tiny-spring` (a transaction around
 a part of a program, observers; Spring is the application's) and `okay-tiny-sugar` (an annotation processor, optional
-sugar), which depend on it alone.
+sugar), which depend on it alone. And the Gradle plugin of direct style, `io.github.okay-effects.direct`: its
+artifact `okay-tiny-gradle-plugin` and its marker `io.github.okay-effects.direct.gradle.plugin`, which Gradle finds
+by the plugin's id — written by the same `publishAllPublicationsToPagesRepository`.
 
 While nobody depends on a version, a fix is released as that version again: the tag is moved and the files on
 `gh-pages` are replaced. A new number is for a change somebody would have to adapt to.

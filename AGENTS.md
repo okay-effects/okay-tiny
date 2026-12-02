@@ -111,7 +111,8 @@ Optional sugar, with the artifact `okay-tiny-sugar` as `compileOnly` and `annota
 the port `NameOps.Port` (a method for each operation), and `NameOps.answeredBy(port)`, the handler that only
 answers. Nothing else changes; an effect not marked, and any handler that needs `k`, are written as ever.
 
-Direct style, with the artifact `okay-tiny-direct` and `-Xplugin:OkayDirect` (docs/direct.md): a method marked
+Direct style, with the artifact `okay-tiny-direct` and `-Xplugin:OkayDirect` — in Gradle the plugin line alone,
+`id("io.github.okay-effects.direct") version "0.1.0"` (docs/direct.md, "Using it") — : a method marked
 `@Direct` is plain Java in which `$(program)` runs a program and is its value, and `return` gives a program
 (`return pure(value)`, or a call in the tail). `$` is rewritten in a declaration, a statement, an `if`, a `switch`
 statement, every loop (`while`, `do`, `for`, for-each, with `break`, `continue` and `return`), `try`-`catch`-`finally`,

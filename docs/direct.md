@@ -180,11 +180,27 @@ And javac's own, of what was written:
 ## Using it
 
 The plugin works on javac's own trees, which `jdk.compiler` does not export. So javac is run in a process of its
-own with four packages opened — once, in the build.
+own with four packages opened — once, in the build. With Gradle, a plugin says all of it:
 
 ```kotlin
-repositories { maven("https://okay-effects.github.io/okay-tiny/maven") }
+// settings.gradle.kts
+pluginManagement {
+    repositories { maven("https://okay-effects.github.io/okay-tiny/maven"); gradlePluginPortal() }
+}
 
+// build.gradle.kts
+plugins {
+    java
+    id("io.github.okay-effects.direct") version "0.1.0"   // okay-tiny-direct and okay-tiny, and javac with the plugin
+}
+repositories { maven("https://okay-effects.github.io/okay-tiny/maven"); mavenCentral() }
+```
+
+It adds the library to `implementation` and to the processor paths, and to every `JavaCompile`:
+`-Xplugin:OkayDirect`, a javac of its own, and the four packages opened (`gradle-plugin/`, tested by a build of its
+own, `DirectPluginTest`). By hand, the same is:
+
+```kotlin
 dependencies {
     implementation("io.github.okay-effects:okay-tiny-direct:0.1.0")          // brings okay-tiny
     annotationProcessor("io.github.okay-effects:okay-tiny-direct:0.1.0")     // where javac finds the plugin
@@ -199,6 +215,25 @@ tasks.withType<JavaCompile>().configureEach {
 }
 ```
 
+With Maven, `okay-tiny-direct` a dependency (javac finds the plugin on the class path), and:
+
+```xml
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-compiler-plugin</artifactId>
+  <configuration>
+    <fork>true</fork>
+    <compilerArgs>
+      <arg>-Xplugin:OkayDirect</arg>
+      <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED</arg>
+      <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
+      <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED</arg>
+      <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED</arg>
+    </compilerArgs>
+  </configuration>
+</plugin>
+```
+
 ```java
 import static okay.tiny.direct.Do.$;
 import okay.tiny.direct.Direct;
@@ -206,6 +241,22 @@ import okay.tiny.direct.Direct;
 
 With `javac` itself: `-Xplugin:OkayDirect -processorpath okay-tiny-direct.jar:okay-tiny.jar`, and each of the four
 as `-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED` (`code`, `tree`, `util`).
+
+## Debugging
+
+- **What the method became**: `OKAY_DIRECT_SHOW=1` in the environment of the compiler prints each `@Direct` method
+  as rewritten, as javac prints a tree: the binds, the classes made of loops and joins (`$JoinN` with `$goN`,
+  `$nextN`, `$afterN`), the copies of the locals that change (`final var $12 = total;`). With Gradle the variable
+  is read by the compiler's process: set it where the daemon starts (`OKAY_DIRECT_SHOW=1 ./gradlew --no-daemon
+  compileJava`). `OKAY_DIRECT_TIME=1` prints what javac's look at the files took.
+- **A stack trace** names the lines written: what throws after a `$`, in a loop, in a branch, is at its own line
+  (`DirectTest.aStackTraceNamesTheLineWritten`). Its frames are the method's lambdas (`lambda$place$3`), the
+  methods of a loop's class (`Shop$1$Join12.$go7`), and between them the machine (`Fx$Machine.run`): each `$` is
+  a step of it, so a trace is short however long the loop ran.
+- **A breakpoint** on a line of the method stops there, each time it is run — after a `$`, on each way a handler
+  goes on with. Stepping over a `$` goes into the machine and its handlers: put the next breakpoint on the line
+  after it instead. A local the method changes is seen as written in the first part, and in what follows a `$` as
+  a copy of its own — its name is the plugin's, `$15` — beside the one in force.
 
 ## How it is made
 
