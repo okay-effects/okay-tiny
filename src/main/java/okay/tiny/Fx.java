@@ -173,6 +173,17 @@ public final class Fx {
   public static <A, R> Comp<A, R> ensuring(Comp<A, R> part, Runnable after) { return new Ensure<>(part, after); }
 
   /**
+   * The part; where it throws an exception of `type` — itself, a handler inside it, a work it waited for — the
+   * program `recover` makes of the exception goes on in its place. What the part opened is closed first, the
+   * innermost first, as when it is left. What an observer of `run` refuses is not caught: it stops the program.
+   * A rest of the part gone on with twice is caught in each.
+   */
+  public static <A, R, E extends Throwable> Comp<A, R> catching(Comp<A, R> part, Class<E> type,
+                                                               Function<? super E, ? extends Comp<A, R>> recover) {
+    return new Catch<>(part, Objects.requireNonNull(type, "type"), Objects.requireNonNull(recover, "recover"));
+  }
+
+  /**
    * {@code Fx.<R, B>row().handler(outer).handler(inner).handle(part)}: handlers around a part of a program, the
    * outermost first. B is what the whole gives; R the effects that stay, unanswered.
    */
@@ -229,7 +240,8 @@ public final class Fx {
   // ---- a program as data: its nodes ---------------------------------------------------------------------------------
 
   // What a program needs: a value; an operation asked, with the program of its answer; one program after another;
-  // a part under a handler; a rest gone on with; a part with what closes it; a program made when it is reached.
+  // a part under a handler; a rest gone on with; a part with what closes it; a part with what it is given if it
+  // throws; a program made when it is reached.
 
   private record Pure<A, R>(A value) implements Comp<A, R> {}
   /** An operation asked, and the program of its answer: the node a free monad is named for. */
@@ -244,6 +256,9 @@ public final class Fx {
       implements Comp<B, R> {}
   private record Resume<X, S, B, R>(K<X, ?, ?, S, B, R> k, X value, S state) implements Comp<B, R> {}
   private record Ensure<A, R>(Comp<A, R> part, Runnable after) implements Comp<A, R> {}
+  private record Catch<A, R, E extends Throwable>(Comp<A, R> part, Class<E> type,
+                                                  Function<? super E, ? extends Comp<A, R>> recover)
+      implements Comp<A, R> {}
   private record Defer<A, R>(Supplier<? extends Comp<A, ? super R>> program) implements Comp<A, R> {}
 
   // The same as one node, where those above would be two: they say nothing new, and save a move.
@@ -388,6 +403,23 @@ public final class Fx {
     @Override public void ended(Throwable thrown) { close.run(); }
   }
 
+  /**
+   * The mark of catching: the part it was for has ended — with a value, nothing to do; and where an exception of
+   * its type is thrown inside, the machine goes on from here with the program of it.
+   */
+  private record Catching<A, Z, E extends Throwable>(Class<E> type, Function<? super E, ? extends Comp<A, ?>> recover,
+                                                     Rest<A, Z> after) implements Mark<A, Z> {
+    @Override public void ended(Throwable thrown) {}
+
+    /** The program of the exception, with the steps after the mark, in the part it was found in. */
+    @SuppressWarnings("unchecked")
+    private <Y> At<Y> recovering(Throwable thrown, Around<?, Y> in) {
+      E caught = type.cast(thrown);
+      return new Run<A, Z, Y>(new Defer<A, Object>(() -> (Comp<A, Object>) recover.apply(caught)), after,
+          (Around<Z, Y>) in);                          // the part whose steps the mark is among: they end in Z
+    }
+  }
+
   /** No steps: the value is the part's. */
   private record End<A>() implements Rest<A, A> {
     private static final End<Object> NONE = new End<>();
@@ -530,7 +562,7 @@ public final class Fx {
     }
 
     /** The rest is left: what it was to close is closed, the innermost first. */
-    private void left(Throwable thrown) { close(steps, top, own, thrown); }
+    private void left(Throwable thrown) { close(steps, top, own, thrown, null); }
   }
 
   /**
@@ -542,37 +574,50 @@ public final class Fx {
   }
 
   /**
-   * Closes what these steps were to close, and then those of the parts from `from` out to `until`, not of it:
-   * every one of them, whatever another throws. What closing throws is added to `thrown`; with none, the first
-   * is thrown on when all are closed, the others added to it.
+   * Out from these steps, and through the parts from `from` out to `until` (not it): every mark passed is ended,
+   * the innermost first, whatever another throws — up to `stop`, a mark that catches, where it is one of them, and
+   * then the part it is in is given. What ending throws is added to `thrown`; with none, the first is thrown on
+   * when all are ended, the others added to it.
    */
-  private static void close(Rest<?, ?> steps, Around<?, ?> from, Around<?, ?> until, Throwable thrown) {
-    Throwable first = closing(steps, thrown);
-    for (Around<?, ?> at = from; at != until && at instanceof In<?, ?, ?, ?, ?, ?, ?> part; at = part.outer) {
-      Throwable next = closing(part.rest, thrown != null ? thrown : first);
-      if (first == null) first = next;
+  private static Around<?, ?> close(Rest<?, ?> steps, Around<?, ?> from, Around<?, ?> until, Throwable thrown,
+                                    Mark<?, ?> stop) {
+    Throwable first = null;
+    Rest<?, ?> at = steps;
+    for (Around<?, ?> in = from; ; ) {
+      for (; !(at instanceof End); at = after(at)) {
+        if (at == stop) return in;
+        if (at instanceof Mark<?, ?> mark) {
+          Throwable under = thrown != null ? thrown : first;
+          try {
+            mark.ended(under);
+          } catch (RuntimeException | Error inClosing) {
+            if (under != null) under.addSuppressed(inClosing); else first = inClosing;
+          }
+        }
+      }
+      if (in == until || !(in instanceof In<?, ?, ?, ?, ?, ?, ?> part)) break;
+      at = part.rest;
+      in = part.outer;
     }
     if (first instanceof Error error) throw error;
     if (first != null) throw (RuntimeException) first;      // a mark is a Runnable: it throws nothing else
+    return null;
   }
 
-  /** What closing these steps threw first, where there was no exception to add it to; else none. */
-  private static Throwable closing(Rest<?, ?> steps, Throwable thrown) {
-    Throwable first = null;
-    for (Rest<?, ?> at = steps; !(at instanceof End); at = stepsAfter(at)) {
-      if (at instanceof Mark<?, ?> mark) {
-        Throwable under = thrown != null ? thrown : first;
-        try {
-          mark.ended(under);
-        } catch (RuntimeException | Error inClosing) {
-          if (under != null) under.addSuppressed(inClosing); else first = inClosing;
-        }
+  /** The nearest mark, out from these steps through every part, that catches this exception; none. */
+  private static Catching<?, ?, ?> catcher(Rest<?, ?> steps, Around<?, ?> from, Throwable thrown) {
+    Rest<?, ?> at = steps;
+    for (Around<?, ?> in = from; ; ) {
+      for (; !(at instanceof End); at = after(at)) {
+        if (at instanceof Catching<?, ?, ?> catches && catches.type().isInstance(thrown)) return catches;
       }
+      if (!(in instanceof In<?, ?, ?, ?, ?, ?, ?> part)) return null;
+      at = part.rest;
+      in = part.outer;
     }
-    return first;
   }
 
-  private static Rest<?, ?> stepsAfter(Rest<?, ?> step) {
+  private static Rest<?, ?> after(Rest<?, ?> step) {
     return switch (step) {
       case Then<?, ?, ?> then -> then.after;
       case Mapping<?, ?, ?> mapping -> mapping.after;
@@ -619,18 +664,40 @@ public final class Fx {
     private final Consumer<? super Op<?, ?>> see;
     private Op<?, ?> asked;                   // the operation asked last
     private Stood<Z> failed;                  // where it failed, where that is not where the last move began
+    private Throwable refused;                // what the observer threw: caught by no part of the program
 
     private Machine(Consumer<? super Op<?, ?>> see) { this.see = see; }
 
     private Z run(Comp<Z, ?> program) {
       At<Z> at = new Run<>(program, Fx.<Z>end(), new Top<>());
-      try {
-        while (!(at instanceof Done<Z> done)) at = at.next(this);
-        return done.result;
-      } catch (Throwable thrown) {                        // what was to be closed is closed, and it is thrown on
-        if (failed != null) closeAll(thrown, failed.rest, failed.around); else closeAll(thrown, at);
-        throw thrown;
+      while (true) {
+        try {
+          while (!(at instanceof Done<Z> done)) at = at.next(this);
+          return done.result;
+        } catch (Throwable thrown) {
+          Stood<Z> stood = failed != null ? failed : stood(at);
+          failed = null;
+          At<Z> recovered = caught(thrown, stood);
+          if (recovered == null) throw thrown;           // what was to be closed is closed, and it is thrown on
+          at = recovered;
+        }
       }
+    }
+
+    /**
+     * Where an exception thrown there is caught — a mark of catching, out from where the machine stood — what is
+     * between is closed and the program of the exception is what the machine is at next. Nowhere: where it failed
+     * is added to it, and every part still open is closed. A refusal of the observer is caught nowhere.
+     */
+    private At<Z> caught(Throwable thrown, Stood<Z> stood) {
+      Catching<?, ?, ?> catcher = thrown == refused ? null : catcher(stood.rest(), stood.around(), thrown);
+      if (catcher == null) {
+        closeAll(thrown, stood.rest(), stood.around());
+        return null;
+      }
+      @SuppressWarnings("unchecked")                    // the mark is among the steps of a part of this machine
+      Around<?, Z> in = (Around<?, Z>) Fx.close(stood.rest(), stood.around(), null, thrown, catcher);
+      return catcher.recovering(thrown, in);
     }
 
     /** One node of the program is run. `more`: how many nodes this move may still go into. */
@@ -643,10 +710,15 @@ public final class Fx {
         case FlatMap<?, A, ?> bound -> bind(bound, rest, around, more);
         case Mapped<?, A, ?> mapped -> map(mapped, rest, around, more);
         case Ensure<A, ?> ensured -> new Run<>(ensured.part(), new Closing<>(ensured.after(), rest), around);
+        case Catch<A, ?, ?> caught -> new Run<>(caught.part(), catching(caught, rest), around);
         case Part<?, A, ?, ?> part -> part(part, rest, around);
         case Resume<?, ?, A, ?> on -> resume(on, rest, around, more);
         case Defer<A, ?> deferred -> go(deferred.program().get(), rest, around, more);
       };
+    }
+
+    private static <A, Y, E extends Throwable> Rest<A, Y> catching(Catch<A, ?, E> caught, Rest<A, Y> rest) {
+      return new Catching<A, Y, E>(caught.type(), caught.recover(), rest);
     }
 
     /** Another program, within this move or as the next. */
@@ -680,7 +752,14 @@ public final class Fx {
     private <X, A, Y> At<Z> ask(Asks<X, A> asks, Rest<A, Y> rest, Around<Y, Z> around, int more) {
       Op<X, ?> op = asks.op();
       asked = op;
-      if (see != null) see.accept(op);
+      if (see != null) {
+        try {
+          see.accept(op);
+        } catch (Throwable refusal) {                  // the observer's, not the program's: no catching takes it
+          refused = refusal;
+          throw refusal;
+        }
+      }
       return answers(find(op, around), asks, rest, around, more);
     }
 
@@ -762,7 +841,7 @@ public final class Fx {
     private <S, B, W, Y> At<Z> left(In<?, S, ?, B, ?, W, Z> own, B value, Rest<?, Y> rest, Around<Y, Z> around,
                                     int more) {
       try {
-        Fx.close(rest, around, own, null);
+        Fx.close(rest, around, own, null, null);
         return more > 0 ? give(value, own.rest, own.outer, more - 1) : new Give<>(value, own.rest, own.outer);
       } catch (Throwable thrown) {                     // what it closed is behind the machine: not closed again
         stood(own.rest, own.outer);
@@ -835,15 +914,16 @@ public final class Fx {
       return more > 0 ? give(given, part.rest, part.outer, more - 1) : new Give<>(given, part.rest, part.outer);
     }
 
-    /** Where it failed is added to the exception, and every part still open is closed, the innermost first. */
-    private void closeAll(Throwable thrown, At<Z> at) {
-      switch (at) {
-        case Run<?, ?, Z> run -> closeAll(thrown, run.rest, run.around);
-        case Give<?, ?, Z> give -> closeAll(thrown, give.rest, give.around);
-        case Done<Z> done -> { }
-      }
+    /** Where the machine stood at the beginning of this move. */
+    private static <Z> Stood<Z> stood(At<Z> at) {
+      return switch (at) {
+        case Run<?, ?, Z> run -> new Stood<>(run.rest, run.around);
+        case Give<?, ?, Z> give -> new Stood<>(give.rest, give.around);
+        case Done<Z> done -> throw new IllegalStateException("nothing is run at the end");
+      };
     }
 
+    /** Where it failed is added to the exception, and every part still open is closed, the innermost first. */
     private void closeAll(Throwable thrown, Rest<?, ?> rest, Around<?, Z> around) {
       String in = "";
       for (Around<?, ?> at = around; at instanceof In<?, ?, ?, ?, ?, ?, ?> part; at = part.outer) {
@@ -851,7 +931,7 @@ public final class Fx {
       }
       thrown.addSuppressed(new Where("the program had last asked " + asked + "; handlers in force, the nearest first:"
           + (in.isEmpty() ? " none" : in)));
-      Fx.close(rest, around, null, thrown);
+      Fx.close(rest, around, null, thrown, null);
     }
   }
 }
