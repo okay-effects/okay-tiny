@@ -46,6 +46,12 @@ other program.
 - **`try { .. } finally { .. }` is `ensuring`**: closed at the end, when the part is left at a `$`, under an
   exception. **A `catch` is `catching`**: the first catch whose type the exception is takes it, as in Java; what a
   catch throws goes on out, past the others.
+- **Checked exceptions are Java's**: javac checks them of the method as written — an `IOException` not caught or
+  said in `throws` is its error at its line, as is a `catch` of one the `try` never throws. The rewritten method
+  lets every exception through its lambdas as it is (`try { .. } catch (Throwable t) { throw Do.sneaky(t); }`,
+  only in a method that may throw a checked one, and free where nothing is thrown). A checked exception the
+  method says it throws is thrown where its program is run, by `run`, or caught by `catching` or a `catch` of a
+  `@Direct` method around it (`DirectTest.checkedExceptions`).
 
 ## What is rewritten
 

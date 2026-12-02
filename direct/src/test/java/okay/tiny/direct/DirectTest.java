@@ -201,6 +201,16 @@ class DirectTest {
   }
 
   @Test
+  void checkedExceptions() throws Exception {
+    assertEquals(new Final<>(3, "a3"), fromState(3, readCaught("a")));
+    assertEquals(new Final<>(0, "unreadable: empty"), fromState(3, readCaught("")));
+    assertEquals(new Final<>(4, "b3"), fromState(3, readThrown("b")));
+    Comp<String, Count> failing = readThrown("");
+    java.io.IOException thrown = assertThrows(java.io.IOException.class, () -> fromState(3, failing));
+    assertEquals("empty", thrown.getMessage());
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))

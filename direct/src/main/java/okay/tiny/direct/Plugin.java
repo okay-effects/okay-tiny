@@ -118,6 +118,15 @@ public final class Plugin implements com.sun.source.util.Plugin {
           }
           return;
         }
+        // What javac said of checked exceptions in a @Direct method as written: the rewritten one cannot say it
+        for (JCCompilationUnit unit : units) {
+          String file = unit.getSourceFile().toUri().toString();
+          for (Typing.Said said : typing.said()) {
+            if (said.file().equals(file)) {
+              Trees.instance(task).printMessage(Diagnostic.Kind.ERROR, said.message(), at(unit, said.pos()), unit);
+            }
+          }
+        }
         for (JCCompilationUnit unit : units) rewrite(unit, typing);
       }
 
@@ -177,6 +186,22 @@ public final class Plugin implements com.sun.source.util.Plugin {
   }
 
   /** A call of $. */
+  /** The tree javac would say an error of this place at: the first whose place it is. */
+  private static JCTree at(JCCompilationUnit unit, int pos) {
+    JCTree[] found = {unit};
+    new TreeScanner() {
+      @Override public void scan(JCTree tree) {
+        if (tree == null || found[0] != unit) return;
+        if (tree.getPreferredPosition() == pos) {
+          found[0] = tree;
+          return;
+        }
+        super.scan(tree);
+      }
+    }.scan(unit);
+    return found[0];
+  }
+
   static boolean isAsk(JCMethodInvocation call) {
     return call.meth instanceof JCIdent name ? name.name.contentEquals("$")
         : call.meth instanceof JCFieldAccess select && select.name.contentEquals("$");
@@ -192,6 +217,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private final JCCompilationUnit unit;
     private int fresh;
     private JCMethodDecl method;               // the one being rewritten
+    private boolean throwing;                  // the method may throw a checked exception: let them through
     private JCExpression restype;              // what the body gives; none: not known (Typing)
     private Name row;                          // the variable that has its row for a type; none: the row is not said
     private Name owner;                        // the class of an instance method; none: static, or no name
@@ -217,6 +243,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     void method(JCMethodDecl method, JCAnnotation direct) {
       this.method = method;
+      throwing = types.throwing(file, method.pos);
       restype = null;
       row = null;
       lambdas(method.body);                       // a lambda of the method that has a $: a body of its own, first
@@ -689,7 +716,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       }
       make.at(at.pos);
       return make.MethodDef(make.Modifiers(0), name, gives, List.nil(),
-          declared.toList(), List.nil(), make.Block(0, body), null);
+          declared.toList(), List.nil(), make.Block(0, through(body, at.pos)), null);
     }
 
     private final Set<JCTree> saidOnce = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
@@ -1423,7 +1450,21 @@ public final class Plugin implements com.sun.source.util.Plugin {
       for (JCStatement statement : body) {
         if (statement instanceof JCVariableDecl local && local.pos < pos) local.pos = pos;
       }
-      return make.at(pos).Lambda(parameters, make.at(pos).Block(0, body));
+      return make.at(pos).Lambda(parameters, make.at(pos).Block(0, through(body, pos)));
+    }
+
+    /**
+     * In a method that may throw a checked exception, a body made here lets every exception through as it is:
+     * try { .. } catch (Throwable t) { throw Do.sneaky(t); } — a lambda of java.util.function says none. Which ones
+     * the method may throw, and where they are caught, javac checked of the method as written (Typing.said).
+     */
+    private List<JCStatement> through(List<JCStatement> body, int pos) {
+      if (!throwing) return body;
+      Name thrown = fresh();
+      make.at(pos);
+      JCCatch any = make.Catch(make.VarDef(make.Modifiers(Flags.FINAL), thrown, name("java.lang.Throwable"), null),
+          make.Block(0, List.of(make.Throw(call(pos, "okay.tiny.direct.Do.sneaky", make.Ident(thrown))))));
+      return List.of(make.at(pos).Try(make.Block(0, body), List.of(any), null));
     }
 
     /** return follows.get(); */

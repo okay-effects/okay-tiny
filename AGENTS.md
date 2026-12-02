@@ -111,7 +111,8 @@ a branch of `?:`, the right of `&&` and `||`, what a case of a `switch` expressi
 would run it); anywhere else it is an error at its line — as is a `$` written after a call of the same statement,
 which it would be run before (`f(g(), $(p))`: put `g()` in a variable first). Variables change across a `$` as in
 Java, each way of a rest gone on with twice with its own (the plugin knows their types, `var` too, from javac); `break`
-and `continue` by label work for loops. A lambda with a `$`
+and `continue` by label work for loops; checked exceptions are checked as in Java, of the method as written, and
+one the method says it throws is thrown where its program is run. A lambda with a `$`
 is a program of its own, its body rewritten as a method's: `collect(items, item -> { .. $(p) .. return pure(x); })` — with loops,
 `switch` and `if` in it too.
 

@@ -259,6 +259,33 @@ final class Programs {
     }
   }
 
+  static String parse(String text, int got) throws java.io.IOException {
+    if (text.isEmpty()) throw new java.io.IOException("empty");
+    return text + got;
+  }
+
+  /** A checked exception, caught: javac checks it as in Java, of the method as written. */
+  @Direct
+  static <R extends Count> Comp<String, R> readCaught(String text) {
+    try {
+      int got = $(Count.state.get());
+      return pure(parse(text, got));
+    } catch (java.io.IOException e) {
+      $(Count.state.put(0));
+      return pure("unreadable: " + e.getMessage());
+    }
+  }
+
+  /** A checked exception the method says it throws: it is thrown where the program is run. */
+  @Direct
+  static <R extends Count> Comp<String, R> readThrown(String text) throws java.io.IOException {
+    int got = $(Count.state.get());
+    for (int i = 0; i < 2; i++) {
+      $(Count.state.put(got + i));
+    }
+    return pure(parse(text, got));
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {

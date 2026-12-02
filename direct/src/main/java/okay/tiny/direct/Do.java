@@ -58,11 +58,14 @@ public final class Do {
     };
   }
 
+  /** Throws it as it is, checked or not: `throw Do.sneaky(t);` in a body that lets every exception through. */
+  public static RuntimeException sneaky(Throwable thrown) { return Do.<RuntimeException, RuntimeException>as(thrown); }
+
   /** Throws it on, as it is: what a rewritten catch does with an exception none of its catches takes. */
-  public static <T> T rethrow(Throwable thrown) { return Do.<T, RuntimeException>sneaky(thrown); }
+  public static <T> T rethrow(Throwable thrown) { return Do.<T, RuntimeException>as(thrown); }
 
   @SuppressWarnings("unchecked")
-  private static <T, E extends Throwable> T sneaky(Throwable thrown) throws E { throw (E) thrown; }
+  private static <T, E extends Throwable> T as(Throwable thrown) throws E { throw (E) thrown; }
 
   /** A row, as a type alone: no value is of it. The plugin gives a method's to every bind of that method. */
   public interface Row<R> {}

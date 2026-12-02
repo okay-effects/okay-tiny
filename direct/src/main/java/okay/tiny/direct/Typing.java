@@ -17,6 +17,7 @@ import com.sun.tools.javac.code.Kinds;
 import com.sun.tools.javac.code.Symbol;
 import com.sun.tools.javac.code.Type;
 import com.sun.tools.javac.code.TypeTag;
+import com.sun.tools.javac.code.Symtab;
 import com.sun.tools.javac.code.Types;
 import com.sun.tools.javac.code.Flags;
 import com.sun.tools.javac.tree.JCTree;
@@ -56,6 +57,16 @@ final class Typing {
   private final Map<At, String> uses = new HashMap<>();       // a local's type, by the place of a name of it
   private final Map<At, String> lambdas = new HashMap<>();    // what a lambda gives, by its place
   private final Set<At> fields = new HashSet<>();             // the names that read a field that may change
+  private final Set<At> throwing = new HashSet<>();           // the @Direct methods that may throw a checked exception
+  private final List<Said> said = new ArrayList<>();          // javac's words of checked exceptions, in such methods
+
+  /** What javac said of a checked exception, at a place of a @Direct method as written. */
+  record Said(String file, int pos, String message) {}
+
+  /** The codes of javac's errors of checked exceptions: what the rewritten code does not show it. */
+  private static final Set<String> CHECKED = Set.of("compiler.err.unreported.exception.need.to.catch.or.throw",
+      "compiler.err.except.never.thrown.in.try", "compiler.err.unreported.exception.implicit.close",
+      "compiler.err.unreported.exception.default.constructor");
 
 
   String value(String file, int pos) { return values.get(new At(file, pos)); }
@@ -63,13 +74,16 @@ final class Typing {
   String use(String file, int pos) { return uses.get(new At(file, pos)); }
   String lambda(String file, int pos) { return lambdas.get(new At(file, pos)); }
   boolean field(String file, int pos) { return fields.contains(new At(file, pos)); }
+  boolean throwing(String file, int pos) { return throwing.contains(new At(file, pos)); }
+  List<Said> said() { return said; }
 
   /** The files compiled once more, as written; only the classes that have a @Direct method attributed. */
   static Typing of(List<JavaFileObject> files, JavaFileManager manager) {
     Typing typing = new Typing();
     try {
       JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
-      JavacTaskImpl task = (JavacTaskImpl) javac.getTask(null, manager, diagnostic -> {},
+      List<javax.tools.Diagnostic<? extends JavaFileObject>> heard = new ArrayList<>();
+      JavacTaskImpl task = (JavacTaskImpl) javac.getTask(null, manager, heard::add,
           List.of("-proc:none", "-XDshould-stop.ifError=FLOW"), null, files);
       Iterable<? extends CompilationUnitTree> units = task.parse();
       com.sun.tools.javac.util.Context context = ((BasicJavacTask) task).getContext();
@@ -82,7 +96,8 @@ final class Typing {
       if (direct.isEmpty()) return typing;
       task.analyze(direct);
       Types types = Types.instance(((BasicJavacTask) task).getContext());
-      for (CompilationUnitTree unit : units) typing.read(unit, types);
+      for (CompilationUnitTree unit : units) typing.read(unit, types, Symtab.instance(context));
+      typing.heard(heard);
     } catch (RuntimeException | Error failed) {
       if (System.getenv("OKAY_DIRECT_SHOW") != null) failed.printStackTrace();
       throw new IllegalStateException("javac's own look at the files failed: " + failed, failed);
@@ -142,13 +157,68 @@ final class Typing {
     return found[0];
   }
 
-  private void read(CompilationUnitTree unit, Types types) {
+  /** Where the @Direct methods are, by file: from where each begins to the end of its body. */
+  private final Map<String, List<int[]>> spans = new HashMap<>();
+
+  /** javac's words of checked exceptions, kept where they are of a @Direct method. */
+  private void heard(List<javax.tools.Diagnostic<? extends JavaFileObject>> heard) {
+    for (javax.tools.Diagnostic<? extends JavaFileObject> one : heard) {
+      if (!CHECKED.contains(one.getCode()) || one.getSource() == null) continue;
+      String file = one.getSource().toUri().toString();
+      int pos = (int) one.getPosition();
+      for (int[] span : spans.getOrDefault(file, List.of())) {
+        if (span[0] <= pos && pos <= span[1]) {
+          said.add(new Said(file, pos, one.getMessage(null)));
+          break;
+        }
+      }
+    }
+  }
+
+  /**
+   * The method may throw a checked exception: a call or a `new` that says one, or a `throw` of one — what javac's
+   * check of the method as written is about. The rewritten one then lets every exception through its lambdas.
+   */
+  private static boolean checks(JCTree.JCMethodDecl method, Types types, Symtab symbols) {
+    boolean[] found = {false};
+    new com.sun.tools.javac.tree.TreeScanner() {
+      @Override public void visitApply(JCTree.JCMethodInvocation call) {
+        found[0] |= thrown(com.sun.tools.javac.tree.TreeInfo.symbol(call.meth));
+        super.visitApply(call);
+      }
+      @Override public void visitNewClass(JCTree.JCNewClass made) {
+        found[0] |= thrown(made.constructor);
+        super.visitNewClass(made);
+      }
+      @Override public void visitThrow(JCTree.JCThrow thrown) {
+        found[0] |= thrown.expr.type != null && checked(thrown.expr.type);
+        super.visitThrow(thrown);
+      }
+      private boolean thrown(Symbol symbol) {
+        if (!(symbol instanceof Symbol.MethodSymbol called)) return false;
+        for (Type type : called.getThrownTypes()) if (checked(type)) return true;
+        return false;
+      }
+      private boolean checked(Type type) {
+        return !types.isSubtype(type, symbols.runtimeExceptionType) && !types.isSubtype(type, symbols.errorType);
+      }
+    }.scan(method.body);
+    return found[0];
+  }
+
+  private void read(CompilationUnitTree unit, Types types, Symtab symbols) {
     String file = unit.getSourceFile().toUri().toString();
     new TreePathScanner<Void, Void>() {
       int direct;                                  // inside a @Direct method, how deep
 
       @Override public Void visitMethod(MethodTree method, Void none) {
         boolean is = Plugin.isDirect(method.getModifiers().getAnnotations());
+        if (is && method.getBody() != null) {
+          JCTree.JCMethodDecl declared = (JCTree.JCMethodDecl) method;
+          spans.computeIfAbsent(file, any -> new ArrayList<>()).add(new int[] {
+              com.sun.tools.javac.tree.TreeInfo.getStartPos(declared), declared.body.endpos});
+          if (checks(declared, types, symbols)) throwing.add(new At(file, declared.pos));
+        }
         if (is) direct++;
         super.visitMethod(method, none);
         if (is) direct--;
