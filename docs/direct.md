@@ -256,7 +256,7 @@ as `-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED` (`code`, `
 - **A breakpoint** on a line of the method stops there, each time it is run — after a `$`, on each way a handler
   goes on with. Stepping over a `$` goes into the machine and its handlers: put the next breakpoint on the line
   after it instead. A local the method changes is seen as written in the first part, and in what follows a `$` as
-  a copy of its own — its name is javac's, `$15` — beside the one in force.
+  a copy of its own — its name is the plugin's, `$15` — beside the one in force.
 
 ## How it is made
 
