@@ -413,6 +413,10 @@ class RandomMonadsTest {
 
   // ---- the test
 
+  /** The seed these programs are made of, said where one fails: -PfuzzSeed=n makes them again. */
+  static String seed() { return "seed " + Long.getLong("fuzz.seed", 20261203); }
+
+
   @Test
   void optional() throws Exception { check(Kind.OPTIONAL); }
 
@@ -438,7 +442,7 @@ class RandomMonadsTest {
     int i = Integer.parseInt(failed.substring(0, failed.indexOf(' ')));
     if (i < 0) {                                       // the class does not compile: the first program alone
       for (int j = 0; j < programs.size() && i < 0; j++) if (fails(programs.get(j), kind)) i = j;
-      if (i < 0) fail(kind + ": the programs do not compile together:\n" + failed);
+      if (i < 0) fail(seed() + ", " + kind + ": the programs do not compile together:\n" + failed);
     }
     String first = failing(List.of(programs.get(i)), List.of(meant.get(i)), kind);
     String why = first == null ? "" : first.contains("does not compile") ? kind(first) : "runs";
@@ -450,7 +454,7 @@ class RandomMonadsTest {
         return false;
       }
     }, kind);
-    fail(kind + ": a program does not mean what it says:\n" + java(small, 0, kind) + "\n"
+    fail(seed() + ", " + kind + ": a program does not mean what it says:\n" + java(small, 0, kind) + "\n"
         + failing(List.of(small), List.of(meaning(small, kind)), kind));
   }
 

@@ -586,6 +586,10 @@ class RandomProgramsTest {
 
   // ---- the test
 
+  /** The seed these programs are made of, said where one fails: -PfuzzSeed=n makes them again. */
+  static String seed() { return "seed " + Long.getLong("fuzz.seed", 20261202); }
+
+
   @Test
   void randomProgramsMeanWhatTheySay() throws Exception {
     List<Program> programs = new ArrayList<>();
@@ -611,10 +615,10 @@ class RandomProgramsTest {
             String again = alone(p);
             return again != null && kind(again).equals(kind);
           });
-          fail("a program does not compile:\n" + alone(small) + "\n" + java(small, 0));
+          fail(seed() + ": a program does not compile:\n" + alone(small) + "\n" + java(small, 0));
         }
       }
-      fail("the random programs do not compile together:\n" + said);
+      fail(seed() + ": the random programs do not compile together:\n" + said);
     }
     try (URLClassLoader loader = new URLClassLoader(new URL[] {out.toUri().toURL()}, getClass().getClassLoader())) {
       Method run = loader.loadClass("fuzz.Programs").getMethod("run", int.class);
@@ -628,7 +632,7 @@ class RandomProgramsTest {
         got += " closed " + loader.loadClass("fuzz.Programs").getMethod("closed").invoke(null);
         if (!meant.get(i).equals(got)) {
           Program small = shrink(programs.get(i), p -> valid(p) && !meaning(p).equals(running(p)));
-          fail("a program does not mean what it says:\n" + java(small, 0) + "\nmeant: " + meaning(small)
+          fail(seed() + ": a program does not mean what it says:\n" + java(small, 0) + "\nmeant: " + meaning(small)
               + "\ngave:  " + running(small));
         }
       }
