@@ -156,6 +156,19 @@ class DirectTest {
   }
 
   @Test
+  void switchExpressionsRunOneCase() {
+    assertEquals(new Told<>(List.of(), new Final<>(3, "-1 even")),
+        run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))
+            .handle(switched(0))));
+    assertEquals(new Told<>(List.of("odd"), new Final<>(3, "13 null odd")),
+        run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))
+            .handle(switched(1))));
+    assertEquals(new Told<>(List.of(), new Final<>(3, "11 even")),
+        run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))
+            .handle(switched(4))));
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))

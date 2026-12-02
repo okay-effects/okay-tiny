@@ -194,6 +194,11 @@ final class Typing {
         return super.visitConditionalExpression(chosen, none);
       }
 
+      @Override public Void visitSwitchExpression(com.sun.source.tree.SwitchExpressionTree chosen, Void none) {
+        if (direct > 0) put(values, file, (JCTree) chosen, ((JCTree) chosen).type);   // a switch with a $: its value
+        return super.visitSwitchExpression(chosen, none);
+      }
+
       @Override public Void visitBinary(com.sun.source.tree.BinaryTree binary, Void none) {
         if (direct > 0) put(values, file, (JCTree) binary, ((JCTree) binary).type);        // && or || with a $
         return super.visitBinary(binary, none);

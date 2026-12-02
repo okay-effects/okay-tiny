@@ -197,6 +197,24 @@ final class Programs {
     return pure(got + " " + big + " " + small + " " + said);
   }
 
+  /** A switch expression with a $ in what its cases give: only the case chosen is run. */
+  @Direct
+  static <R extends Count & Log> Comp<String, R> switched(int n) {
+    int got = switch (n) {
+      case 0 -> -1;
+      case 1 -> $(Count.state.get()) + 10;
+      default -> {
+        int twice = n * 2;
+        yield twice + $(Count.state.get());
+      }
+    };
+    String said = switch (n % 2) {
+      case 0: yield "even";
+      default: yield $(Log.emit.tell("odd")) + " odd";
+    };
+    return pure(got + " " + said);
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {

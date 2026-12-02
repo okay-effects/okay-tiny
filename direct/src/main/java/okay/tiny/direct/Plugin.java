@@ -36,6 +36,7 @@ import com.sun.tools.javac.tree.JCTree.JCThrow;
 import com.sun.tools.javac.tree.JCTree.JCTry;
 import com.sun.tools.javac.tree.JCTree.JCTypeApply;
 import com.sun.tools.javac.tree.JCTree.JCWildcard;
+import com.sun.tools.javac.tree.JCTree.JCYield;
 import com.sun.tools.javac.tree.JCTree.JCUnary;
 import com.sun.tools.javac.tree.JCTree.JCVariableDecl;
 import com.sun.tools.javac.tree.TreeCopier;
@@ -1002,7 +1003,59 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
       @Override public void visitClassDef(JCClassDecl inner) { inside(inner, "a class inside the method"); }
 
-      @Override public void visitSwitchExpression(JCSwitchExpression chosen) { inside(chosen, "a switch expression"); }
+      /**
+       * A switch expression with a $ in what a case gives: one program, asked as a $ is — the switch, each case
+       * giving a program of its own (its value's $ bound, then pure of it), so only the case chosen is run. A $ in
+       * a statement of a case, before its yield, is not rewritten: a method of its own.
+       */
+      @Override public void visitSwitchExpression(JCSwitchExpression chosen) {
+        if (!asks(chosen)) {
+          super.visitSwitchExpression(chosen);
+          return;
+        }
+        if (acted != null) {
+          refused = refuse(chosen, "this $ would be run before `" + acted + "`, which is written before it; "
+              + "put that in a variable of its own first") == null;
+          result = chosen;
+          return;
+        }
+        chosen.selector = translate(chosen.selector);                         // a $ of the selector is run first
+        acted = null;
+        JCExpression gives = boxed(typed(types.value(file, chosen.pos), chosen.pos));
+        for (JCCase each : chosen.cases) {
+          JCTree[] stated = {null};                                           // a $ not in what is yielded
+          new TreeScanner() {
+            @Override public void visitYield(JCYield given) {}
+            @Override public void visitApply(JCMethodInvocation call) {
+              if (isAsk(call) && stated[0] == null) stated[0] = call;
+              super.visitApply(call);
+            }
+            @Override public void visitLambda(JCLambda lambda) {}
+            @Override public void visitClassDef(JCClassDecl inner) {}
+          }.scan(each.stats);
+          if (stated[0] != null) {
+            refused = refuse(stated[0], "a $ in a statement of a case of a switch expression: only what a case"
+                + " gives may have one. Use a switch statement, or a method of its own") == null;
+            result = chosen;
+            return;
+          }
+          new TreeTranslator() {                                              // the yields of this switch
+            @Override public void visitYield(JCYield given) {
+              given.value = branch(given.value, gives);
+              result = given;
+            }
+            @Override public void visitSwitchExpression(JCSwitchExpression inner) { result = inner; }
+            @Override public void visitLambda(JCLambda lambda) { result = lambda; }
+            @Override public void visitClassDef(JCClassDecl inner) { result = inner; }
+          }.translate(each.stats);
+          if (each.body instanceof JCExpression && each.stats.head instanceof JCYield given) each.body = given.value;
+        }
+        Name value = fresh();
+        JCVariableDecl as = gives == null ? implicit(value)
+            : make.at(chosen.pos).VarDef(make.Modifiers(Flags.PARAMETER), value, gives, null);
+        found.add(new Bound(as, chosen, chosen.pos, chosen.pos + 1));
+        result = make.at(chosen.pos).Ident(value);
+      }
 
       @Override public void visitConditional(JCConditional chosen) {
         if (!asks(chosen.truepart) && !asks(chosen.falsepart)) {
