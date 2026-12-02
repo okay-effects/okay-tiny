@@ -116,8 +116,11 @@ written so that someone with no context can do it.
     a @Direct method of it is a program of F run by `handle` (as Optional's is of Maybe). `DirectTest.
     aMonadThatIsAnEffectOfItsOwn`: 200k `$` on 256k of stack; `$` of it beside a state in a program.
 
-- [ ] **book-repin** — effects-book chapter 3j cites okay-tiny `8962bdf`: pin it to today's master, check that its
+- [x] **book-repin** — effects-book chapter 3j cites okay-tiny `8962bdf`: pin it to today's master, check that its
   examples still are as the code is (catching, Marked, Monads).
+  - Done (effects-book 5282479): 3j and 5.2a cite `f874ea9` — 532 lines, `catching` beside `ensuring` (one node, a
+    mark), the catching node tried and left, eight unchecked places, DESIGN.md section 5's costs, direct style as
+    it is now, 183 + 73 + 32 tests and 31 negative programs.
 
 - [ ] **dispatch-post** — the LinkedIn post on dispatch said instanceof chains are faster; in the kernel they were
   slower on varied lanes: a correction (dispatch-bench, post drafts).
