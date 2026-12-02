@@ -288,14 +288,14 @@ public final class Plugin implements com.sun.source.util.Plugin {
       Name named = label;                           // a label of this statement, said by the one around it
       label = null;
       if (statement instanceof JCVariableDecl declared) {
-        Hoist hoist = new Hoist();
+        Hoist hoist = new Hoist(statement);
         JCExpression init = hoist.translate(declared.init);
         if (hoist.refused) return null;
         Bound last = hoist.found.get(hoist.found.size() - 1);
         ListBuffer<JCStatement> then = new ListBuffer<>();
         if (init instanceof JCIdent value && value.name == last.as.name) {     // T x = $(program): x is its value
           hoist.found.set(hoist.found.size() - 1,
-              new Bound(parameter(declared, then, last.paren), last.program, last.word, last.paren));
+              new Bound(parameter(declared, then, last), last.program, last.word, last.paren));
         } else {
           declared.init = init;
           then.add(declared);
@@ -304,7 +304,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
         return chain(statement, hoist, then.toList());
       }
       if (statement instanceof JCExpressionStatement executed) {
-        Hoist hoist = new Hoist();
+        Hoist hoist = new Hoist(statement);
         JCExpression expression = hoist.translate(executed.expr);
         if (hoist.refused) return null;
         ListBuffer<JCStatement> then = new ListBuffer<>();
@@ -316,13 +316,13 @@ public final class Plugin implements com.sun.source.util.Plugin {
         return chain(statement, hoist, then.toList());
       }
       if (statement instanceof JCReturn returned) {
-        Hoist hoist = new Hoist();
+        Hoist hoist = new Hoist(statement);
         returned.expr = hoist.translate(returned.expr);
         if (hoist.refused) return null;
         return chain(statement, hoist, List.of(returned));
       }
       if (statement instanceof JCIf branch) {
-        Hoist hoist = new Hoist();
+        Hoist hoist = new Hoist(statement);
         branch.cond = hoist.translate(branch.cond);
         if (hoist.refused) return null;
         List<JCStatement> yes = statements(branch.thenpart), no = statements(branch.elsepart);
@@ -360,7 +360,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
         return chain(statement, hoist, out.toList());
       }
       if (statement instanceof JCEnhancedForLoop loop) {
-        Hoist hoist = new Hoist();
+        Hoist hoist = new Hoist(statement);
         loop.expr = hoist.translate(loop.expr);
         if (hoist.refused) return null;
         // A loop of its own, over a copy of the items taken when it begins, by index: so an array is a for-each as an
@@ -798,7 +798,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
      * which each case that does not end the method calls; a break is that call. A case may not fall into the next.
      */
     private List<JCStatement> choice(JCSwitch chosen, List<JCStatement> rest, boolean unit) {
-      Hoist hoist = new Hoist();
+      Hoist hoist = new Hoist(chosen);
       chosen.selector = hoist.translate(chosen.selector);
       if (hoist.refused) return null;
       boolean any = false;
@@ -871,8 +871,9 @@ public final class Plugin implements com.sun.source.util.Plugin {
      * parameter with no type; with a class, one of that class — which tells javac the program's type; with a
      * primitive, one of its box, and the variable itself is declared first in the function.
      */
-    private JCVariableDecl parameter(JCVariableDecl declared, ListBuffer<JCStatement> first, int asked) {
-      JCExpression gives = asked < 0 ? null : typed(types.value(file, asked), asked);
+    private JCVariableDecl parameter(JCVariableDecl declared, ListBuffer<JCStatement> first, Bound bound) {
+      int asked = bound.paren;
+      JCExpression gives = bound.as.vartype;     // the program's own type, as Typing saw it
       if (gives != null) {
         // the parameter of the program's own type, as Typing saw it; the variable declared as written, of it
         Name value = fresh();
@@ -890,6 +891,23 @@ public final class Plugin implements com.sun.source.util.Plugin {
       return make.VarDef(make.Modifiers(Flags.PARAMETER), declared.name, declared.vartype, null);
     }
 
+    /** The class of a type: a primitive's box, any other as it is. */
+    private JCExpression boxed(JCExpression type) {
+      if (!(type instanceof JCPrimitiveTypeTree primitive)) return type;
+      String box = switch (primitive.typetag) {
+        case INT -> "Integer";
+        case CHAR -> "Character";
+        case BOOLEAN -> "Boolean";
+        case LONG -> "Long";
+        case DOUBLE -> "Double";
+        case FLOAT -> "Float";
+        case SHORT -> "Short";
+        case BYTE -> "Byte";
+        default -> null;
+      };
+      return box == null ? null : make.at(type.pos).Select(name("java.lang"), names.fromString(box));
+    }
+
     private JCVariableDecl implicit(Name name) {
       return make.VarDef(make.Modifiers(Flags.PARAMETER), name, null, null);
     }
@@ -897,7 +915,10 @@ public final class Plugin implements com.sun.source.util.Plugin {
     // ---- expressions: every $ of a statement is run first, in the order written, and then the statement
 
     private final class Hoist extends TreeTranslator {
+      final JCStatement statement;                // the statement whose $ these are
       final ArrayList<Bound> found = new ArrayList<>();
+
+      Hoist(JCStatement statement) { this.statement = statement; }
       boolean refused;
       private JCTree acted;      // what the statement has done by here, as Java orders it: a call, a `new`, a change
 
@@ -984,23 +1005,64 @@ public final class Plugin implements com.sun.source.util.Plugin {
       @Override public void visitSwitchExpression(JCSwitchExpression chosen) { inside(chosen, "a switch expression"); }
 
       @Override public void visitConditional(JCConditional chosen) {
-        chosen.cond = translate(chosen.cond);
-        if (asks(chosen.truepart) || asks(chosen.falsepart)) {
-          refused = refuse(chosen, "a $ in a branch of ?: would be run whatever the condition; use an if") == null;
+        if (!asks(chosen.truepart) && !asks(chosen.falsepart)) {
+          super.visitConditional(chosen);
+          return;
         }
-        result = chosen;
+        result = either(chosen, chosen.cond, chosen.truepart, chosen.falsepart);
       }
 
       @Override public void visitBinary(JCBinary binary) {
-        if (binary.hasTag(JCTree.Tag.AND) || binary.hasTag(JCTree.Tag.OR)) {
-          binary.lhs = translate(binary.lhs);
-          if (asks(binary.rhs)) {
-            refused = refuse(binary,
-                "a $ on the right of && or || would be run whatever the left is; use an if") == null;
-          }
-          result = binary;
-        } else {
+        boolean and = binary.hasTag(JCTree.Tag.AND);
+        if (!(and || binary.hasTag(JCTree.Tag.OR)) || !asks(binary.rhs)) {
           super.visitBinary(binary);
+          return;
+        }
+        make.at(binary.pos);                     // a && b: a ? b : false;  a || b: a ? true : b
+        JCExpression known = make.Literal(TypeTag.BOOLEAN, and ? 0 : 1);
+        result = either(binary, binary.lhs, and ? binary.rhs : known, and ? known : binary.rhs);
+      }
+
+      /**
+       * cond ? yes : no, where a branch has a $: one program, asked as a $ is, its value in the place of the whole.
+       * Each branch a program of its own — its $ bound, and pure of what it then gives — so only the branch the
+       * condition chooses is run, as Java runs it.
+       */
+      private JCExpression either(JCExpression whole, JCExpression cond, JCExpression yes, JCExpression no) {
+        if (acted != null) {
+          refused = refuse(whole, "this $ would be run before `" + acted + "`, which is written before it; "
+              + "put that in a variable of its own first") == null;
+          return whole;
+        }
+        JCExpression decided = translate(cond);                                // a $ of the condition is run first
+        acted = null;
+        JCExpression gives = boxed(typed(types.value(file, whole.pos), whole.pos));  // as Typing saw it, a class
+        JCExpression program = make.at(whole.pos).Conditional(decided, branch(yes, gives), branch(no, gives));
+        Name value = fresh();
+        JCVariableDecl as = gives == null ? implicit(value)
+            : make.at(whole.pos).VarDef(make.Modifiers(Flags.PARAMETER), value, gives, null);
+        found.add(new Bound(as, program, whole.pos, whole.pos + 1));
+        return make.at(whole.pos).Ident(value);
+      }
+
+      /** A branch as a program: pure(it), its own $ bound first. */
+      private JCExpression branch(JCExpression it, JCExpression gives) {
+        Hoist inner = new Hoist(statement);
+        JCExpression rest = inner.translate(it);
+        refused |= inner.refused;
+        List<JCExpression> types = gives != null && restype instanceof JCTypeApply said && said.arguments.size() == 2
+            ? List.of(new TreeCopier<Void>(make).copy(gives), new TreeCopier<Void>(make).copy(said.arguments.last()))
+            : List.nil();
+        for (JCExpression type : types) placed(type, it.pos);
+        make.at(it.pos);
+        JCExpression pure = make.Apply(types, name("okay.tiny.Fx.pure"), List.of(rest));
+        if (inner.found.isEmpty()) return pure;
+        JCExpression outer = restype;             // the binds of the branch give what the branch gives
+        restype = types.isEmpty() ? null : make.at(it.pos).TypeApply(name("okay.tiny.Fx.Comp"), types);
+        try {
+          return ((JCReturn) chain(statement, inner, List.of(make.at(it.pos).Return(pure))).head).expr;
+        } finally {
+          restype = outer;
         }
       }
 

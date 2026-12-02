@@ -188,6 +188,17 @@ final class Typing {
         return super.visitMethodInvocation(call, none);
       }
 
+      @Override public Void visitConditionalExpression(com.sun.source.tree.ConditionalExpressionTree chosen,
+                                                       Void none) {
+        if (direct > 0) put(values, file, (JCTree) chosen, ((JCTree) chosen).type);       // ?: with a $: its value
+        return super.visitConditionalExpression(chosen, none);
+      }
+
+      @Override public Void visitBinary(com.sun.source.tree.BinaryTree binary, Void none) {
+        if (direct > 0) put(values, file, (JCTree) binary, ((JCTree) binary).type);        // && or || with a $
+        return super.visitBinary(binary, none);
+      }
+
       @Override public Void visitLambdaExpression(LambdaExpressionTree lambda, Void none) {
         Type type = ((JCTree) lambda).type;
         if (direct > 0 && type != null && !type.isErroneous()) {

@@ -187,6 +187,16 @@ final class Programs {
     return pure(total);
   }
 
+  /** ?:, && and || with a $ on a side: only the side Java would run is run. */
+  @Direct
+  static <R extends Count & Log> Comp<String, R> sided(int n) {
+    int got = n > 0 ? $(Count.state.get()) + n : -1;
+    boolean big = n > 5 && $(Log.emit.tell("asked big")) == null;
+    boolean small = n > 5 || $(Count.state.get()) < 100;
+    String said = n % 2 == 0 ? "even" : $(Log.emit.tell("odd")) + " odd";
+    return pure(got + " " + big + " " + small + " " + said);
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {

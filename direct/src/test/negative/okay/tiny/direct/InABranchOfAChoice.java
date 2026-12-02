@@ -1,4 +1,4 @@
-// javac: InABranchOfAChoice.java:16: error: @Direct: a $ in a branch of ?:
+// javac: InABranchOfAChoice.java:16: error: incompatible types
 package okay.tiny.direct;
 
 import static okay.tiny.Fx.*;
@@ -13,7 +13,7 @@ class InABranchOfAChoice {
 
   @Direct
   static <R extends Count> Comp<Integer, R> x(boolean ask) {
-    Integer now = ask ? $(Count.state.get()) : 0;
+    Integer now = ask ? $(Count.state.get()) : $(Log.emit.tell("no")) == null ? 0 : 1;
     return pure(now);
   }
 }

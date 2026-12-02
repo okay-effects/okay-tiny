@@ -143,6 +143,18 @@ class DirectTest {
         .handler(Steps.state.from(0L)).handle(countingSome(n))));
   }
 
+  Told<String, Final<Integer, String>> side(int n) {
+    return run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))
+        .handle(sided(n)));
+  }
+
+  @Test
+  void conditionalsRunOneSide() {
+    assertEquals(new Told<>(List.of(), new Final<>(3, "-1 false true even")), side(-2));
+    assertEquals(new Told<>(List.of("odd"), new Final<>(3, "4 false true null odd")), side(1));
+    assertEquals(new Told<>(List.of("asked big", "odd"), new Final<>(3, "10 true true null odd")), side(7));
+  }
+
   @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
