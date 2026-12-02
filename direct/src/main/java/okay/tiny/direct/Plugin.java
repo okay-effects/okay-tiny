@@ -426,6 +426,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
           continue;
         }
         make.at(statement.pos);
+        // as written: a statement refused is put back so, not half rewritten — the refusal its only error
+        JCStatement written = new TreeCopier<Void>(make).copy(statement);
         ListBuffer<JCStatement> outer = pending, copies = new ListBuffer<>();
         pending = copies;                                 // the copies the functions of this statement take
         List<JCStatement> rewritten;
@@ -435,7 +437,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
           pending = outer;
         }
         if (rewritten == null) {                          // refused, and said: go on, to find the others
-          out.add(statement);
+          out.add(written);
           continue;
         }
         out.addAll(copies);                               // made just before it

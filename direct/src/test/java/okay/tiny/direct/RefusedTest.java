@@ -47,5 +47,13 @@ class RefusedTest {
     assertTrue(result != 0, program.getFileName() + " compiles, and must not");
     assertTrue(said.toString().contains(expected),
         program.getFileName() + " is refused, but not for \"" + expected + "\":\n" + said);
+    // refused by the plugin: nothing else is said of it — but an effect the row has not, which the plugin says
+    // plainly before javac's words of it
+    if (expected.contains("@Direct:") && !expected.contains("@Direct: this $ asks")) {
+      for (String line : said.toString().split("\n")) {
+        assertTrue(!line.contains(" error: ") || line.contains("@Direct:"),
+            program.getFileName() + " is refused, and something else is said too:\n" + said);
+      }
+    }
   }
 }
