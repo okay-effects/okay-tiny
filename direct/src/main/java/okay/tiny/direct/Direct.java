@@ -13,4 +13,11 @@ import java.lang.annotation.Target;
  */
 @Retention(RetentionPolicy.SOURCE)
 @Target(ElementType.METHOD)
-public @interface Direct {}
+public @interface Direct {
+  /**
+   * For a method that gives a monad of a library, which cannot say it is one (Monads.Monadic): a class of one's own
+   * with its static {@code pure} and {@code bind}, and its typed {@code $} — {@code static <A> A $(Option<A> m)} —
+   * statically imported. The monad is the method's result; its protocol, this.
+   */
+  Class<?> by() default Void.class;
+}

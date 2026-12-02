@@ -298,6 +298,12 @@ class DirectTest {
   }
 
   @Test
+  void aMonadOfALibraryByAnAdapter() {
+    assertEquals("10 in 2", tallied(4).toString());
+    assertEquals("1 in 0", tallied(1).toString());
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))

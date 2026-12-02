@@ -376,7 +376,9 @@ public final class Plugin implements com.sun.source.util.Plugin {
           @Override public void visitLambda(JCLambda lambda) {}
           @Override public void visitClassDef(JCClassDecl inner) {}
         }.scan(method.body);
-        JCExpression made = protocol(monad, at);
+        JCExpression made = monad.contains("|")      // the monad|its adapter, or a class that is both
+            ? protocol(monad.substring(0, monad.indexOf('|')), monad.substring(monad.indexOf('|') + 1), at)
+            : protocol(monad, monad, at);
         locals(method.params, method.body.stats);
         JCExpression whole = deferred(method.body.stats, method.body.pos, direct.pos, at);
         make.at(method.body.pos);
@@ -1193,17 +1195,17 @@ public final class Plugin implements com.sun.source.util.Plugin {
       return call(pos, "okay.tiny.Monads.reflect", make.at(pos).Ident(base), monadic);
     }
 
-    /** The monad of a class of one's own: Monad.<C<Object>>of(x -> C.pure(x), (m, f) -> C.bind(m, y -> f.apply(y))) */
-    private JCExpression protocol(String type, int pos) {
+    /** The monad C by its protocol P, C or an adapter: Monad.<C<Object>>of(x -> P.pure(x), (m, f) -> P.bind(..)) */
+    private JCExpression protocol(String type, String by, int pos) {
       make.at(pos);
       Name x = fresh(), m = fresh(), f = fresh(), y = fresh();
       JCExpression monad = make.TypeApply(name(type), List.of(name("java.lang.Object")));
       JCExpression pure = make.Lambda(List.of(implicit(x)), make.Apply(List.nil(),
-          make.Select(name(type), names.fromString("pure")), List.of(make.Ident(x))));
+          make.Select(name(by), names.fromString("pure")), List.of(make.Ident(x))));
       JCExpression next = make.Lambda(List.of(implicit(y)), make.Apply(List.nil(),
           make.Select(make.Ident(f), names.fromString("apply")), List.of(make.Ident(y))));
       JCExpression bind = make.Lambda(List.of(implicit(m), implicit(f)), make.Apply(List.nil(),
-          make.Select(name(type), names.fromString("bind")), List.of(make.Ident(m), next)));
+          make.Select(name(by), names.fromString("bind")), List.of(make.Ident(m), next)));
       return make.Apply(List.of(monad), make.Select(name("okay.tiny.Monads.Monad"), names.fromString("of")),
           List.of(pure, bind));
     }

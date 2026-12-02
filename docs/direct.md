@@ -69,7 +69,23 @@ other program.
   million `$` takes no stack. One of one's own is a program of its reflects, reified: each `$` runs the rest of
   the method within the monad's `bind`, so a strict monad's stack grows with the `$` a run goes through. What
   javac says of a `$` of such a method as written — a value of another type, a monad that is not `Monadic` — is
-  said at the `$`.
+  said at the `$`. A monad of a library, which cannot say it is `Monadic` (Vavr's `Option`, Reactor's `Mono`), is
+  given by an adapter of one's own — its static `pure`, `bind`, and its typed `$`, statically imported
+  (`DirectTest.aMonadOfALibraryByAnAdapter`):
+
+  ```java
+  final class OptionDo {
+    static <A> Option<A> pure(A value) { return Option.some(value); }
+    static <A, B> Option<B> bind(Option<A> first, Function<A, Option<B>> next) { return first.flatMap(next); }
+    static <A> A $(Option<A> option) { throw new IllegalStateException("compiled without the plugin"); }
+  }
+
+  @Direct(by = OptionDo.class)
+  static Option<Integer> half(Option<Integer> given) {
+    int x = $(given);                          // OptionDo.$: of its type, as written
+    return Option.some(x / 2);
+  }
+  ```
 - **Delimited continuations read as Java**: `shift` is a program asked with `$`, its body a lambda that may ask
   with `$` too; `reset` and `dollar` take the part as a lambda (`DirectTest.shiftAndResetInDirectStyle`):
 

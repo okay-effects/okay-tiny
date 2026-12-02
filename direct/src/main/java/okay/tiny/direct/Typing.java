@@ -325,6 +325,8 @@ final class Typing {
     if (method.sym == null || !(method.sym.getReturnType() instanceof Type.ClassType gives)) return null;
     String name = gives.tsym.getQualifiedName().toString();
     if (name.equals("okay.tiny.Fx.Comp")) return null;
+    String by = adapter(method);
+    if (by != null) return gives.getTypeArguments().size() == 1 ? name + "|" + by : null;   // the monad, by
     if (BASES.containsKey(name)) return BASES.get(name);
     boolean pure = false, bind = false;
     for (Symbol member : gives.tsym.members().getSymbols()) {
@@ -334,6 +336,22 @@ final class Typing {
       }
     }
     return pure && bind && gives.getTypeArguments().size() == 1 ? name : null;
+  }
+
+  /** @Direct(by = Adapter.class): the adapter, by its name; none where it is not said. */
+  private static String adapter(JCTree.JCMethodDecl method) {
+    for (JCTree.JCAnnotation annotation : method.mods.annotations) {
+      if (!Plugin.isDirect(List.of(annotation))) continue;
+      for (JCTree.JCExpression argument : annotation.args) {
+        if (argument instanceof JCTree.JCAssign said && said.lhs.toString().equals("by")
+            && said.rhs instanceof JCTree.JCFieldAccess literal && literal.selected.type != null
+            && literal.selected.type.tsym != null) {
+          String by = literal.selected.type.tsym.getQualifiedName().toString();
+          return by.equals("java.lang.Void") ? null : by;
+        }
+      }
+    }
+    return null;
   }
 
   private void read(CompilationUnitTree unit, Types types, Symtab symbols, List<Symbol.ClassSymbol> monads,
@@ -403,6 +421,10 @@ final class Typing {
           if (known == null && current != null && monadOf(current) != null && program != null
               && elements.getTypeElement("okay.tiny.Monads.Monadic") instanceof Symbol.ClassSymbol monadic) {
             known = types.asSuper(program, monadic);   // $ of a monad of one's own: Monadic<A>, the type it holds
+          }
+          if (known == null && current != null && monadOf(current) != null && monadOf(current).contains("|")
+              && program instanceof Type.ClassType library && library.getTypeArguments().size() == 1) {
+            known = library;                           // $ of a monad by an adapter: what it holds, its one argument
           }
           if (known instanceof Type.ClassType one && one.getTypeArguments().size() == 1) {
             monadic.add(new At(file, ((JCTree) call).pos));     // $(optional): its value, the type it holds

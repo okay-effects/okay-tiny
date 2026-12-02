@@ -3,6 +3,7 @@ package okay.tiny.direct;
 import static okay.tiny.Fx.*;
 import static okay.tiny.Std.*;
 import static okay.tiny.direct.Do.$;
+import static okay.tiny.direct.Programs.TallyDo.$;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -502,6 +503,40 @@ final class Programs {
     long total = 0;
     for (long i = 0; i < n; i++) total += $(Optional.of(i));
     return Optional.of(total);
+  }
+
+  /** A monad of a library: it knows nothing of okay-tiny, and cannot be made to. A value, and the steps it took. */
+  static final class Tally<A> {
+    final A value;
+    final int steps;
+    private Tally(A value, int steps) { this.value = value; this.steps = steps; }
+    static <A> Tally<A> of(A value) { return new Tally<>(value, 0); }
+    static <A> Tally<A> step(A value) { return new Tally<>(value, 1); }
+    <B> Tally<B> then(java.util.function.Function<A, Tally<B>> next) {
+      Tally<B> after = next.apply(value);
+      return new Tally<>(after.value, steps + after.steps);
+    }
+    @Override public String toString() { return value + " in " + steps; }
+  }
+
+  /** Its adapter for direct style: pure, bind, and its typed $. */
+  static final class TallyDo {
+    static <A> Tally<A> pure(A value) { return Tally.of(value); }
+    static <A, B> Tally<B> bind(Tally<A> first, java.util.function.Function<A, Tally<B>> next) {
+      return first.then(next);
+    }
+    static <A> A $(Tally<A> tally) { throw new IllegalStateException("compiled without the plugin"); }
+  }
+
+  /** A method of a monad of a library, by its adapter. */
+  @Direct(by = TallyDo.class)
+  static Tally<Integer> tallied(int n) {
+    int total = 0;
+    for (int i = 1; i <= n; i++) {
+      if (i % 2 == 0) total += $(Tally.step(i));
+      else total += i;
+    }
+    return Tally.of(total);
   }
 
   /** A for(;;) with a continue and a break; a do-while. */
