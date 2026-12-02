@@ -108,7 +108,7 @@ Direct style, with the artifact `okay-tiny-direct` and `-Xplugin:OkayDirect` (do
 statement, every loop (`while`, `do`, `for`, for-each, with `break`, `continue` and `return`), `try`-`finally`;
 anywhere else it is an error at its line — as is a `$` written after a call of the same statement, which it would
 be run before (`f(g(), $(p))`: put `g()` in a variable first). Variables change across a `$` as in Java, each
-way of a rest gone on with twice with its own (one a loop changes is written with its type, not `var`); `break`
+way of a rest gone on with twice with its own (the plugin knows their types, `var` too, from javac); `break`
 and `continue` by label work for loops. A lambda with a `$`
 is a program of its own, its body rewritten as a method's: `collect(items, item -> { .. $(p) .. return pure(x); })` — with loops,
 `switch` and `if` in it too.

@@ -1,4 +1,4 @@
-// javac: ALambdaThatGivesNoProgram.java:17: error: incompatible types: cannot infer type-variable(s)
+// javac: ALambdaThatGivesNoProgram.java:17: error: incompatible types: bad return type in lambda expression
 package okay.tiny.direct;
 
 import static okay.tiny.Fx.*;

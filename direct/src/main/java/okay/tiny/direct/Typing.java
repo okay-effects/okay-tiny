@@ -1,0 +1,203 @@
+package okay.tiny.direct;
+
+import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.tree.IdentifierTree;
+import com.sun.source.tree.LambdaExpressionTree;
+import com.sun.source.tree.MethodInvocationTree;
+import com.sun.source.tree.MethodTree;
+import com.sun.source.tree.Tree;
+import com.sun.source.tree.VariableTree;
+import com.sun.source.util.JavacTask;
+import com.sun.source.util.TreePath;
+import com.sun.source.util.TreePathScanner;
+import com.sun.tools.javac.api.BasicJavacTask;
+import com.sun.tools.javac.api.JavacTaskImpl;
+import com.sun.tools.javac.code.Kinds;
+import com.sun.tools.javac.code.Symbol;
+import com.sun.tools.javac.code.Type;
+import com.sun.tools.javac.code.TypeTag;
+import com.sun.tools.javac.code.Types;
+import com.sun.tools.javac.tree.JCTree;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import javax.lang.model.element.Element;
+import javax.lang.model.element.TypeElement;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileManager;
+import javax.tools.JavaFileObject;
+import javax.tools.ToolProvider;
+
+/**
+ * What a @Direct method means as written, in types: the files are compiled once more, in a task of their own, where
+ * $ is the ordinary method it is declared to be — a method as written is ordinary Java — and javac says the type of
+ * each local, of the value of each $, of what each lambda gives, and which names read a field. The plugin then
+ * writes the method out with those types said, so that javac, attributing what it wrote, infers nothing it could
+ * not. A place is found by its file and its offset in it: both tasks read the same text.
+ *
+ * <p>A type that cannot be written in source — a capture, an intersection, an anonymous class — is not kept: there
+ * the plugin writes what it would with no types at all.
+ */
+final class Typing {
+  /** A place in a file. */
+  record At(String file, int pos) {}
+
+  private final Map<At, String> values = new HashMap<>();     // the value of a $, by the place of its call
+  private final Map<At, String> locals = new HashMap<>();     // a local's type, by the place of its declaration
+  private final Map<At, String> uses = new HashMap<>();       // a local's type, by the place of a name of it
+  private final Map<At, String> lambdas = new HashMap<>();    // what a lambda gives, by its place
+  private final Set<At> fields = new HashSet<>();             // the names that read a field that may change
+
+  static final Typing NONE = new Typing();
+
+  String value(String file, int pos) { return values.get(new At(file, pos)); }
+  String local(String file, int pos) { return locals.get(new At(file, pos)); }
+  String use(String file, int pos) { return uses.get(new At(file, pos)); }
+  String lambda(String file, int pos) { return lambdas.get(new At(file, pos)); }
+  boolean field(String file, int pos) { return fields.contains(new At(file, pos)); }
+
+  /** The files compiled once more, as written; only the classes that have a @Direct method attributed. */
+  static Typing of(List<JavaFileObject> files, JavaFileManager manager) {
+    Typing typing = new Typing();
+    try {
+      JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
+      JavacTaskImpl task = (JavacTaskImpl) javac.getTask(null, manager, diagnostic -> {},
+          List.of("-proc:none", "-XDshould-stop.ifError=FLOW"), null, files);
+      Iterable<? extends CompilationUnitTree> units = task.parse();
+      List<Element> direct = new ArrayList<>();
+      for (Element element : task.enter()) {
+        if (element instanceof TypeElement type && hasDirect(task, type)) direct.add(element);
+      }
+      if (System.getenv("OKAY_DIRECT_SHOW") != null) System.err.println("Typing: classes with @Direct " + direct);
+      if (direct.isEmpty()) return typing;
+      task.analyze(direct);
+      Types types = Types.instance(((BasicJavacTask) task).getContext());
+      for (CompilationUnitTree unit : units) typing.read(unit, types);
+    } catch (RuntimeException | Error failed) {
+      if (System.getenv("OKAY_DIRECT_SHOW") != null) failed.printStackTrace();
+      return NONE;                                 // the plugin goes on with no types, as it did before
+    }
+    return typing;
+  }
+
+  private static boolean hasDirect(JavacTask task, TypeElement type) {
+    Tree tree = com.sun.source.util.Trees.instance(task).getTree(type);
+    boolean[] found = {false};
+    if (tree != null) {
+      new com.sun.source.util.TreeScanner<Void, Void>() {
+        @Override public Void visitMethod(MethodTree method, Void none) {
+          found[0] |= Plugin.isDirect(method.getModifiers().getAnnotations());
+          return super.visitMethod(method, none);
+        }
+      }.scan(tree, null);
+    }
+    return found[0];
+  }
+
+  private void read(CompilationUnitTree unit, Types types) {
+    String file = unit.getSourceFile().toUri().toString();
+    new TreePathScanner<Void, Void>() {
+      int direct;                                  // inside a @Direct method, how deep
+
+      @Override public Void visitMethod(MethodTree method, Void none) {
+        boolean is = Plugin.isDirect(method.getModifiers().getAnnotations());
+        if (is) direct++;
+        super.visitMethod(method, none);
+        if (is) direct--;
+        return null;
+      }
+
+      @Override public Void visitClass(ClassTree type, Void none) {
+        int was = direct;
+        super.visitClass(type, none);              // a class inside: its own methods say whether they are direct
+        direct = was;
+        return null;
+      }
+
+      @Override public Void visitVariable(VariableTree variable, Void none) {
+        if (direct > 0) put(locals, file, (JCTree) variable, ((JCTree) variable).type);
+        return super.visitVariable(variable, none);
+      }
+
+      @Override public Void visitIdentifier(IdentifierTree name, Void none) {
+        if (direct > 0 && ((JCTree.JCIdent) name).sym instanceof Symbol.VarSymbol variable) {
+          if (variable.owner.kind == Kinds.Kind.MTH) {
+            put(uses, file, (JCTree) name, variable.type);
+          } else if (variable.getConstValue() == null && !name.getName().contentEquals("this")) {
+            fields.add(new At(file, ((JCTree) name).pos));
+          }
+        }
+        return super.visitIdentifier(name, none);
+      }
+
+      @Override public Void visitMethodInvocation(MethodInvocationTree call, Void none) {
+        if (direct > 0 && call.getArguments().size() == 1 && Plugin.isAsk((JCTree.JCMethodInvocation) call)) {
+          Type program = ((JCTree) call.getArguments().get(0)).type;
+          if (program instanceof Type.ClassType comp && comp.getTypeArguments().size() == 2) {
+            put(values, file, (JCTree) call, comp.getTypeArguments().head);
+          }
+        }
+        return super.visitMethodInvocation(call, none);
+      }
+
+      @Override public Void visitLambdaExpression(LambdaExpressionTree lambda, Void none) {
+        Type type = ((JCTree) lambda).type;
+        if (direct > 0 && type != null && !type.isErroneous()) {
+          try {
+            put(lambdas, file, (JCTree) lambda, types.findDescriptorType(type).getReturnType());
+          } catch (RuntimeException notAFunction) {
+            // no type of a function: none kept
+          }
+        }
+        return super.visitLambdaExpression(lambda, none);
+      }
+    }.scan(new TreePath(unit), null);
+  }
+
+  private static void put(Map<At, String> into, String file, JCTree at, Type type) {
+    String source = source(type);
+    if (source != null) into.put(new At(file, at.pos), source);
+  }
+
+  /** The type as it is written in source; none where it cannot be. */
+  static String source(Type type) {
+    if (type == null || type.isErroneous()) return null;
+    if (type.isPrimitive()) return type.toString();
+    return switch (type.getTag()) {
+      case ARRAY -> {
+        String of = source(((Type.ArrayType) type).elemtype);
+        yield of == null ? null : of + "[]";
+      }
+      case TYPEVAR -> type instanceof Type.CapturedType ? null : type.tsym.name.toString();
+      case WILDCARD -> {
+        Type.WildcardType wildcard = (Type.WildcardType) type;
+        if (wildcard.isUnbound()) yield "?";
+        String bound = source(wildcard.type);
+        yield bound == null ? null : (wildcard.isExtendsBound() ? "? extends " : "? super ") + bound;
+      }
+      case CLASS -> {
+        Type.ClassType named = (Type.ClassType) type;
+        if (named.isCompound() || named.tsym.name.isEmpty()) yield null;          // an intersection, anonymous
+        Type outer = named.getEnclosingType();
+        if (outer.getTag() == TypeTag.CLASS && outer.isParameterized()) yield null;    // Outer<T>.Inner: not written
+        Symbol owner = named.tsym.owner;
+        String name = owner.kind == Kinds.Kind.MTH || owner.kind == Kinds.Kind.VAR
+            ? named.tsym.name.toString()                                           // a local class: by its name
+            : ((Symbol.ClassSymbol) named.tsym).getQualifiedName().toString();
+        if (named.getTypeArguments().isEmpty()) yield name;
+        StringBuilder written = new StringBuilder(name).append('<');
+        for (com.sun.tools.javac.util.List<Type> at = named.getTypeArguments(); at.nonEmpty(); at = at.tail) {
+          String argument = source(at.head);
+          if (argument == null) yield null;
+          written.append(argument).append(at.tail.nonEmpty() ? ", " : ">");
+        }
+        yield written.toString();
+      }
+      default -> null;
+    };
+  }
+}

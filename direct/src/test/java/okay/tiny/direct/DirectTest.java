@@ -200,6 +200,8 @@ class DirectTest {
   void aVarThatChangesAndJumpsByLabel() {
     assertEquals(new Final<>(3, 6), run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(3))
         .handle(varied())));
+    assertEquals("4 8 12", run(Fx.<Final<Integer, String>>top().handler(Count.state.from(4)).handle(varInALoop()))
+        .value());
     assertEquals("00 10 11 20 21", run(Fx.<Final<Integer, String>>top().handler(Count.state.from(3))
         .handle(labelled(3))).value());
   }

@@ -196,11 +196,13 @@ and locals that change, each function with its own — compiled and run by its t
 resumes a rest twice from inside a loop, and a loop of a million turns in 256k of stack. `j`, `loop` and `after`
 are the methods of a class it makes in the body, of the locals as parameters; a for-each that leaves the loop or
 changes a local takes its elements once, as a list, and goes by an index — the plugin's answer to the open question
-of rule 6. What it still refuses, it refuses because it rewrites trees javac has not typed — and a compiler need not:
+of rule 6. Its types are javac's: it has the files attributed once as written — where `$` is an ordinary
+method — and writes the translation with the type of every local, value and lambda said, so the attribution of what
+it wrote infers nothing; a compiler that translates after attribution has them at hand, and needs no second
+pass. What it still refuses, it refuses because it rewrites a tree, not the language — and a compiler need not:
 
 | The plugin refuses | Because | Here |
 |---|---|---|
-| a local declared with `var` that a loop or a join with a `$` changes | the methods a loop is made into take it as a parameter, declared with its type, which only attribution knows | the compiler knows every local's type |
 | a case that falls into the next | each case is a branch | a fall is the call of the next case's function |
 | a `$` after a call in the same statement (`f(g(), $(p))`) | `p` would be run before `g()` | a binding is a statement: nothing in its statement is before it |
 

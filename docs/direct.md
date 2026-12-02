@@ -32,10 +32,13 @@ other program.
 ## What you get
 
 - **The row is checked by javac**, of the chain the plugin wrote: an effect the row has not is an error.
-- **Types are inferred** where a chain has to be told them: `List<Integer> prices = $(collect(lines, ..));`
-  needs no `Std.<Line, Integer, R>collect(..)`. The rewritten code gives javac both programs as arguments
-  (`Comp.bind`, the static bind of the type the method gives; told the method's row, `Do.bindIn`), and it
-  infers the first from what the second takes.
+- **Types are javac's, said.** The method as written is ordinary Java — `$` is a method of one argument — and
+  the plugin first has javac attribute it so (the files compiled once more, in a task of their own): the type
+  of each local, of the value of each `$`, of what each lambda gives. It then writes the chain with every type
+  said — `Do.<Integer, Order, R>bindIn(row, program, (Integer value) -> ..)`, a loop's parameters with their
+  types, `var` included — so javac, attributing what was written, has nothing to infer that it could get wrong
+  or take long over. Where a type cannot be written (a capture, an intersection) it is left to javac to infer,
+  as before.
 - **Nothing is run when the program is made**: the whole body is put off (`defer`), so `place(lines)` is a
   value, and running it twice runs the body twice.
 - **The rest after a `$` is a value**, as after any operation: a handler may leave it (nothing after the `$` is
@@ -82,22 +85,21 @@ that line (`direct/src/test/negative`, checked by `RefusedTest`).
 | a `try`-`finally` with a `$` whose `finally` reads a local the `try` changes | the `finally` is a function of its own, given the value from before the `try` | change it after the `try` |
 | a local declared in one `case` and used in a later one | each case is a branch of its own | declare it before the `switch` |
 | `this`, `super` or a method of Object in a loop, or after a join, of an anonymous class's method | moved into a class made here, it would be that class's; an anonymous class has no name to say | give the class a name |
-| with a variable declared with `var` that a loop, or what follows an `if` or a `switch` with a `$`, changes | these are made methods of what changes, whose parameters are declared with their types, which the plugin, before javac, does not know (a copy for a function is declared `var`, and needs none) | write its type |
+| with a variable declared with `var`, that a loop or a join with a `$` changes, whose type cannot be written (an intersection, a capture, an anonymous class) | these are made methods of what changes, whose parameters say their types | write a type it may have |
 
 And javac's own, of what was written:
 
-- `method bindIn in class Do cannot be applied to given types … inference variable R has incompatible bounds`
-  — an effect the row has not, said at the `$` that asks it; the effect is among the `upper bounds` javac lists.
-  It is said there because the plugin gives every step the method's row (the second argument of the `Comp` it
-  returns) as a type, so a step does not infer its row from the steps around it.
+- `incompatible types: inference variable R has incompatible bounds` — an effect the row has not, said at the
+  `$` that asks it; the effect is among the `upper bounds` javac lists. It is said there because every step is
+  told the method's row (the second argument of the `Comp` it returns) as a type.
 - `@Direct: the method ends here with no program` — a path that ends without `return`.
 
 ## Worth knowing
 
 - **Every `$` of a statement is run before the statement.** In `log(a()) + $(p)` the program `p` is run first,
-  and then `a()`: put what must come first in a statement of its own. A call, a `new` or an assignment written before a
-  `$` in its statement is refused for that; a field read is not: in `total + $(bump())` the field is read after
-  `bump()` has run.
+  and then `a()`: put what must come first in a statement of its own. A call, a `new`, an assignment or a read
+  of a field written before a `$` in its statement is refused for that (`total + $(bump())`: the field would be
+  read after `bump()` has run).
 - **A for-each with a `$` takes its items once, when it begins**, as a list it goes through by index — so a rest
   gone on with twice goes on from its own place. Unlike Java's: an element of the array or the list changed in the
   body is not seen by the loop, and an `Iterable` is read to its end before the first turn (one that never ends,
@@ -153,15 +155,20 @@ as `-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED` (`code`, `
 
 ## How it is made
 
-`direct/src/main/java/okay/tiny/direct/Plugin.java`, under four hundred lines. After a file is parsed and
-before its types are attributed, the body of each `@Direct` method is walked statement by statement; at the
-first statement with a `$`, what follows becomes the body of the function given to `bind`, and so on inward.
-javac then attributes what it would have attributed had the chain been written by hand — which is why the row,
-the inference and the error messages are javac's.
+`direct/src/main/java/okay/tiny/direct/Plugin.java`, and `Typing.java` beside it. When every file is parsed, and
+before they are entered, the files are compiled once more in a javac task of their own, as written — there `$` is
+the ordinary method `Do.$` — and the classes with a `@Direct` method are attributed: so the plugin knows the type
+of each local, of the value of each `$`, of what each lambda gives, and which names read a field. Both tasks read
+the same text, so a type is found by its file and its place in it. Then the body of each `@Direct` method is
+walked statement by statement; at the first statement with a `$`, what follows becomes the body of the function
+given to `bind`, with the types said, and so on inward. javac then attributes what it would have attributed had
+the chain been written by hand, every type in it — which is why the row and the error messages are javac's, and
+it has nothing to infer.
 
 One thing javac asks of trees made this way: it remembers the types of arguments by their place in the source,
 so every call and lambda the plugin makes is given a place no other has — that of the `$` it replaces, of the
 word `if`, `for` or `try`, of a brace, of the annotation.
 
 It depends on javac's internal classes, as Lombok does. A new JDK may ask for changes in the plugin; the
-programs written with it are plain Java with one method call, and what they compile to is `flatMap`.
+programs written with it are plain Java with one method call, and what they compile to is `flatMap`. The second
+compilation costs a little: a file with `@Direct` methods compiles some 10 to 25% slower.

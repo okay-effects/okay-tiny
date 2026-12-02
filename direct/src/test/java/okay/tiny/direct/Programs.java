@@ -336,6 +336,18 @@ final class Programs {
     return pure(sum);
   }
 
+  /** A local declared with var that a loop with a $ changes: its type is javac's, as written. */
+  @Direct
+  static <R extends Count> Comp<String, R> varInALoop() {
+    var sum = 0;
+    var seen = "";
+    while (sum < 10) {
+      sum += $(Count.state.get());
+      seen += sum + " ";
+    }
+    return pure(seen.trim());
+  }
+
   /** A continue and a break of the outer loop, from a loop inside it, both with a $. */
   @Direct
   static <R extends Count> Comp<String, R> labelled(int n) {

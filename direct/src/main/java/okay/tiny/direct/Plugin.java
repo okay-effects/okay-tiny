@@ -84,11 +84,32 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
   @Override public void init(JavacTask task, String... args) {
     Context context = ((BasicJavacTask) task).getContext();
+    // Each file is rewritten once all are parsed, as they are entered: first they are compiled once more, as
+    // written (Typing), so that what is rewritten says its types.
+    java.util.List<JCCompilationUnit> parsed = new ArrayList<>();
     task.addTaskListener(new TaskListener() {
       @Override public void finished(TaskEvent event) {
-        if (event.getKind() != TaskEvent.Kind.PARSE) return;
-        JCCompilationUnit unit = (JCCompilationUnit) event.getCompilationUnit();
-        Rewrite rewrite = new Rewrite(TreeMaker.instance(context), Names.instance(context), Trees.instance(task), unit);
+        if (event.getKind() == TaskEvent.Kind.PARSE) parsed.add((JCCompilationUnit) event.getCompilationUnit());
+      }
+
+      @Override public void started(TaskEvent event) {
+        if (event.getKind() != TaskEvent.Kind.ENTER || parsed.isEmpty()) return;
+        java.util.List<JCCompilationUnit> units = new ArrayList<>(parsed);
+        parsed.clear();
+        java.util.List<javax.tools.JavaFileObject> files = new ArrayList<>();
+        boolean any = false;
+        for (JCCompilationUnit unit : units) {
+          files.add(unit.getSourceFile());
+          any |= hasDirect(unit);
+        }
+        if (!any) return;
+        Typing typing = Typing.of(files, context.get(javax.tools.JavaFileManager.class));
+        for (JCCompilationUnit unit : units) rewrite(unit, typing);
+      }
+
+      private void rewrite(JCCompilationUnit unit, Typing typing) {
+        Rewrite rewrite = new Rewrite(TreeMaker.instance(context), Names.instance(context), Trees.instance(task), unit,
+            typing);
         new TreeScanner() {
           private Name owner;                             // the class the method is in; none: it has no name
           @Override public void visitClassDef(JCClassDecl type) {
@@ -120,6 +141,33 @@ public final class Plugin implements com.sun.source.util.Plugin {
     return null;
   }
 
+  /** One of these annotations is @Direct. */
+  static boolean isDirect(java.util.List<? extends com.sun.source.tree.AnnotationTree> annotations) {
+    for (com.sun.source.tree.AnnotationTree annotation : annotations) {
+      String type = annotation.getAnnotationType().toString();
+      if (type.equals("Direct") || type.endsWith(".Direct")) return true;
+    }
+    return false;
+  }
+
+  /** The file has a @Direct method. */
+  private static boolean hasDirect(JCCompilationUnit unit) {
+    boolean[] found = {false};
+    new TreeScanner() {
+      @Override public void visitMethodDef(JCMethodDecl method) {
+        found[0] |= method.body != null && direct(method) != null;
+        super.visitMethodDef(method);
+      }
+    }.scan(unit);
+    return found[0];
+  }
+
+  /** A call of $. */
+  static boolean isAsk(JCMethodInvocation call) {
+    return call.meth instanceof JCIdent name ? name.name.contentEquals("$")
+        : call.meth instanceof JCFieldAccess select && select.name.contentEquals("$");
+  }
+
   /** A program asked with $, and the name its value has in what follows. */
   private record Bound(JCVariableDecl as, JCExpression program, int word, int paren) {}
 
@@ -147,8 +195,12 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private final ArrayDeque<Set<Name>> made = new ArrayDeque<>();      // in scope where a statement is one made here
     private ListBuffer<JCStatement> pending = new ListBuffer<>();       // copies, to go before the statement made
 
-    Rewrite(TreeMaker make, Names names, Trees trees, JCCompilationUnit unit) {
-      this.make = make; this.names = names; this.trees = trees; this.unit = unit;
+    private final Typing types;                // the types of the file as written; none where they are not known
+    private final String file;
+
+    Rewrite(TreeMaker make, Names names, Trees trees, JCCompilationUnit unit, Typing typing) {
+      this.make = make; this.names = names; this.trees = trees; this.unit = unit; this.types = typing;
+      this.file = unit.getSourceFile().toUri().toString();
     }
 
     void method(JCMethodDecl method, JCAnnotation direct) {
@@ -188,7 +240,21 @@ public final class Plugin implements com.sun.source.util.Plugin {
     // ---- statements: what follows a $ goes into the function of its flatMap
 
     /** The statements as the body of a function that gives a program. unit: one that ends with no return gives null. */
+    // the body being rewritten is one whose value is not used — of an if put off, of a for-each, of a try — and
+    // its binds say no type of what it gives
+    private boolean unitBody;
+
     private List<JCStatement> block(List<JCStatement> statements, boolean unit) {
+      boolean outerBody = unitBody;
+      unitBody = unit;
+      try {
+        return body(statements, unit);
+      } finally {
+        unitBody = outerBody;
+      }
+    }
+
+    private List<JCStatement> body(List<JCStatement> statements, boolean unit) {
       ListBuffer<JCStatement> out = new ListBuffer<>();
       for (List<JCStatement> at = statements; at.nonEmpty(); at = at.tail) {
         JCStatement statement = at.head;
@@ -235,7 +301,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
         ListBuffer<JCStatement> then = new ListBuffer<>();
         if (init instanceof JCIdent value && value.name == last.as.name) {     // T x = $(program): x is its value
           hoist.found.set(hoist.found.size() - 1,
-              new Bound(parameter(declared, then), last.program, last.word, last.paren));
+              new Bound(parameter(declared, then, last.paren), last.program, last.word, last.paren));
         } else {
           declared.init = init;
           then.add(declared);
@@ -323,7 +389,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
           return loops == null ? null : chain(statement, hoist, loops);
         }
         ListBuffer<JCStatement> body = new ListBuffer<>();
-        JCVariableDecl item = parameter(loop.var, body);
+        JCVariableDecl item = parameter(loop.var, body, -1);
         body.addAll(block(statements(loop.body), true));
         JCExpression each = call(loop.pos + 1, "okay.tiny.Std.forEach", loop.expr,
             closure(statement, loop.pos + 2, List.of(item), body.toList()));
@@ -408,10 +474,27 @@ public final class Plugin implements com.sun.source.util.Plugin {
      * the method says its row, through Do.bindIn, told it: so what javac refuses of a program is said at its $, and
      * javac does not infer the row of each bind from the binds around it — a search that, for binds one in another,
      * grows fast with the depth (the test programs, written with Comp.bind alone, did not compile in ten minutes).
+     * Where the type of the value is known (Typing), in a body that gives the method's own program, every type is
+     * said — Do.<X, B, R>bindIn(row, first, (X x) -> ..) — and javac infers none of it.
      */
     private JCExpression bind(JCStatement at, int pos, int lambdaPos, JCExpression first, JCVariableDecl as,
                               List<JCStatement> then) {
+      boolean said = as.vartype != null && row != null && typing == null && !unitBody
+          && restype instanceof JCTypeApply gives && gives.arguments.size() == 2;
+      List<JCExpression> arguments = List.nil();
+      if (said) {
+        TreeCopier<Void> copier = new TreeCopier<>(make);
+        JCTypeApply gives = (JCTypeApply) restype;
+        arguments = List.of(copier.copy(as.vartype), copier.copy(gives.arguments.head),
+            copier.copy(gives.arguments.last()));
+        for (JCExpression argument : arguments) placed(argument, pos);
+      }
       JCExpression next = closure(at, lambdaPos, List.of(as), then);
+      if (said) {
+        make.at(pos);
+        return make.Apply(arguments, name("okay.tiny.direct.Do.bindIn"),
+            List.of(make.at(pos).Ident(row), first, next));
+      }
       if (typing != null) return call(pos, "okay.tiny.direct.Do.bindAny", first, next);
       if (row == null) {
         make.at(pos);
@@ -431,14 +514,92 @@ public final class Plugin implements com.sun.source.util.Plugin {
       // The name as written, put here: at the place being made, not at the method's header — javac knows a call by
       // where it begins, and every bind and pure of the method would else begin at one place, and be one to it.
       JCExpression named = new TreeCopier<Void>(make).copy(type);
-      int here = make.pos;
-      new TreeScanner() {
-        @Override public void scan(JCTree tree) {
-          if (tree != null) tree.pos = here;
-          super.scan(tree);
-        }
-      }.scan(named);
+      placed(named, make.pos);
       return named;
+    }
+
+    /** The tree, every node of it at this place. */
+    private static <T extends JCTree> T placed(T tree, int pos) {
+      new TreeScanner() {
+        @Override public void scan(JCTree node) {
+          if (node != null) node.pos = pos;
+          super.scan(node);
+        }
+      }.scan(tree);
+      return tree;
+    }
+
+    /** A type as Typing wrote it, as a tree at this place; none where there is none. */
+    private JCExpression typed(String source, int pos) {
+      if (source == null) return null;
+      make.at(pos);
+      int[] at = {0};
+      JCExpression type = typeTree(source, at);
+      return type != null && at[0] == source.length() ? type : null;
+    }
+
+    private JCExpression typeTree(String text, int[] at) {
+      skip(text, at);
+      if (text.startsWith("?", at[0])) {
+        at[0]++;
+        skip(text, at);
+        for (String bound : new String[] {"extends", "super"}) {
+          if (text.startsWith(bound + " ", at[0])) {
+            at[0] += bound.length() + 1;
+            JCExpression of = typeTree(text, at);
+            if (of == null) return null;
+            return make.Wildcard(make.TypeBoundKind(bound.equals("extends")
+                ? com.sun.tools.javac.code.BoundKind.EXTENDS : com.sun.tools.javac.code.BoundKind.SUPER), of);
+          }
+        }
+        return make.Wildcard(make.TypeBoundKind(com.sun.tools.javac.code.BoundKind.UNBOUND), null);
+      }
+      int start = at[0];
+      while (at[0] < text.length()
+          && (Character.isJavaIdentifierPart(text.charAt(at[0])) || text.charAt(at[0]) == '.')) {
+        at[0]++;
+      }
+      String named = text.substring(start, at[0]);
+      if (named.isEmpty()) return null;
+      JCExpression type = switch (named) {
+        case "boolean" -> make.TypeIdent(TypeTag.BOOLEAN);
+        case "byte" -> make.TypeIdent(TypeTag.BYTE);
+        case "short" -> make.TypeIdent(TypeTag.SHORT);
+        case "char" -> make.TypeIdent(TypeTag.CHAR);
+        case "int" -> make.TypeIdent(TypeTag.INT);
+        case "long" -> make.TypeIdent(TypeTag.LONG);
+        case "float" -> make.TypeIdent(TypeTag.FLOAT);
+        case "double" -> make.TypeIdent(TypeTag.DOUBLE);
+        default -> name(named);
+      };
+      if (text.startsWith("<", at[0])) {
+        at[0]++;
+        ListBuffer<JCExpression> arguments = new ListBuffer<>();
+        while (true) {
+          JCExpression argument = typeTree(text, at);
+          if (argument == null) return null;
+          arguments.add(argument);
+          skip(text, at);
+          if (text.startsWith(",", at[0])) {
+            at[0]++;
+          } else if (text.startsWith(">", at[0])) {
+            at[0]++;
+            break;
+          } else {
+            return null;
+          }
+        }
+        type = make.TypeApply(type, arguments.toList());
+      }
+      while (text.startsWith("[]", at[0])) {
+        at[0] += 2;
+        type = make.TypeArray(type);
+      }
+      return type;
+    }
+
+    private static void skip(String text, int[] at) {
+      while (at[0] < text.length() && text.charAt(at[0]) == ' ') at[0]++;
     }
 
     // ---- what changes: copies for functions, parameters for loops and joins
@@ -736,7 +897,15 @@ public final class Plugin implements com.sun.source.util.Plugin {
      * parameter with no type; with a class, one of that class — which tells javac the program's type; with a
      * primitive, one of its box, and the variable itself is declared first in the function.
      */
-    private JCVariableDecl parameter(JCVariableDecl declared, ListBuffer<JCStatement> first) {
+    private JCVariableDecl parameter(JCVariableDecl declared, ListBuffer<JCStatement> first, int asked) {
+      JCExpression gives = asked < 0 ? null : typed(types.value(file, asked), asked);
+      if (gives != null) {
+        // the parameter of the program's own type, as Typing saw it; the variable declared as written, of it
+        Name value = fresh();
+        declared.init = make.at(declared.pos).Ident(value);
+        first.add(declared);
+        return make.at(asked).VarDef(make.Modifiers(Flags.PARAMETER), value, gives, null);
+      }
       if (declared.vartype == null || declared.declaredUsingVar()) return implicit(declared.name);
       if (declared.vartype instanceof JCPrimitiveTypeTree primitive) {
         Name boxed = fresh();
@@ -802,8 +971,18 @@ public final class Plugin implements com.sun.source.util.Plugin {
           return;
         }
         Name value = fresh();
-        found.add(new Bound(implicit(value), program, call.meth.pos, call.pos));
+        JCExpression gives = typed(types.value(file, call.pos), call.pos);   // the program's value, as Typing saw it
+        JCVariableDecl as = gives == null ? implicit(value)
+            : make.at(call.pos).VarDef(make.Modifiers(Flags.PARAMETER), value, gives, null);
+        found.add(new Bound(as, program, call.meth.pos, call.pos));
+
         result = make.at(call.pos).Ident(value);
+      }
+
+      @Override public void visitIdent(JCIdent name) {
+        // a field read here is read before every $ of the statement is run, which Java runs after it
+        if (types.field(file, name.pos)) acted(name);
+        result = name;
       }
 
       @Override public void visitNewClass(JCNewClass made) {
@@ -812,7 +991,12 @@ public final class Plugin implements com.sun.source.util.Plugin {
       }
 
       @Override public void visitAssign(JCAssign assigned) {
-        super.visitAssign(assigned);
+        if (assigned.lhs instanceof JCIdent) {                // a name assigned is not read: only what is given it
+          assigned.rhs = translate(assigned.rhs);
+          result = assigned;
+        } else {
+          super.visitAssign(assigned);
+        }
         acted(assigned);
       }
 
@@ -961,8 +1145,12 @@ public final class Plugin implements com.sun.source.util.Plugin {
         List<JCStatement> body = block(statements, false);
         JCExpression deferred = call(at + 1, "okay.tiny.direct.Do.deferAny", lambda(at, List.nil(), body));
         int place = lambda.params.isEmpty() ? lambda.pos + 1 : lambda.params.head.pos;
-        JCExpression typed = call(lambda.pos, "okay.tiny.direct.Do.typed",
-            lambda(place, List.of(implicit(witness)), List.of(make.at(at + 1).Return(deferred))));
+        JCExpression witnessed = lambda(place, List.of(implicit(witness)), List.of(make.at(at + 1).Return(deferred)));
+        // what the lambda gives, as Typing saw it, said: so it is not inferred from where the lambda is alone
+        JCExpression gives = typed(types.lambda(file, lambda.pos), lambda.pos);
+        make.at(lambda.pos);
+        JCExpression typed = make.Apply(gives == null ? List.nil() : List.of(gives), name("okay.tiny.direct.Do.typed"),
+            List.of(witnessed));
         lambda.body = make.at(at).Block(0, List.of(make.at(lambda.pos).Return(typed)));
       } finally {
         typing = null;
@@ -1085,6 +1273,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     /** A local's type, as written, to be put anew; none where it cannot be said, and that is said. */
     private JCExpression type(Name local, JCTree at) {
+      JCExpression known = typing(local, at);
+      if (known != null) return known;
       if (ambiguous.contains(local)) {
         refuse(at, "two locals named " + local + " have different types, and one changes across a $: rename one");
         return null;
@@ -1096,6 +1286,24 @@ public final class Plugin implements com.sun.source.util.Plugin {
         return null;
       }
       return new TreeCopier<Void>(make).copy(type);
+    }
+
+    /**
+     * A local's type as Typing saw it: of its declaration, where the name is of one local; else of a use of it inside
+     * `at`, which is the local in scope there. A var, or two locals of one name, are so typed.
+     */
+    private JCExpression typing(Name local, JCTree at) {
+      if (!ambiguous.contains(local) && declaredAt.containsKey(local)) {
+        JCExpression type = typed(types.local(file, declaredAt.get(local).pos), at.pos);
+        if (type != null) return type;
+      }
+      String[] seen = {null};
+      new OfTheMethod() {
+        @Override public void visitIdent(JCIdent name) {
+          if (seen[0] == null && name.name == local) seen[0] = types.use(file, name.pos);
+        }
+      }.scan(at);
+      return typed(seen[0], at.pos);
     }
 
     /** The names these use, as variables: not the names of methods called, not inside a class. */
@@ -1366,10 +1574,6 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     // ---- what a tree has
 
-    private static boolean isAsk(JCMethodInvocation call) {
-      return call.meth instanceof JCIdent name ? name.name.contentEquals("$")
-          : call.meth instanceof JCFieldAccess select && select.name.contentEquals("$");
-    }
 
     /** Has a $ anywhere. */
     private static boolean asks(JCTree tree) {
