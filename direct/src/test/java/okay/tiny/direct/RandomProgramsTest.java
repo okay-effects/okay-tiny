@@ -57,6 +57,15 @@ class RandomProgramsTest {
   record Throw(C c, int k, boolean arithmetic) implements S {}   // if (c) throw new IllegalStateException("ek");
   record Try(List<S> body, int k, boolean both, List<S> handler) implements S {}   // catch (ISE [| AE] ek)
   record ReturnIf(C c, E e) implements S {}
+  record DoWhile(int id, E bound, List<S> body) implements S {}
+  record ForEach(int id, List<Integer> items, int v, List<S> body) implements S {}  // x_v += each item, then body
+  record Labelled(int id, int n, int m, List<S> body) implements S {}      // o: for a<n { for b<m { body } }
+  record BreakTo(int id, C c) implements S {}                              // if (c) break o;
+  record ContinueTo(int id, C c) implements S {}                           // if (c) continue o;
+  record SwitchExpr(int v, E on, E a, E b, E c) implements S {}            // x_v = switch (on) { case 0 -> a; .. };
+  record Fold(int id, int v, List<Integer> items, E init, int m, boolean loop) implements S {}  // x_v = $(fold(..))
+  record Finally(int k, List<S> body) implements S {}                      // try { body } finally { CLOSED.add }
+  record Resource(int k, List<S> body) implements S {}                     // try (Res r = new Res(..)) { body }
 
   record Program(List<S> body, E result) {}
 
@@ -65,6 +74,7 @@ class RandomProgramsTest {
   static final class Maker {
     final Random random;
     int ids;
+    boolean picks;                     // a program with choices has no finally: its ways share what is before them
     Maker(long seed) { random = new Random(seed); }
 
     E expr(int depth, boolean asks) {
@@ -72,7 +82,8 @@ class RandomProgramsTest {
       return switch (k) {
         case 0 -> new Lit(random.nextInt(7) - 2);
         case 1 -> new Var(random.nextInt(3));
-        case 2 -> asks ? (random.nextBoolean() ? new Get() : new Pick(random.nextInt(4), random.nextInt(4) + 4))
+        case 2 -> asks ? (!picks || random.nextBoolean() ? new Get()
+            : new Pick(random.nextInt(4), random.nextInt(4) + 4))
             : new Var(random.nextInt(3));
         case 3, 4 -> new Bin("+-*".charAt(random.nextInt(3)), expr(depth - 1, asks), expr(depth - 1, asks));
         case 5 -> new Bin('%', expr(depth - 1, asks), new Lit(2 + random.nextInt(3)));
@@ -99,7 +110,7 @@ class RandomProgramsTest {
     }
 
     S statement(int depth, boolean inLoop, boolean inTry) {
-      int k = random.nextInt(depth <= 0 ? 4 : 14);
+      int k = random.nextInt(depth <= 0 ? 4 : 22);
       if (inTry) {                     // a try leaves only by an exception or at its end
         return switch (k % 6) {
           case 0 -> new Put(expr(2, true));
@@ -133,8 +144,29 @@ class RandomProgramsTest {
           handler.addAll(block(depth - 1, false, true));
           yield new Try(body, ids++, random.nextBoolean(), handler);
         }
+        case 14 -> new DoWhile(ids++, expr(1, true), block(depth - 1, true, false));
+        case 15 -> new ForEach(ids++, items(), random.nextInt(3), block(depth - 1, true, false));
+        case 16 -> {
+          int id = ids++;
+          List<S> body = block(depth - 1, true, false);
+          // a jump to the outer loop, among the inner loop's statements
+          body.add(random.nextInt(body.size() + 1), random.nextBoolean() ? new BreakTo(id, cond(1, true))
+              : new ContinueTo(id, cond(1, true)));
+          yield new Labelled(id, 1 + random.nextInt(2), 1 + random.nextInt(2), body);
+        }
+        case 17 -> new SwitchExpr(random.nextInt(3), expr(1, true), expr(1, true), expr(1, true), expr(1, true));
+        case 18 -> new Fold(ids++, random.nextInt(3), items(), expr(1, false), 2 + random.nextInt(3),
+            random.nextBoolean());
+        case 19 -> picks ? new Tell(expr(1, true)) : new Finally(ids++, block(depth - 1, false, true));
+        case 20 -> picks ? new Put(expr(1, true)) : new Resource(ids++, block(depth - 1, false, true));
         default -> new ReturnIf(cond(1, true), expr(1, true));
       };
+    }
+
+    List<Integer> items() {
+      List<Integer> out = new ArrayList<>();
+      for (int n = 1 + random.nextInt(3); n > 0; n--) out.add(random.nextInt(5));
+      return out;
     }
 
     static java.util.Set<Integer> assigned(List<S> block) {
@@ -149,7 +181,10 @@ class RandomProgramsTest {
       return out;
     }
 
-    Program program() { return new Program(block(random.nextInt(4) == 0 ? 3 : 2, false, false), expr(2, true)); }
+    Program program() {
+      picks = random.nextBoolean();
+      return new Program(block(random.nextInt(4) == 0 ? 3 : 2, false, false), expr(2, true));
+    }
   }
 
   // ---- written as Java
@@ -228,7 +263,68 @@ class RandomProgramsTest {
       }
       case ReturnIf r -> out.append(in).append("if ").append(java(r.c())).append(" return pure(")
           .append(java(r.e())).append(");\n");
+      case DoWhile w -> {
+        String n = "d" + w.id();
+        out.append(in).append("int ").append(n).append(" = 0;\n").append(in).append("do {\n");
+        out.append(in).append("  ").append(n).append("++;\n");
+        java(w.body(), in + "  ", out);
+        out.append(in).append("} while (").append(n).append(" < (").append(java(w.bound())).append(") % 4);\n");
+      }
+      case ForEach e -> {
+        String n = "e" + e.id();
+        out.append(in).append("for (int ").append(n).append(" : List.of(").append(listed(e.items())).append(")) {\n");
+        out.append(in).append("  x").append(e.v()).append(" = x").append(e.v()).append(" + ").append(n).append(";\n");
+        java(e.body(), in + "  ", out);
+        out.append(in).append("}\n");
+      }
+      case Labelled l -> {
+        String a = "a" + l.id(), b = "b" + l.id();
+        out.append(in).append("o").append(l.id()).append(": for (int ").append(a).append(" = 0; ").append(a)
+            .append(" < ").append(l.n()).append("; ").append(a).append("++) {\n");
+        out.append(in).append("  for (int ").append(b).append(" = 0; ").append(b).append(" < ").append(l.m())
+            .append("; ").append(b).append("++) {\n");
+        java(l.body(), in + "    ", out);
+        out.append(in).append("  }\n").append(in).append("}\n");
+      }
+      case BreakTo b -> out.append(in).append("if ").append(java(b.c())).append(" break o").append(b.id())
+          .append(";\n");
+      case ContinueTo c -> out.append(in).append("if ").append(java(c.c())).append(" continue o").append(c.id())
+          .append(";\n");
+      case SwitchExpr w -> out.append(in).append("x").append(w.v()).append(" = switch (((").append(java(w.on()))
+          .append(") % 3 + 3) % 3) {\n").append(in).append("  case 0 -> ").append(java(w.a())).append(";\n")
+          .append(in).append("  case 1 -> ").append(java(w.b())).append(";\n").append(in).append("  default -> ")
+          .append(java(w.c())).append(";\n").append(in).append("};\n");
+      case Fold g -> {
+        String st = "s" + g.id(), it = "i" + g.id(), t = "t" + g.id(), j = "j" + g.id();
+        out.append(in).append("x").append(g.v()).append(" = $(fold(List.of(").append(listed(g.items())).append("), ")
+            .append(java(g.init())).append(", (").append(st).append(", ").append(it).append(") -> {\n");
+        out.append(in).append("  int ").append(t).append(" = ").append(st).append(" + ").append(it).append(";\n");
+        out.append(in).append("  if (").append(t).append(" % ").append(g.m()).append(" == 0) ").append(t)
+            .append(" += $(Count.state.get());\n");
+        if (g.loop()) {
+          out.append(in).append("  for (int ").append(j).append(" = 0; ").append(j).append(" < ").append(it)
+              .append(" % 3; ").append(j).append("++) ").append(t).append(" += $(Count.state.get());\n");
+        }
+        out.append(in).append("  return pure(").append(t).append(");\n").append(in).append("}));\n");
+      }
+      case Finally t -> {
+        out.append(in).append("try {\n");
+        java(t.body(), in + "  ", out);
+        out.append(in).append("} finally {\n").append(in).append("  CLOSED.add(\"f").append(t.k()).append("\");\n")
+            .append(in).append("}\n");
+      }
+      case Resource t -> {
+        out.append(in).append("try (Res r").append(t.k()).append(" = new Res(\"r").append(t.k()).append("\")) {\n");
+        java(t.body(), in + "  ", out);
+        out.append(in).append("}\n");
+      }
     }
+  }
+
+  static String listed(List<Integer> items) {
+    StringBuilder out = new StringBuilder();
+    for (int i = 0; i < items.size(); i++) out.append(i == 0 ? "" : ", ").append(items.get(i));
+    return out.toString();
   }
 
   static String java(Program p, int n) {
@@ -254,6 +350,16 @@ class RandomProgramsTest {
     private static final long serialVersionUID = 1;
     Went() { super(null, null, false, false); }
   }
+  static final class BrokeTo extends RuntimeException {
+    private static final long serialVersionUID = 1;
+    final int id;
+    BrokeTo(int id) { super(null, null, false, false); this.id = id; }
+  }
+  static final class WentTo extends RuntimeException {
+    private static final long serialVersionUID = 1;
+    final int id;
+    WentTo(int id) { super(null, null, false, false); this.id = id; }
+  }
   static final class Returned extends RuntimeException {
     private static final long serialVersionUID = 1;
     final int value;
@@ -261,7 +367,7 @@ class RandomProgramsTest {
   }
 
   /** A way: what it gave, or the exception it threw. */
-  record Way(String gave, String threw) {}
+  record Way(String gave, String threw, List<String> closed) {}
 
   static final class Meaning {
     final List<Integer> choices;
@@ -269,6 +375,7 @@ class RandomProgramsTest {
     final int[] x = {0, 1, 2};
     int state;
     final List<String> log = new ArrayList<>();
+    final List<String> closed = new ArrayList<>();
     Meaning(List<Integer> choices) { this.choices = choices; }
 
     int eval(E e) {
@@ -351,6 +458,82 @@ class RandomProgramsTest {
           }
         }
         case ReturnIf r -> { if (test(r.c())) throw new Returned(eval(r.e())); }
+        case DoWhile w -> {
+          int n = 0;
+          do {
+            n++;
+            try {
+              run(w.body());
+            } catch (Went went) {
+              // to the condition
+            } catch (Broke broke) {
+              break;
+            }
+          } while (n < eval(w.bound()) % 4);
+        }
+        case ForEach e -> {
+          for (int item : e.items()) {
+            x[e.v()] = x[e.v()] + item;
+            try {
+              run(e.body());
+            } catch (Went went) {
+              // the next item
+            } catch (Broke broke) {
+              break;
+            }
+          }
+        }
+        case Labelled l -> {
+          outer:
+          for (int a = 0; a < l.n(); a++) {
+            for (int b = 0; b < l.m(); b++) {
+              try {
+                run(l.body());
+              } catch (Went went) {
+                // the inner loop's next turn
+              } catch (Broke broke) {
+                break;
+              } catch (WentTo to) {
+                if (to.id != l.id()) throw to;
+                continue outer;
+              } catch (BrokeTo to) {
+                if (to.id != l.id()) throw to;
+                break outer;
+              }
+            }
+          }
+        }
+        case BreakTo b -> { if (test(b.c())) throw new BrokeTo(b.id()); }
+        case ContinueTo c -> { if (test(c.c())) throw new WentTo(c.id()); }
+        case SwitchExpr w -> {
+          int on = ((eval(w.on()) % 3) + 3) % 3;
+          x[w.v()] = on == 0 ? eval(w.a()) : on == 1 ? eval(w.b()) : eval(w.c());
+        }
+        case Fold g -> {
+          int acc = eval(g.init());
+          for (int item : g.items()) {
+            int t = acc + item;
+            if (t % g.m() == 0) t += state;
+            if (g.loop()) for (int j = 0; j < item % 3; j++) t += state;
+            acc = t;
+          }
+          x[g.v()] = acc;
+        }
+        case Finally t -> {
+          try {
+            run(t.body());
+          } finally {
+            closed.add("f" + t.k());
+          }
+        }
+        case Resource t -> {
+          closed.add("or" + t.k());
+          try {
+            run(t.body());
+          } finally {
+            closed.add("cr" + t.k());
+          }
+        }
       }
     }
 
@@ -363,9 +546,11 @@ class RandomProgramsTest {
         } catch (Returned returned) {
           value = returned.value;
         }
-        return new Way(state + " " + log + " " + value, null);
+        return new Way(state + " " + log + " " + value, null, closed);
       } catch (IllegalStateException | ArithmeticException thrown) {
-        return new Way(null, thrown.getClass().getSimpleName() + " " + thrown.getMessage());
+        return new Way(null, thrown.getClass().getSimpleName() + " " + thrown.getMessage(), closed);
+      } catch (Broke | Went | BrokeTo | WentTo stray) {           // a jump a shrink left out of its loop
+        return new Way(null, "stray", closed);
       }
     }
   }
@@ -388,12 +573,16 @@ class RandomProgramsTest {
   /** What run(all, state, log) gives: the ways, or the exception of the first way that threw. */
   static String expected(List<Way> ways) {
     List<String> gave = new ArrayList<>();
+    String closed = " closed " + (ways.size() == 1 ? ways.get(0).closed() : List.of());   // one way: no choice
     for (Way way : ways) {
-      if (way.threw() != null) return "threw " + way.threw();
+      if (way.threw() != null) return "threw " + way.threw() + closed;
       gave.add(way.gave());
     }
-    return gave.toString();
+    return gave + closed;
   }
+
+  /** A program as written: no jump left out of its loop by a shrink. */
+  static boolean valid(Program p) { return !meaning(p).contains("stray"); }
 
   // ---- the test
 
@@ -436,8 +625,9 @@ class RandomProgramsTest {
         } catch (InvocationTargetException thrown) {
           got = threw(thrown.getCause());
         }
+        got += " closed " + loader.loadClass("fuzz.Programs").getMethod("closed").invoke(null);
         if (!meant.get(i).equals(got)) {
-          Program small = shrink(programs.get(i), p -> !meaning(p).equals(running(p)));
+          Program small = shrink(programs.get(i), p -> valid(p) && !meaning(p).equals(running(p)));
           fail("a program does not mean what it says:\n" + java(small, 0) + "\nmeant: " + meaning(small)
               + "\ngave:  " + running(small));
         }
@@ -481,11 +671,14 @@ class RandomProgramsTest {
       if (said != null) return "does not compile: " + said;
       try (URLClassLoader loader = new URLClassLoader(new URL[] {out.toUri().toURL()},
           RandomProgramsTest.class.getClassLoader())) {
+        Class<?> made = loader.loadClass("fuzz.Programs");
+        String got;
         try {
-          return gave(loader.loadClass("fuzz.Programs").getMethod("run", int.class).invoke(null, 0));
+          got = gave(made.getMethod("run", int.class).invoke(null, 0));
         } catch (InvocationTargetException thrown) {
-          return threw(thrown.getCause());
+          got = threw(thrown.getCause());
         }
+        return got + " closed " + made.getMethod("closed").invoke(null);
       }
     } catch (Exception e) {
       return e.toString();
@@ -544,6 +737,11 @@ class RandomProgramsTest {
       case While w -> List.of(w.body());
       case Switch w -> w.cases();
       case Try t -> List.of(t.body(), t.handler());
+      case DoWhile w -> List.of(w.body());
+      case ForEach e -> List.of(e.body());
+      case Labelled l -> List.of(l.body());
+      case Finally t -> List.of(t.body());
+      case Resource t -> List.of(t.body());
       default -> List.of();
     };
   }
@@ -590,6 +788,18 @@ class RandomProgramsTest {
         if (!r.c().equals(TRUE)) out.add(new ReturnIf(TRUE, r.e()));
         if (!(r.e() instanceof Lit)) out.add(new ReturnIf(r.c(), new Lit(1)));
       }
+      case DoWhile w -> { for (List<S> body : less(w.body())) out.add(new DoWhile(w.id(), w.bound(), body)); }
+      case ForEach e -> { for (List<S> body : less(e.body())) out.add(new ForEach(e.id(), e.items(), e.v(), body)); }
+      case Labelled l -> { for (List<S> body : less(l.body())) out.add(new Labelled(l.id(), l.n(), l.m(), body)); }
+      case BreakTo b -> { if (!b.c().equals(TRUE)) out.add(new BreakTo(b.id(), TRUE)); }
+      case ContinueTo c -> { if (!c.c().equals(TRUE)) out.add(new ContinueTo(c.id(), TRUE)); }
+      case SwitchExpr w -> out.add(new Assign(w.v(), new Lit(1)));
+      case Fold g -> {
+        out.add(new Assign(g.v(), new Lit(1)));
+        if (g.loop()) out.add(new Fold(g.id(), g.v(), g.items(), g.init(), g.m(), false));
+      }
+      case Finally t -> { for (List<S> body : less(t.body())) out.add(new Finally(t.k(), body)); }
+      case Resource t -> { for (List<S> body : less(t.body())) out.add(new Resource(t.k(), body)); }
     }
     return out;
   }
@@ -600,11 +810,17 @@ class RandomProgramsTest {
     source.append("package fuzz;\n\n")
         .append("import static okay.tiny.Fx.*;\nimport static okay.tiny.Std.*;\n")
         .append("import static okay.tiny.direct.Do.$;\n\n")
-        .append("import java.util.List;\nimport okay.tiny.Fx;\nimport okay.tiny.direct.Direct;\n\n")
+        .append("import java.util.ArrayList;\nimport java.util.List;\nimport okay.tiny.Fx;\n")
+        .append("import okay.tiny.direct.Direct;\n\n")
         .append("public class Programs {\n")
+        .append("  static final List<String> CLOSED = new ArrayList<>();\n\n")
+        .append("  public static List<String> closed() { return CLOSED; }\n\n")
+        .append("  record Res(String name) implements AutoCloseable {\n")
+        .append("    Res { CLOSED.add(\"o\" + name); }\n")
+        .append("    @Override public void close() { CLOSED.add(\"c\" + name); }\n  }\n\n")
         .append("  interface Count { State<Integer, Count> state = State.of(Count.class); }\n")
         .append("  interface Log { Emit<String, Log> emit = Emit.of(Log.class); }\n\n")
-        .append("  public static Object run(int n) {\n    return switch (n) {\n");
+        .append("  public static Object run(int n) {\n    CLOSED.clear();\n    return switch (n) {\n");
     for (int i = 0; i < programs.size(); i++) {
       if (only != -1 && only != i) continue;
       source.append("      case ").append(i).append(" -> Fx.run(Fx.<List<Final<Integer, Told<String, Integer>>>>top()")

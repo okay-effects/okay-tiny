@@ -19,7 +19,7 @@ written so that someone with no context can do it.
     leaves nothing, else and where a constant only decides it the condition is `Do.is(cond)`. A Writer of one's
     own is reified, a run within a run each `$`: the test runs each program on a stack of its own.
 
-- [~] **fuzz-coverage** — the random programs cover what the plugin rewrites and they do not yet.
+- [x] **fuzz-coverage** — the random programs cover what the plugin rewrites and they do not yet.
   - Why: every bug of the plugin found so far was found by them; what they do not write is where the next is.
   - How: extend `RandomProgramsTest.Maker`/`java(..)`/`Meaning` with: lambdas with `$` (`collect(items, x -> {..})`,
     `fold`), `switch` expressions with `$` in what a case gives, `try` with `finally` (a log in a `List` given to
@@ -28,6 +28,12 @@ written so that someone with no context can do it.
   - Gotcha: keep within what the plugin accepts (see the refusal table in `docs/direct.md`), else a program is
     refused and the test fails on purpose.
   - Done when: the fixed seed and seeds 1..5 pass; what was found is fixed or written in BACKLOG.
+  - Done: `RandomProgramsTest` writes `do`-`while`, for-each over `List.of(..)`, `break`/`continue` of a labelled
+    outer loop, a `switch` expression with `$` in what its cases give, `fold` with a lambda whose body has an `if`
+    and a loop with `$`, `try`-`finally` and `try` with a resource (a journal of what is opened and closed, in
+    programs with no choice: with one, what is before a choice runs once and a finally at the end of each way).
+    The fixed seed and 1..8 pass: nothing new found in the plugin. A refused statement leaves a second error
+    (`cannot find symbol $9`): in BACKLOG.
 
 - [x] **laws** — laws of `Monads.from` (a monad morphism: `from(pure x) = pure x`, `from(m.flatMap(f)) =
   from(m).flatMap(x -> from(f x))`, under the effect's handler) and of `shift`/`reset`

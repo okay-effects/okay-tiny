@@ -26,3 +26,7 @@ What can wait, or is not yet sure to be done. Promoted to `SPRINT.md` with its "
   Optional. Where it goes: the two variables a copy of a local makes in each closure, `$next` when it only calls
   `$go` after a step, `Do.bindIn` as a call more than `Comp.bind`; for Optional, an operation and a handler found
   each `$`. Measure each away on `DirectBench` (`./gradlew :direct:jmh`), master and the change in turn.
+
+- **a second error after a refusal** — where the plugin refuses a statement (a `$` after a call of the same
+  statement, say), the statement is left half rewritten, and javac adds `cannot find symbol $9` at it. Leave a
+  refused statement as it was written (rewrite a copy, or undo), so the refusal is the only error.
