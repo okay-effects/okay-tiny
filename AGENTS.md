@@ -76,7 +76,10 @@ Each of those handlers gives a type of its own around the part's (`Final<S, A>`,
 and `top()` names them all, nested. Where only the part's value is wanted, the handlers that leave its type as
 it is: `.local(initial)` (the state gone with the part), `.orElse(error -> value)`, `.orThrow(error ->
 exception)`, `.to(sink)` (each item to a `Consumer`: a log, a list) — then the top is `Fx.<Order>top()`.
-And `Choice`, used as it is (`choose(options)`; `all()`).
+And `Choice`, used as it is (`choose(options)`; `all()`). Delimited control, a template of a delimiter:
+`interface Ctl { Prompt<Integer, Ctl> p = Prompt.of(Ctl.class); }`, then `reset(Ctl.p, part)` and
+`Ctl.p.shift(k -> ..)`, `dollar(Ctl.p, value -> program, part)` and `Ctl.p.shift0(k -> ..)` (`k.apply(x)` the
+rest up to the delimiter, under it anew; `shift0`'s body runs outside it).
 
 Asynchrony is a file of its own, `okay.tiny.Async` (`import static okay.tiny.Async.*;`, a row says
 `R extends Async`), on plain functions: a work is `done -> ..`, a function given what to call when it

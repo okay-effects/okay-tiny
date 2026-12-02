@@ -134,6 +134,11 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
   the steps and the part it is in. One walk out serves both — closing a left rest and going out under an
   exception — stopping at a mark that catches or at none. What the observer throws is caught by no mark: it is
   not the program's.
+- Delimited control is not a node of the kernel: a deep handler is `shift0`'s `dollar` — its clause is given the
+  rest up to it, runs where it was, and the rest goes on under it put anew — so `Std.Prompt` is a template of
+  one operation, `shift0`, and `shift` is `shift0` with its body under a `reset` of its own. The return clause of
+  `dollar` gives a program, not a value, so the delimiter gives a program and it is run after it
+  (`flatMap(c -> c)`): the return clause, and a `shift0`'s body, run where the delimiter was.
 - `run(program, see)` gives an observer every operation asked, before it is answered; what it throws stops the
   program there. It is the one thing a handler cannot do alone — see the operations of every effect — and is the
   second argument of `run`, not a part of a program: an application has one.

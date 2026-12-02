@@ -11,6 +11,7 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * The usual effects, each with the handlers that are its monads. Nothing here is of the kernel: every one is written
@@ -96,6 +97,101 @@ public final class Std {
         return rest;
       });
     }
+  }
+
+  // ---- delimited control: shift0 and dollar, shift and reset ------------------------------------------------------
+  //
+  // A delimiter is a handler, and shift0 an operation of it: the clause is given the rest of the part, up to the
+  // delimiter, as k — and runs outside it, where the delimiter was (shift0 removes it). k goes on with the rest under
+  // a delimiter put anew: a deep handler is shift0's dollar. shift's body runs under a delimiter of its own:
+  // shift(f) is shift0(k -> reset(f(k))). Each delimiter is an effect of its own (a prompt), as a state is.
+  //
+  //   interface Ctl { Prompt<Integer, Ctl> p = Prompt.of(Ctl.class); }
+  //   reset(Ctl.p, Ctl.p.<Integer, R>shift(k -> k.apply(1).flatMap(a -> k.apply(2).map(b -> a + b))).map(x -> x * 10))
+  //     gives 30: the rest, "times ten", gone on with twice, each under the delimiter
+
+  /** A delimiter of answers A, as the effect F: a prompt. */
+  public static final class Prompt<A, F> implements Template<F> {
+    /** shift0: the rest up to the delimiter, as k, given to the body — run where the delimiter was. */
+    public record Shift0<X, A, F>(Prompt<A, F> of, Function<Function<? super X, ? extends Comp<A, ?>>,
+        ? extends Comp<A, ?>> body) implements Op<X, F> {}
+
+    private final Class<F> effect;
+
+    private Prompt(Class<F> effect) { this.effect = effect; }
+
+    public static <A, F> Prompt<A, F> of(Class<F> effect) { return new Prompt<>(effect); }
+
+    @Override public String toString() { return effect.getSimpleName(); }
+
+    /**
+     * The rest of the part up to the nearest delimiter of this prompt, as k: the body is run in its place — outside
+     * the delimiter, which is gone — and what it gives is what the delimiter gives. k(x) goes on with the rest from
+     * here, given x, under the delimiter put anew; any number of times.
+     */
+    public <X, R extends F> Comp<X, R> shift0(Function<Function<? super X, Comp<A, R>>, Comp<A, R>> body) {
+      @SuppressWarnings("unchecked")      // the row of the body is the row where the delimiter was: phantom, said R
+      Function<Function<? super X, ? extends Comp<A, ?>>, ? extends Comp<A, ?>> any =
+          (Function<Function<? super X, ? extends Comp<A, ?>>, ? extends Comp<A, ?>>) (Function<?, ?>) body;
+      return perform(new Shift0<X, A, F>(this, any));
+    }
+
+    /** As shift0, and the body is run under a delimiter of this prompt of its own: shift0(k -> reset(body(k))). */
+    public <X, R extends F> Comp<X, R> shift(Function<Function<? super X, Comp<A, R>>, Comp<A, R>> body) {
+      return shift0(k -> reset(this, defer(() -> body.apply(k))));
+    }
+
+    /** The delimiter as a handler: what the part gives, and the body of a shift0 in its place, made by `ret`. */
+    private <A0, R> Handler<F, A0, Comp<A, R>, R> delimiter(Function<? super A0, ? extends Comp<A, R>> ret) {
+      return by(this, null, (none, value) -> ret.apply(value), (Shift0<?, A, F> shifted) -> shifted(shifted));
+    }
+
+    @SuppressWarnings("unchecked")
+    private <X, R> Case<F, Void, Comp<A, R>, R> shifted(Shift0<X, A, F> shifted) {
+      // the body is not run here, inside the clause, but given as the delimiter's value: so it is run after it,
+      // where the delimiter was; k is the rest, and what it gives is the delimiter's value, run in the same way
+      return on(shifted, (none, k) -> pure((Comp<A, R>) shifted.body().apply(x -> k.apply(x, none).flatMap(c -> c))));
+    }
+  }
+
+  /**
+   * shift0's delimiter, with a return clause: the part is run under the delimiter of `prompt`, and its value given
+   * to `ret`, outside it; the body of a shift0 to it is run in its place. V is the row inside: what is outside, and
+   * the prompt's effect.
+   */
+  public static <A, A0, F, R, V extends R> Comp<A, R> dollar(Prompt<A, ? super V> prompt,
+                                                           Function<? super A0, ? extends Comp<A, R>> ret,
+                                                           Comp<A0, ? super V> part) {
+    return Std.<A, A0, F, R, V>delimited(prompt, ret, part);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static <A, A0, F, R, V extends R> Comp<A, R> delimited(Prompt<A, ? super V> prompt,
+                                                                Function<? super A0, ? extends Comp<A, R>> ret,
+                                                                Comp<A0, ? super V> part) {
+    Prompt<A, F> p = (Prompt<A, F>) prompt;          // F: the prompt's effect, which V has
+    Handler<F, A0, Comp<A, R>, R> delimiter = p.delimiter(ret);
+    Comp<Comp<A, R>, R> under = Fx.<R, Comp<A, R>>row().handler((Handler<? super V, A0, Comp<A, R>, R>)
+        (Handler<?, ?, ?, ?>) delimiter).handle(part);
+    return under.flatMap(after -> after);
+  }
+
+  /** reset: shift0's and shift's delimiter, the part's value as it is. */
+  public static <A, F, R, V extends R> Comp<A, R> reset(Prompt<A, ? super V> prompt, Comp<A, ? super V> part) {
+    return Std.<A, A, F, R, V>dollar(prompt, Fx::pure, part);
+  }
+
+  /** reset of a part made when it is reached: reset(p, () -> { .. $(p.shift(k -> ..)) .. }) in direct style. */
+  public static <A, F, R, V extends R> Comp<A, R> reset(Prompt<A, ? super V> prompt,
+                                                        Supplier<? extends Comp<A, ? super V>> part) {
+    return Std.<A, F, R, V>reset(prompt, Fx.<A, V>defer(part));
+  }
+
+  /** dollar of a part made when it is reached. */
+  public static <A, A0, F, R, V extends R> Comp<A, R> dollar(Prompt<A, ? super V> prompt,
+                                                           Function<? super A0, ? extends Comp<A, R>> ret,
+                                                           Supplier<? extends Comp<A0, ? super V>> part) {
+    return Std.<A, A0, F, R, V>dollar(prompt, ret, Fx.<A0, V>defer(part));
   }
 
   /** What a part gives under a state: its value, and the state it ended with. */

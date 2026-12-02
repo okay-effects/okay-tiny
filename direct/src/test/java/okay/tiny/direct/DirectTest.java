@@ -250,6 +250,13 @@ class DirectTest {
   }
 
   @Test
+  void shiftAndResetInDirectStyle() {
+    assertEquals(new Final<>(3, 36), fromState(3, shifted()));
+    assertEquals(new Final<>(3, "got -1"), fromState(3, dollared(true)));
+    assertEquals(new Final<>(3, "got 12"), fromState(3, dollared(false)));
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))

@@ -48,6 +48,19 @@ other program.
 - **`try { .. } finally { .. }` is `ensuring`**: closed at the end, when the part is left at a `$`, under an
   exception. **A `catch` is `catching`**: the first catch whose type the exception is takes it, as in Java; what a
   catch throws goes on out, past the others.
+- **Delimited continuations read as Java**: `shift` is a program asked with `$`, its body a lambda that may ask
+  with `$` too; `reset` and `dollar` take the part as a lambda (`DirectTest.shiftAndResetInDirectStyle`):
+
+  ```java
+  int r = $(reset(Ctl.p, () -> {
+    int x = $(Ctl.p.shift(k -> {
+      int a = $(k.apply(1));
+      int b = $(k.apply(2));
+      return pure(a + b);
+    }));
+    return pure(x * 10);
+  }));                                         // 30
+  ```
 - **Checked exceptions are Java's**: javac checks them of the method as written — an `IOException` not caught or
   said in `throws` is its error at its line, as is a `catch` of one the `try` never throws. The rewritten method
   lets every exception through its lambdas as it is (`try { .. } catch (Throwable t) { throw Do.sneaky(t); }`,

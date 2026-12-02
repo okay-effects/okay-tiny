@@ -370,6 +370,33 @@ final class Programs {
     return pure(said);
   }
 
+  interface Ctl { Prompt<Integer, Ctl> p = Prompt.of(Ctl.class); }
+
+  /** shift and reset in direct style: the rest up to the reset, as k, gone on with twice. */
+  @Direct
+  static <R extends Count> Comp<Integer, R> shifted() {
+    int base = $(Count.state.get());
+    int r = $(reset(Ctl.p, () -> {
+      int x = $(Ctl.p.shift(k -> {
+        int a = $(k.apply(1));
+        int b = $(k.apply(2));
+        return pure(a + b);
+      }));
+      return pure(x * 10 + base);
+    }));
+    return pure(r);
+  }
+
+  /** shift0 and dollar: a body that does not go on leaves past the return clause; one that does, through it. */
+  @Direct
+  static <R extends Count> Comp<String, R> dollared(boolean leave) {
+    int got = $(dollar(Ctl.p, (Integer x) -> pure(x * 2), () -> {
+      int y = $(Ctl.p.shift0(k -> leave ? pure(-1) : k.apply(5)));
+      return pure(y + 1);
+    }));
+    return pure("got " + got);
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {

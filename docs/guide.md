@@ -492,6 +492,25 @@ Two effects have no type argument and are used as they are:
 | `Choice` | `choose(options)` | `all()` | `List<A>` |
 | `Async` | `await(work)`, `await(all(works))` | `blocking()`; or `start(program, done)` | `A`; nothing: `done` is called |
 
+Delimited control is a template too: a delimiter is a handler, and `shift0` its one operation, whose clause is
+given the rest up to the delimiter, as `k`, and runs where the delimiter was — a deep handler is `shift0`'s
+`dollar`. `shift`'s body runs under a delimiter of its own. Each delimiter, a prompt, is an effect:
+
+```java
+interface Ctl { Prompt<Integer, Ctl> p = Prompt.of(Ctl.class); }
+
+static <R extends Ctl> Comp<Integer, R> twice() {
+  return Ctl.p.<Integer, R>shift(k -> k.apply(1).flatMap(a -> k.apply(2).map(b -> a + b))).map(x -> x * 10);
+}
+run(Fx.<Integer>top().handle(reset(Ctl.p, twice())));       // 30: the rest, times ten, gone on with twice
+```
+
+`dollar(p, value -> program, part)` gives the part's value to a return clause, outside the delimiter; a body
+that does not go on passes it by. `reset(p, reset(p, shift0 k1. shift0 k2. 10).map(x -> 1 + x))` is 10 — the
+second `shift0` reaches the outer delimiter, and `1 + []` is left — and with `shift` it is 11
+(`ControlTest`). `reset` and `dollar` take the prompt, and so the row inside: what is outside, and the prompt's
+effect, which is gone outside.
+
 The order of two handlers is meaning. A failure inside a state keeps the state; a state inside a failure is
 lost with the part (`StdTest.theOrderOfTwoHandlersIsTheOrderOfTwoMonads`):
 
