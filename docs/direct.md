@@ -242,6 +242,22 @@ import okay.tiny.direct.Direct;
 With `javac` itself: `-Xplugin:OkayDirect -processorpath okay-tiny-direct.jar:okay-tiny.jar`, and each of the four
 as `-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED` (`code`, `tree`, `util`).
 
+## Debugging
+
+- **What the method became**: `OKAY_DIRECT_SHOW=1` in the environment of the compiler prints each `@Direct` method
+  as rewritten, as javac prints a tree: the binds, the classes made of loops and joins (`$JoinN` with `$goN`,
+  `$nextN`, `$afterN`), the copies of the locals that change (`final var $12 = total;`). With Gradle the variable
+  is read by the compiler's process: set it where the daemon starts (`OKAY_DIRECT_SHOW=1 ./gradlew --no-daemon
+  compileJava`). `OKAY_DIRECT_TIME=1` prints what javac's look at the files took.
+- **A stack trace** names the lines written: what throws after a `$`, in a loop, in a branch, is at its own line
+  (`DirectTest.aStackTraceNamesTheLineWritten`). Its frames are the method's lambdas (`lambda$place$3`), the
+  methods of a loop's class (`Shop$1$Join12.$go7`), and between them the machine (`Fx$Machine.run`): each `$` is
+  a step of it, so a trace is short however long the loop ran.
+- **A breakpoint** on a line of the method stops there, each time it is run — after a `$`, on each way a handler
+  goes on with. Stepping over a `$` goes into the machine and its handlers: put the next breakpoint on the line
+  after it instead. A local the method changes is seen as written in the first part, and in what follows a `$` as
+  a copy of its own — its name is javac's, `$15` — beside the one in force.
+
 ## How it is made
 
 `direct/src/main/java/okay/tiny/direct/Plugin.java`, with `Typing.java` (javac's types) and `Shapes.java` (what a tree
