@@ -23,9 +23,10 @@ What can wait, or is not yet sure to be done. Promoted to `SPRINT.md` with its "
   that maps to an effect (as the JDK's do) does not: an interface for that mapping (`Monadic.effect()`).
 
 - **direct style's cost a turn** (DESIGN.md section 5): +31% a turn of a loop, +60% with a join, ×3.8 a method of
-  Optional. Where it goes: the two variables a copy of a local makes in each closure, `$next` when it only calls
-  `$go` after a step, `Do.bindIn` as a call more than `Comp.bind`; for Optional, an operation and a handler found
-  each `$`. Measure each away on `DirectBench` (`./gradlew :direct:jmh`), master and the change in turn.
+  Optional. `$next` and `Do.bindIn` are not it (`ShapeBench`, DESIGN.md section 4): the shape is — a lambda
+  holding the loop's object. What is left to try: a loop whose methods read none of the method's locals made of
+  static methods (a class with no outer instance); for Optional, a method of it that never goes on twice (no
+  choice, no loop) written as a chain of Optional.flatMap, where the stack is not at risk.
 
 - **a second error after a refusal** — where the plugin refuses a statement (a `$` after a call of the same
   statement, say), the statement is left half rewritten, and javac adds `cannot find symbol $9` at it. Leave a
