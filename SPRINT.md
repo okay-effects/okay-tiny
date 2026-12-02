@@ -65,3 +65,22 @@ written so that someone with no context can do it.
   - Done when: the numbers are in DESIGN.md section 5, and what is slow is in BACKLOG with its cause.
   - Done (2408ec8): `./gradlew :direct:jmh`. A loop with a `$` a turn 7.2 ns against 5.5 by hand; with a join 7.2
     against 4.4; a method of Optional 8.7 against 2.3. In DESIGN.md section 5; the causes in BACKLOG.
+
+- [~] **one-error** — a statement the plugin refuses is left as it was written, so the refusal is its only error.
+  - Why: today a refused statement is left half rewritten — its `$` already names — and javac adds `cannot find
+    symbol $9` at it, after the refusal.
+  - How: `Plugin.Rewrite.body(..)` keeps a copy of each statement with a `$` (`TreeCopier`) before `statement(..)`
+    rewrites it; a refusal (`null`) puts the copy back. `RefusedTest`: where a program is refused by the plugin
+    (`@Direct:`), no error but the plugin's.
+  - Done when: `RefusedTest` holds that for every negative program.
+
+- [ ] **monads by an adapter** — a monad of a library, which cannot `implements Monadic<A>` (Vavr's `Option`,
+  Reactor's `Mono`), in direct style by an adapter: `@Direct(by = VavrDo.class)`, the class with static `pure`,
+  `bind` and the `$` of that monad (typed: `static <A> A $(Option<A> o)`), statically imported.
+  - How: `Direct` gets `Class<?> by() default Void.class`; `Typing.monadOf` takes the protocol from it where it is
+    said; `Plugin.protocol(..)` calls its `pure` and `bind`; `isAsk` is any method named `$`, so the adapter's
+    overload is rewritten as Do's. A test with a monad of a "library" (a class that does not know Monadic).
+  - Done when: a test of such a monad passes, and a $ of a wrong type is javac's error at its line.
+
+- [ ] **the cost of direct style** — find where the +31% / +60% of a turn goes (DESIGN.md section 5) and take
+  away what can be: measure variants on `DirectBench`, master and the change in turn.
