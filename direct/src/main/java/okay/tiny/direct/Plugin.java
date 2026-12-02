@@ -484,8 +484,10 @@ public final class Plugin implements com.sun.source.util.Plugin {
         ListBuffer<JCTree> parts = new ListBuffer<>();
         parts.add(attempt.body);
         for (JCCatch caught : attempt.catchers) {
-          if (caught.param.vartype instanceof JCTypeUnion) {
-            return refuse(caught, "a catch of several types, in a try that has a $: a catch for each");
+          if (caught.param.vartype instanceof JCTypeUnion && typed(types.local(file, caught.param.pos),
+              caught.pos) == null) {
+            return refuse(caught, "a catch of several types whose common type cannot be written, in a try that"
+                + " has a $: a catch for each");
           }
           parts.add(caught.body);
         }
@@ -998,8 +1000,24 @@ public final class Plugin implements com.sun.source.util.Plugin {
       JCStatement chosen = make.Return(call(pos, "okay.tiny.direct.Do.rethrow", make.Ident(thrown)));
       for (JCCatch caught : catchers.reverse()) {
         make.at(caught.pos);
-        JCExpression is = make.TypeTest(make.Ident(thrown), make.BindingPattern(caught.param));
-        chosen = make.If(is, make.Block(0, block(caught.body.stats, unit)), chosen);
+        List<JCStatement> handler = caught.body.stats;
+        JCExpression is;
+        if (caught.param.vartype instanceof JCTypeUnion union) {
+          // catch (A | B e): t instanceof A || t instanceof B, and e the type both are, as javac said it
+          is = null;
+          for (JCExpression alternative : union.alternatives) {
+            JCExpression one = make.at(caught.pos).TypeTest(make.Ident(thrown), alternative);
+            is = is == null ? one : make.at(caught.pos).Binary(JCTree.Tag.OR, is, one);
+          }
+          JCExpression both = typed(types.local(file, caught.param.pos), caught.pos);
+          caught.param.vartype = both;
+          caught.param.init = make.at(caught.pos).TypeCast(new TreeCopier<Void>(make).copy(both),
+              make.Ident(thrown));
+          handler = handler.prepend(caught.param);
+        } else {
+          is = make.TypeTest(make.Ident(thrown), make.BindingPattern(caught.param));
+        }
+        chosen = make.If(is, make.Block(0, block(handler, unit)), chosen);
       }
       JCExpression any = make.at(pos).Select(name("java.lang.Throwable"), names._class);
       return call(pos + 1, "okay.tiny.Fx.catching", part, any,

@@ -222,6 +222,20 @@ class DirectTest {
     assertEquals(List.of("closed 0", "closed 1"), closed);
   }
 
+  Told<String, Final<Integer, String>> ofTwo(int n) {
+    return run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))
+        .handle(caughtOfTwo(n)));
+  }
+
+  @Test
+  void aCatchOfSeveralTypes() {
+    assertEquals(new Told<>(List.of(), new Final<>(3, "none")), ofTwo(0));
+    assertEquals(new Told<>(List.of("IllegalStateException: state 3"),
+        new Final<>(3, "IllegalStateException: state 3")), ofTwo(1));
+    assertEquals(new Told<>(List.of("ArithmeticException: sum 3"), new Final<>(3, "ArithmeticException: sum 3")),
+        ofTwo(2));
+  }
+
   @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),

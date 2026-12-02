@@ -234,7 +234,9 @@ final class Typing {
       }
 
       @Override public Void visitVariable(VariableTree variable, Void none) {
-        if (direct > 0) put(locals, file, (JCTree) variable, ((JCTree) variable).type);
+        Type type = ((JCTree) variable).type;
+        if (type instanceof Type.UnionClassType union) type = union.getLub();     // catch (A | B e): what e is
+        if (direct > 0) put(locals, file, (JCTree) variable, type);
         return super.visitVariable(variable, none);
       }
 

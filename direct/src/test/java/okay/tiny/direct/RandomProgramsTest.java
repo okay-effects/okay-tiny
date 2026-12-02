@@ -54,8 +54,8 @@ class RandomProgramsTest {
   record Break(C c) implements S {}                   // if (c) break;
   record Continue(C c) implements S {}                // if (c) continue;
   record Switch(E on, List<List<S>> cases) implements S {}
-  record Throw(C c, int k) implements S {}            // if (c) throw new IllegalStateException("e" + k);
-  record Try(List<S> body, int k, List<S> handler) implements S {}
+  record Throw(C c, int k, boolean arithmetic) implements S {}   // if (c) throw new IllegalStateException("ek");
+  record Try(List<S> body, int k, boolean both, List<S> handler) implements S {}   // catch (ISE [| AE] ek)
   record ReturnIf(C c, E e) implements S {}
 
   record Program(List<S> body, E result) {}
@@ -105,7 +105,7 @@ class RandomProgramsTest {
           case 0 -> new Put(expr(2, true));
           case 5 -> new Assign(random.nextInt(3), expr(2, true));
           case 1, 2 -> new Tell(expr(2, true));
-          case 3 -> new Throw(cond(1, true), ids++);
+          case 3 -> new Throw(cond(1, true), ids++, random.nextInt(3) == 0);
           default -> depth > 0 ? new If(cond(1, true), block(depth - 1, false, true), block(depth - 1, false, true))
               : new Tell(expr(1, true));
         };
@@ -124,14 +124,14 @@ class RandomProgramsTest {
           for (int i = 0; i < 3; i++) cases.add(block(depth - 1, false, false));
           yield new Switch(expr(1, true), cases);
         }
-        case 11 -> new Throw(cond(1, true), ids++);
+        case 11 -> new Throw(cond(1, true), ids++, random.nextInt(3) == 0);
         case 12 -> {
           // a catch that goes on gives a value to what the body changed: the rule of the plugin, and of the meaning
           List<S> body = block(depth - 1, false, true);
           List<S> handler = new ArrayList<>();
           for (int v : assigned(body)) handler.add(new Assign(v, new Lit(random.nextInt(9) - 4)));
           handler.addAll(block(depth - 1, false, true));
-          yield new Try(body, ids++, handler);
+          yield new Try(body, ids++, random.nextBoolean(), handler);
         }
         default -> new ReturnIf(cond(1, true), expr(1, true));
       };
@@ -214,12 +214,14 @@ class RandomProgramsTest {
         }
         out.append(in).append("}\n");
       }
-      case Throw t -> out.append(in).append("if ").append(java(t.c()))
-          .append(" throw new IllegalStateException(\"e").append(t.k()).append("\");\n");
+      case Throw t -> out.append(in).append("if ").append(java(t.c())).append(" throw new ")
+          .append(t.arithmetic() ? "ArithmeticException" : "IllegalStateException").append("(\"e").append(t.k())
+          .append("\");\n");
       case Try t -> {
         out.append(in).append("try {\n");
         java(t.body(), in + "  ", out);
-        out.append(in).append("} catch (IllegalStateException e").append(t.k()).append(") {\n");
+        out.append(in).append("} catch (IllegalStateException").append(t.both() ? " | ArithmeticException" : "")
+            .append(" e").append(t.k()).append(") {\n");
         out.append(in).append("  $(Log.emit.tell(\"c\" + e").append(t.k()).append(".getMessage()));\n");
         java(t.handler(), in + "  ", out);
         out.append(in).append("}\n");
@@ -334,11 +336,16 @@ class RandomProgramsTest {
         case Break b -> { if (test(b.c())) throw new Broke(); }
         case Continue c -> { if (test(c.c())) throw new Went(); }
         case Switch w -> run(w.cases().get(((eval(w.on()) % 3) + 3) % 3));
-        case Throw t -> { if (test(t.c())) throw new IllegalStateException("e" + t.k()); }
+        case Throw t -> {
+          if (test(t.c())) {
+            throw t.arithmetic() ? new ArithmeticException("e" + t.k()) : new IllegalStateException("e" + t.k());
+          }
+        }
         case Try t -> {
           try {
             run(t.body());
-          } catch (IllegalStateException e) {
+          } catch (IllegalStateException | ArithmeticException e) {
+            if (e instanceof ArithmeticException && !t.both()) throw e;
             log.add("c" + e.getMessage());
             run(t.handler());
           }
@@ -357,8 +364,8 @@ class RandomProgramsTest {
           value = returned.value;
         }
         return new Way(state + " " + log + " " + value, null);
-      } catch (IllegalStateException thrown) {
-        return new Way(null, thrown.getMessage());
+      } catch (IllegalStateException | ArithmeticException thrown) {
+        return new Way(null, thrown.getClass().getSimpleName() + " " + thrown.getMessage());
       }
     }
   }
@@ -427,8 +434,7 @@ class RandomProgramsTest {
         try {
           got = gave(run.invoke(null, i));
         } catch (InvocationTargetException thrown) {
-          got = thrown.getCause() instanceof IllegalStateException e ? "threw " + e.getMessage()
-              : "threw " + thrown.getCause();
+          got = threw(thrown.getCause());
         }
         if (!meant.get(i).equals(got)) {
           Program small = shrink(programs.get(i), p -> !meaning(p).equals(running(p)));
@@ -478,8 +484,7 @@ class RandomProgramsTest {
         try {
           return gave(loader.loadClass("fuzz.Programs").getMethod("run", int.class).invoke(null, 0));
         } catch (InvocationTargetException thrown) {
-          return thrown.getCause() instanceof IllegalStateException e ? "threw " + e.getMessage()
-              : "threw " + thrown.getCause();
+          return threw(thrown.getCause());
         }
       }
     } catch (Exception e) {
@@ -576,10 +581,10 @@ class RandomProgramsTest {
           }
         }
       }
-      case Throw t -> { if (!t.c().equals(TRUE)) out.add(new Throw(TRUE, t.k())); }
+      case Throw t -> { if (!t.c().equals(TRUE)) out.add(new Throw(TRUE, t.k(), t.arithmetic())); }
       case Try t -> {
-        for (List<S> body : less(t.body())) out.add(new Try(body, t.k(), t.handler()));
-        for (List<S> handler : less(t.handler())) out.add(new Try(t.body(), t.k(), handler));
+        for (List<S> body : less(t.body())) out.add(new Try(body, t.k(), t.both(), t.handler()));
+        for (List<S> handler : less(t.handler())) out.add(new Try(t.body(), t.k(), t.both(), handler));
       }
       case ReturnIf r -> {
         if (!r.c().equals(TRUE)) out.add(new ReturnIf(TRUE, r.e()));
@@ -632,6 +637,10 @@ class RandomProgramsTest {
     String said = new String(javac.getInputStream().readAllBytes());
     boolean ended = javac.waitFor(5, TimeUnit.MINUTES);
     return ended && javac.exitValue() == 0 ? null : said.length() > 4000 ? said.substring(0, 4000) : said;
+  }
+
+  static String threw(Throwable thrown) {
+    return "threw " + thrown.getClass().getSimpleName() + " " + thrown.getMessage();
   }
 
   @SuppressWarnings("unchecked")

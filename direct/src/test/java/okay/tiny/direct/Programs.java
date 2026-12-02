@@ -330,6 +330,21 @@ final class Programs {
     return pure(got + " " + said);
   }
 
+  /** A catch of several types: e is what both are. */
+  @Direct
+  static <R extends Count & Log> Comp<String, R> caughtOfTwo(int n) {
+    String said = "none";
+    try {
+      int got = $(Count.state.get());
+      if (n == 1) throw new IllegalStateException("state " + got);
+      if (n == 2) throw new ArithmeticException("sum " + got);
+    } catch (IllegalStateException | ArithmeticException e) {
+      said = e.getClass().getSimpleName() + ": " + e.getMessage();
+      $(Log.emit.tell(said));
+    }
+    return pure(said);
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {
