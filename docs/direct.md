@@ -180,11 +180,27 @@ And javac's own, of what was written:
 ## Using it
 
 The plugin works on javac's own trees, which `jdk.compiler` does not export. So javac is run in a process of its
-own with four packages opened — once, in the build.
+own with four packages opened — once, in the build. With Gradle, a plugin says all of it:
 
 ```kotlin
-repositories { maven("https://okay-effects.github.io/okay-tiny/maven") }
+// settings.gradle.kts
+pluginManagement {
+    repositories { maven("https://okay-effects.github.io/okay-tiny/maven"); gradlePluginPortal() }
+}
 
+// build.gradle.kts
+plugins {
+    java
+    id("io.github.okay-effects.direct") version "0.1.0"   // okay-tiny-direct and okay-tiny, and javac with the plugin
+}
+repositories { maven("https://okay-effects.github.io/okay-tiny/maven"); mavenCentral() }
+```
+
+It adds the library to `implementation` and to the processor paths, and to every `JavaCompile`:
+`-Xplugin:OkayDirect`, a javac of its own, and the four packages opened (`gradle-plugin/`, tested by a build of its
+own, `DirectPluginTest`). By hand, the same is:
+
+```kotlin
 dependencies {
     implementation("io.github.okay-effects:okay-tiny-direct:0.1.0")          // brings okay-tiny
     annotationProcessor("io.github.okay-effects:okay-tiny-direct:0.1.0")     // where javac finds the plugin
@@ -197,6 +213,25 @@ tasks.withType<JavaCompile>().configureEach {
         "--add-exports=jdk.compiler/com.sun.tools.javac.$it=ALL-UNNAMED"
     }
 }
+```
+
+With Maven, `okay-tiny-direct` a dependency (javac finds the plugin on the class path), and:
+
+```xml
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-compiler-plugin</artifactId>
+  <configuration>
+    <fork>true</fork>
+    <compilerArgs>
+      <arg>-Xplugin:OkayDirect</arg>
+      <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED</arg>
+      <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
+      <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED</arg>
+      <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED</arg>
+    </compilerArgs>
+  </configuration>
+</plugin>
 ```
 
 ```java

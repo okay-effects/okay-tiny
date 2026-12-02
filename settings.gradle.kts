@@ -13,3 +13,6 @@ include("spring")
 // optional sugar: an annotation processor that generates, for an effect marked @Effect, a function for each
 // operation and its port as a plain interface (docs/sugar.md). The library knows nothing of it
 include("sugar")
+
+// plugins { id("io.github.okay-effects.direct") }: a Java build compiles @Direct methods with the plugin of direct/
+include("gradle-plugin")
