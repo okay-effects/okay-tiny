@@ -1,6 +1,12 @@
 package okay.tiny.direct;
 
+import java.util.AbstractList;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import okay.tiny.Fx.Comp;
 
 /** What a {@link Direct} method is written with, and what is said in what it is rewritten into. */
@@ -14,6 +20,42 @@ public final class Do {
   public static <A, R> A $(Comp<A, R> program) {
     throw new IllegalStateException(
         "$ was called: its method was compiled without -Xplugin:OkayDirect, or is not @Direct");
+  }
+
+  /**
+   * $, told the row of its method: what the plugin's own look at the method, before the rewrite, sees in place of
+   * each $ of the method's body — so the types it finds there are of that row, as they will be after the rewrite.
+   * Not to be written.
+   */
+  public static <A, R> A $(Row<R> row, Comp<A, ? super R> program) {
+    throw new IllegalStateException("$ was called: its method was compiled without -Xplugin:OkayDirect");
+  }
+
+  /**
+   * The items of a for-each with a $, as a list it goes through by index: an Iterable copied once, when the loop
+   * begins; an array as it is, read at each turn, as Java reads one.
+   */
+  public static <T> List<T> items(Iterable<T> items) {
+    ArrayList<T> all = items instanceof Collection<T> known ? new ArrayList<>(known) : new ArrayList<>();
+    if (!(items instanceof Collection)) items.forEach(all::add);
+    return all;
+  }
+
+  public static <T> List<T> items(T[] items) { return Arrays.asList(items); }
+  public static List<Integer> items(int[] items) { return of(items.length, i -> items[i]); }
+  public static List<Long> items(long[] items) { return of(items.length, i -> items[i]); }
+  public static List<Double> items(double[] items) { return of(items.length, i -> items[i]); }
+  public static List<Float> items(float[] items) { return of(items.length, i -> items[i]); }
+  public static List<Short> items(short[] items) { return of(items.length, i -> items[i]); }
+  public static List<Byte> items(byte[] items) { return of(items.length, i -> items[i]); }
+  public static List<Character> items(char[] items) { return of(items.length, i -> items[i]); }
+  public static List<Boolean> items(boolean[] items) { return of(items.length, i -> items[i]); }
+
+  private static <T> List<T> of(int size, IntFunction<T> at) {
+    return new AbstractList<>() {
+      @Override public T get(int index) { return at.apply(index); }
+      @Override public int size() { return size; }
+    };
   }
 
   /** A row, as a type alone: no value is of it. The plugin gives a method's to every bind of that method. */

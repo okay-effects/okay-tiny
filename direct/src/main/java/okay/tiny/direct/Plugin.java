@@ -328,11 +328,16 @@ public final class Plugin implements com.sun.source.util.Plugin {
           bound.addAll(state);
           state = sorted(bound);
         }
-        // What follows the if is a method of its own, of what changes, and each branch that does not end the method
-        // ends by calling it — so it is not there twice, a name a branch declares is not in force in it, and it is
-        // given what the branch made of the variables that change.
+        // What follows the if goes on from one branch alone — the other ends the method, as a guard does: it is put
+        // at that branch's end, where a name of the branch is not one that follows.
+        // From both: it is a method of its own, of what changes, and each branch ends by calling it — so it is not
+        // there twice, a name a branch declares is not in force in it, and it is given what the branch made of the
+        // variables that change.
         ListBuffer<JCStatement> out = new ListBuffer<>();
-        if (completes(yes) || completes(no)) {
+        if (completes(yes) != completes(no) && meets(completes(yes) ? yes : no, rest) == null) {
+          if (completes(yes)) yes = yes.appendList(rest);
+          else no = no.appendList(rest);
+        } else if (completes(yes) || completes(no)) {
           Name after = names.fromString("$after" + ++fresh);
           List<JCStatement> follows = within(statement, state, () -> block(outer(rest, statement), unit));
           Name join = join(statement, List.of(method(statement, after, state, follows)), out);
@@ -432,7 +437,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
      * through Do.bindIn, told it: so what javac refuses of a program is said at its $, and javac does not infer the
      * row of each bind from the binds around it — a search that, for binds one in another, grows fast with the depth
      * (the test programs, written with Comp.bind alone, did not compile in ten minutes). Where the type of the value
-     * is known (Typing), in a body that gives its own program, every type is said — Do.<X, B, R>bindIn(row, first, (X x) -> ..) — and javac infers none of it.
+     * is known (Typing), in a body that gives its own program, every type is said —
+     * Do.<X, B, R>bindIn(row, first, (X x) -> ..) — and javac infers none of it.
      */
     private JCExpression bind(JCStatement at, int pos, int lambdaPos, JCExpression first, JCVariableDecl as,
                               List<JCStatement> then) {
@@ -709,30 +715,18 @@ public final class Plugin implements com.sun.source.util.Plugin {
     }
 
     /**
-     * A for-each: a loop over a copy of the items, by their index — a rest gone on with twice goes on from where it
-     * was, each time, not from where an iterator shared by both has got to.
+     * A for-each: `final var all = Do.items(items);` and a loop over it by index — an array as it is, an Iterable
+     * copied once: a rest gone on with twice goes on from where it was, each time, not from where an iterator shared
+     * by both has got to. The item is declared as written, given all.get(index).
      */
     private List<JCStatement> each(JCEnhancedForLoop loop, List<JCStatement> rest, boolean unit, Name named) {
       JCVariableDecl item = loop.var;
-      JCExpression written = item.vartype == null || item.declaredUsingVar()
-          ? typed(types.local(file, item.pos), item.pos) : item.vartype;
-      if (written == null) return refuse(loop, "the type of " + item.name + ", of a for-each with a $, cannot be"
-          + " written: write it");
-      JCExpression element = written instanceof JCPrimitiveTypeTree primitive
-          ? name("java.lang." + box(primitive.typetag)) : new TreeCopier<Void>(make).copy(written);
-      Name all = fresh(), index = fresh(), one = fresh();
+      Name all = fresh(), index = fresh();
       changing.add(index);
       counters.add(index);
       make.at(loop.pos);
-      JCExpression list = make.TypeApply(name("java.util.List"), List.of(element));
-      JCExpression made = make.NewClass(null, List.nil(),
-          make.TypeApply(name("java.util.ArrayList"), List.nil()), List.nil(), null);
-      JCStatement copy = make.ForeachLoop(make.VarDef(make.Modifiers(0), one,
-              new TreeCopier<Void>(make).copy(element), null), loop.expr,
-          make.Exec(make.Apply(List.nil(), make.Select(make.Ident(all), names.fromString("add")),
-              List.of(make.Ident(one)))));
       List<JCStatement> init = List.of(
-          make.VarDef(make.Modifiers(Flags.FINAL), all, list, made), copy,
+          make.VarDef(make.Modifiers(Flags.FINAL), all, null, call(loop.pos, "okay.tiny.direct.Do.items", loop.expr)),
           make.VarDef(make.Modifiers(0), index, make.TypeIdent(TypeTag.INT), make.Literal(TypeTag.INT, 0)));
       JCExpression cond = make.Binary(JCTree.Tag.LT, make.Ident(index),
           make.Apply(List.nil(), make.Select(make.Ident(all), names.fromString("size")), List.nil()));
@@ -851,20 +845,6 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     private JCVariableDecl implicit(Name name) {
       return make.VarDef(make.Modifiers(Flags.PARAMETER), name, null, null);
-    }
-
-    private static String box(TypeTag primitive) {
-      return switch (primitive) {
-        case INT -> "Integer";
-        case CHAR -> "Character";
-        case BOOLEAN -> "Boolean";
-        case LONG -> "Long";
-        case DOUBLE -> "Double";
-        case FLOAT -> "Float";
-        case SHORT -> "Short";
-        case BYTE -> "Byte";
-        default -> throw new IllegalArgumentException(primitive.toString());
-      };
     }
 
     // ---- expressions: every $ of a statement is run first, in the order written, and then the statement
@@ -1056,28 +1036,21 @@ public final class Plugin implements com.sun.source.util.Plugin {
     }
 
     /**
-     * What a lambda gives, as a type its methods can say. Typing saw the source before the rewrite, where $ binds no
-     * row: so a lambda in a $ seems to give `Comp<A, ? super Object>`. A row so seen is the method's own; a value
-     * that is a wildcard is its bound, or Object. Not a Comp of two: none.
+     * What a lambda gives, as a type its methods can say: the type javac gives it, a wildcard said by its bound —
+     * `Comp<S, ? super R>`, of a lambda given to fold, is Comp<S, R>; a value that is `?` is Object. A row that is
+     * `?`, or not a Comp of two: none.
      */
     private JCExpression gives(JCExpression seen) {
       if (!(seen instanceof JCTypeApply comp) || comp.arguments.size() != 2) return null;
-      JCExpression value = bound(comp.arguments.head);
-      JCExpression rowOf = bound(comp.arguments.last());
-      if (rowOf == null || com.sun.tools.javac.tree.TreeInfo.name(rowOf) == names.fromString("Object")) {
-        rowOf = method.restype instanceof JCTypeApply own && own.arguments.size() == 2
-            ? new TreeCopier<Void>(make).copy(own.arguments.last()) : null;
+      JCExpression value = comp.arguments.head, rowOf = comp.arguments.last();
+      if (value instanceof JCWildcard wildcard) {
+        value = wildcard.kind.kind == com.sun.tools.javac.code.BoundKind.EXTENDS ? (JCExpression) wildcard.inner
+            : name("java.lang.Object");
       }
+      if (rowOf instanceof JCWildcard wildcard) rowOf = (JCExpression) wildcard.inner;     // null for `?`
       if (rowOf == null) return null;
-      if (value == null) value = name("java.lang.Object");
       make.at(seen.pos);
       return make.TypeApply(comp.clazz, List.of(placed(value, seen.pos), placed(rowOf, seen.pos)));
-    }
-
-    /** A type, or the bound of a wildcard; none for `?` or `? super T`. */
-    private static JCExpression bound(JCExpression type) {
-      if (!(type instanceof JCWildcard wildcard)) return type;
-      return wildcard.kind.kind == com.sun.tools.javac.code.BoundKind.EXTENDS ? (JCExpression) wildcard.inner : null;
     }
 
     private void lambda(JCLambda lambda) {

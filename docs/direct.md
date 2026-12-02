@@ -53,15 +53,15 @@ other program.
 | `T x = $(p); rest` | `bind(p, (T x) -> { rest })` |
 | `$(p); rest` | `bind(p, ignored -> { rest })` |
 | `f($(p), $(q))` in any statement | `bind(p, a -> bind(q, b -> { .. f(a, b) .. }))`: every `$` of a statement first, in the order written |
-| `if (c) { .. $ .. } else { .. } rest` | `rest` a method of the variables that change, which each branch that goes on calls at its end |
-| `for (T x : items) { .. $ .. } rest` | a loop as `while`, over a copy of the items by index |
+| `if (c) { .. $ .. } else { .. } rest` | where one branch alone goes on (the other ends the method, as a guard does), `rest` at its end; else `rest` a method of the variables that change, which each branch calls at its end |
+| `for (T x : items) { .. $ .. } rest` | `final var all = Do.items(items);` and a loop as `while` over it by index, `T x = all.get(i)` |
 | `while (c) { .. $ .. } rest`, `do`, `for (init; c; step)` | a class made in the method, of four methods, each of the variables that change: `go` (the condition, the body), `next` (the step), `later` (`defer(() -> go(..))`: a turn takes no stack), `after` (`rest`); a `break` is `return after(..)`, a `continue` `return next(..)` |
 | `switch (s) { case .. -> { .. $ .. } }`, rules or cases | each case a branch, as in an `if`; what follows the `switch` a method of what changes, which a `break` and the end of a case call; a `default` that calls it is added where there is none |
 | a variable that changes, used after a `$` | each function made gets a copy of its own: `final T copy = x;` before it, `T x2 = copy;` at its start, and `x` named `x2` in it — so a rest gone on with twice runs each time with its own |
 | `try { .. $ .. } finally { f } rest` | `bind(ensuring(.., () -> { f }), ignored -> { rest })` |
 | the whole body | `return defer(() -> { .. });` |
 | a lambda with a `$`: `item -> { .. $ .. return pure(x); }`, or `item -> pure($(p))` | a body of its own, rewritten as a method's, the innermost first: `item -> { return defer(() -> { .. }); }` — a program, so the lambda gives one; the scope of each `$` is the lambda |
-| a lambda with a `$` that has a loop, a `switch` or an `if` | its methods give what the lambda gives, as javac saw it before the rewrite (`Comp<Integer, R>`); a row seen there as `Object` — the lambda is inside a `$`, which binds no row — is the method's |
+| a lambda with a `$` that has a loop, a `switch` or an `if` | its methods give what the lambda gives, as javac saw it before the rewrite (`Comp<Integer, R>`, a wildcard said by its bound) |
 
 A statement with no `$` in it is left as it is — a loop, a `switch`, a `return` inside an `if`.
 
@@ -100,16 +100,18 @@ And javac's own, of what was written:
   and then `a()`: put what must come first in a statement of its own. A call, a `new`, an assignment or a read
   of a field written before a `$` in its statement is refused for that (`total + $(bump())`: the field would be
   read after `bump()` has run).
-- **A for-each with a `$` takes its items once, when it begins**, as a list it goes through by index — so a rest
-  gone on with twice goes on from its own place. Unlike Java's: an element of the array or the list changed in the
-  body is not seen by the loop, and an `Iterable` is read to its end before the first turn (one that never ends,
-  never ends here).
+- **A for-each with a `$` goes through its items by index** — so a rest gone on with twice goes on from its own
+  place. An array is read as Java reads it, an element at each turn. An `Iterable` is copied once, when the loop
+  begins: unlike Java's, an element of the list changed in the body is not seen by the loop, and an `Iterable` is
+  read to its end before the first turn (one that never ends, never ends here).
 - **An editor without the plugin** sees `$` as an ordinary method and the code as ordinary Java, and is content.
 - **A bare block `{ .. }` with a `$`** is rewritten as if its braces were not there. So a name the block
   declares would, in what follows it, be the block's — not the field or the other variable of that name. The
   plugin refuses that at the block, and says which name: give one of the two another.
-- **After an `if` with a `$`** what follows is written once, as a method the branches that go on call: a name a
-  branch declares is its own, as in Java, and many such `if`s one after another cost no more than they are.
+- **After an `if` with a `$`** what follows is written once: at the end of the branch that goes on, where the
+  other ends the method (`if (bad) { $(..); return ..; }`); else as a method the branches call. A name a branch
+  declares is its own, as in Java — a branch that declares one that follows is given the method — and many such
+  `if`s one after another cost no more than they are.
 - **Variables change as in Java**, across a `$`, in a loop, in a branch: each function made of what follows a
   `$` begins with copies of its own of those it changes, and a loop or a join takes them as parameters. So a
   handler that goes on with a rest twice — inside a loop too — gives each way its own (`DirectTest.everyWayThroughALoop`).
@@ -156,9 +158,10 @@ as `-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED` (`code`, `
 
 `direct/src/main/java/okay/tiny/direct/Plugin.java`, and `Typing.java` beside it. When every file is parsed, and
 before they are entered, the files are compiled once more in a javac task of their own, as written — there `$` is
-the ordinary method `Do.$` — and the classes with a `@Direct` method are attributed: so the plugin knows the type
-of each local, of the value of each `$`, of what each lambda gives, and which names read a field. Both tasks read
-the same text, so a type is found by its file and its place in it. Then the body of each `@Direct` method is
+the ordinary method `Do.$`, each of a method's own body told the method's row (`$($row, program)`, so a lambda in
+it is seen to give a program of that row, as after the rewrite) — and the classes with a `@Direct` method are
+attributed: so the plugin knows the type of each local, of the value of each `$`, of what each lambda gives, and
+which names read a field. Both tasks read the same text, so a type is found by its file and its place in it. Then the body of each `@Direct` method is
 walked statement by statement; at the first statement with a `$`, what follows becomes the body of the function
 given to `bind`, with the types said, and so on inward. javac then attributes what it would have attributed had
 the chain been written by hand, every type in it — which is why the row and the error messages are javac's, and

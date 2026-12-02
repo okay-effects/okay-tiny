@@ -230,6 +230,30 @@ final class Programs {
     return pure(score);
   }
 
+  /**
+   * Guards: an if whose other branch ends the method. What follows goes on from one branch, and is put there — unless
+   * that branch declares a name what follows declares too.
+   */
+  @Direct
+  static <R extends Log> Comp<Integer, R> guarded(int n) {
+    int total = n;
+    if (n < 0) {
+      $(Log.emit.tell("negative"));
+      return pure(0);
+    }
+    total *= 2;
+    if (n > 10) {
+      String said = "big";
+      $(Log.emit.tell(said));
+      total += 1;
+    } else {
+      return pure(total);
+    }
+    String said = "after";
+    $(Log.emit.tell(said));
+    return pure(total);
+  }
+
   /** Every way through a loop: a handler goes on twice from inside it, each way with its own variables. */
   @Direct
   static <R extends Choice> Comp<String, R> walks(int steps) {
@@ -458,6 +482,18 @@ final class Programs {
       log.add("closing with " + x);
     }
     return Count.state.get();
+  }
+
+  /** A for-each with var over an array of objects, that changes what was declared before it. */
+  @Direct
+  static <R extends Count> Comp<String, R> overWords(String[] words) {
+    String said = "";
+    for (var word : words) {
+      int n = $(Count.state.get());
+      $(Count.state.put(n + word.length()));
+      said += word.charAt(0);
+    }
+    return pure(said);
   }
 
   /** A pattern's variable the if leaves in scope after it; a switch whose cases all return, ending a branch. */

@@ -162,6 +162,17 @@ class DirectTest {
     assertEquals(new Told<>(List.of("other", "five"), -5), chose(5));
   }
 
+  Told<String, Integer> guard(int n) {
+    return run(Fx.<Told<String, Integer>>top().handler(Log.emit.told()).handle(guarded(n)));
+  }
+
+  @Test
+  void guards() {
+    assertEquals(new Told<>(List.of("negative"), 0), guard(-1));
+    assertEquals(new Told<>(List.of(), 6), guard(3));
+    assertEquals(new Told<>(List.of("big", "after"), 23), guard(11));
+  }
+
   /** A loop's rest gone on with twice: each way has its own path and its own count. */
   @Test
   void everyWayThroughALoop() {
@@ -229,6 +240,7 @@ class DirectTest {
     var log = new ArrayList<String>();
     assertEquals(new Final<>(11, 11), fromState(0, overAnArray(new int[] {1, 2, 3}, log)));
     assertEquals(List.of("closing with 5"), log);
+    assertEquals(new Final<>(10, "abc"), fromState(1, overWords(new String[] {"ab", "bcd", "cdef"})));
     assertEquals(new Final<>(5, "odd hello"), fromState(0, patterned("hello")));
     assertEquals(new Final<>(0, "short hi"), fromState(0, patterned("hi")));
     assertEquals(new Final<>(-1, "not a string"), fromState(0, patterned(7)));

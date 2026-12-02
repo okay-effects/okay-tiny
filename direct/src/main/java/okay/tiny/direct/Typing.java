@@ -18,7 +18,12 @@ import com.sun.tools.javac.code.Symbol;
 import com.sun.tools.javac.code.Type;
 import com.sun.tools.javac.code.TypeTag;
 import com.sun.tools.javac.code.Types;
+import com.sun.tools.javac.code.Flags;
 import com.sun.tools.javac.tree.JCTree;
+import com.sun.tools.javac.tree.TreeCopier;
+import com.sun.tools.javac.tree.TreeMaker;
+import com.sun.tools.javac.util.Name;
+import com.sun.tools.javac.util.Names;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -68,6 +73,8 @@ final class Typing {
       JavacTaskImpl task = (JavacTaskImpl) javac.getTask(null, manager, diagnostic -> {},
           List.of("-proc:none", "-XDshould-stop.ifError=FLOW"), null, files);
       Iterable<? extends CompilationUnitTree> units = task.parse();
+      com.sun.tools.javac.util.Context context = ((BasicJavacTask) task).getContext();
+      for (CompilationUnitTree unit : units) rowed((JCTree.JCCompilationUnit) unit, context);
       List<Element> direct = new ArrayList<>();
       for (Element element : task.enter()) {
         if (element instanceof TypeElement type && hasDirect(task, type)) direct.add(element);
@@ -82,6 +89,44 @@ final class Typing {
       return NONE;                                 // the plugin goes on with no types, as it did before
     }
     return typing;
+  }
+
+  /**
+   * Each $ of a @Direct method's own body — not of a lambda in it — told the method's row, as the plugin's rewrite
+   * tells it: `$($row, program)`, `final Do.Row<R> $row = null;` first in the body. So a lambda given to a call in
+   * a $ (`$(fold(items, 0, (sum, item) -> ..))`) is seen to give a program of that row, as it will after the rewrite.
+   */
+  private static void rowed(JCTree.JCCompilationUnit unit, com.sun.tools.javac.util.Context context) {
+    TreeMaker make = TreeMaker.instance(context);
+    Names names = Names.instance(context);
+    new com.sun.tools.javac.tree.TreeScanner() {
+      @Override public void visitMethodDef(JCTree.JCMethodDecl method) {
+        super.visitMethodDef(method);
+        if (method.body == null || !Plugin.isDirect(method.mods.annotations)
+            || !(method.restype instanceof JCTree.JCTypeApply gives) || gives.arguments.size() != 2) {
+          return;
+        }
+        Name row = names.fromString("$row");
+        new com.sun.tools.javac.tree.TreeScanner() {
+          @Override public void visitApply(JCTree.JCMethodInvocation call) {
+            super.visitApply(call);
+            if (Plugin.isAsk(call) && call.args.size() == 1) {
+              call.args = call.args.prepend(make.at(call.pos).Ident(row));
+            }
+          }
+          @Override public void visitLambda(JCTree.JCLambda lambda) {}
+          @Override public void visitClassDef(JCTree.JCClassDecl inner) {}
+        }.scan(method.body);
+        make.at(method.body.pos);
+        JCTree.JCExpression type = make.TypeApply(
+            make.Select(make.Select(make.Select(make.Select(make.Ident(names.fromString("okay")),
+                names.fromString("tiny")), names.fromString("direct")), names.fromString("Do")),
+                names.fromString("Row")),
+            com.sun.tools.javac.util.List.of(new TreeCopier<Void>(make).copy(gives.arguments.last())));
+        method.body.stats = method.body.stats.prepend(make.VarDef(make.Modifiers(Flags.FINAL), row, type,
+            make.Literal(TypeTag.BOT, null)));
+      }
+    }.scan(unit);
   }
 
   private static boolean hasDirect(JavacTask task, TypeElement type) {
@@ -135,8 +180,8 @@ final class Typing {
       }
 
       @Override public Void visitMethodInvocation(MethodInvocationTree call, Void none) {
-        if (direct > 0 && call.getArguments().size() == 1 && Plugin.isAsk((JCTree.JCMethodInvocation) call)) {
-          Type program = ((JCTree) call.getArguments().get(0)).type;
+        if (direct > 0 && Plugin.isAsk((JCTree.JCMethodInvocation) call)) {
+          Type program = ((JCTree.JCMethodInvocation) call).args.last().type;
           if (program instanceof Type.ClassType comp && comp.getTypeArguments().size() == 2) {
             put(values, file, (JCTree) call, comp.getTypeArguments().head);
           }
