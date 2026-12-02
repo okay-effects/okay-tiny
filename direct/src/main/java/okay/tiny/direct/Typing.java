@@ -57,7 +57,6 @@ final class Typing {
   private final Map<At, String> lambdas = new HashMap<>();    // what a lambda gives, by its place
   private final Set<At> fields = new HashSet<>();             // the names that read a field that may change
 
-  static final Typing NONE = new Typing();
 
   String value(String file, int pos) { return values.get(new At(file, pos)); }
   String local(String file, int pos) { return locals.get(new At(file, pos)); }
@@ -86,7 +85,7 @@ final class Typing {
       for (CompilationUnitTree unit : units) typing.read(unit, types);
     } catch (RuntimeException | Error failed) {
       if (System.getenv("OKAY_DIRECT_SHOW") != null) failed.printStackTrace();
-      return NONE;                                 // the plugin goes on with no types, as it did before
+      throw new IllegalStateException("javac's own look at the files failed: " + failed, failed);
     }
     return typing;
   }

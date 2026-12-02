@@ -104,7 +104,19 @@ public final class Plugin implements com.sun.source.util.Plugin {
           any |= hasDirect(unit);
         }
         if (!any) return;
-        Typing typing = Typing.of(files, context.get(javax.tools.JavaFileManager.class));
+        Typing typing;
+        try {
+          typing = Typing.of(files, context.get(javax.tools.JavaFileManager.class));
+        } catch (IllegalStateException failed) {      // no types: nothing is rewritten, and that is said once
+          for (JCCompilationUnit unit : units) {
+            if (hasDirect(unit)) {
+              Trees.instance(task).printMessage(Diagnostic.Kind.ERROR, "@Direct: the types of the methods could not"
+                  + " be known, so none is rewritten (" + failed.getMessage() + ")", unit, unit);
+              return;
+            }
+          }
+          return;
+        }
         for (JCCompilationUnit unit : units) rewrite(unit, typing);
       }
 
@@ -563,14 +575,21 @@ public final class Plugin implements com.sun.source.util.Plugin {
       if (free.isEmpty()) return lambda(pos, parameters, body);
       Map<Name, Name> own = new HashMap<>();
       ListBuffer<JCStatement> start = new ListBuffer<>();
+      Set<Name> assignedHere = assigned(body);
       for (Name local : sorted(free)) {
         // Declared as var: javac gives each the type of what it is initialised with, the local's own — so a local
-        // declared with var, or two locals of one name and other types, need no type said here.
-        Name copy = fresh(), mine = fresh();
+        // declared with var, or two locals of one name and other types, need no type said here. One the function
+        // only reads is read from the copy; one it changes is a variable of its own, of the copy.
+        Name copy = fresh();
         make.at(at.pos);
         pending.add(make.VarDef(make.Modifiers(Flags.FINAL), copy, null, make.Ident(local)));
-        start.add(make.VarDef(make.Modifiers(0), mine, null, make.Ident(copy)));
-        own.put(local, mine);
+        if (assignedHere.contains(local)) {
+          Name mine = fresh();
+          start.add(make.VarDef(make.Modifiers(0), mine, null, make.Ident(copy)));
+          own.put(local, mine);
+        } else {
+          own.put(local, copy);
+        }
       }
       rename(body, own);
       return lambda(pos, parameters, start.toList().appendList(body));
