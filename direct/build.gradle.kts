@@ -110,3 +110,33 @@ publishing {
         }
     }
 }
+
+// ./gradlew :direct:jmh [-Pbench=DirectBench.loop]: direct style against the same programs by hand (src/jmh), its
+// methods rewritten by the plugin as a build's are
+val jmh: SourceSet by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+
+dependencies {
+    "jmhImplementation"(project(":"))
+    "jmhImplementation"("org.openjdk.jmh:jmh-core:1.37")
+    "jmhAnnotationProcessor"("org.openjdk.jmh:jmh-generator-annprocess:1.37")
+    "jmhAnnotationProcessor"(sourceSets.main.get().output)
+    "jmhAnnotationProcessor"(project(":"))
+}
+
+tasks.named<JavaCompile>("compileJmhJava") {
+    options.compilerArgs.add("-Xplugin:OkayDirect")
+    options.isFork = true
+    options.forkOptions.jvmArgs = (options.forkOptions.jvmArgs ?: emptyList()) + javacTrees
+}
+
+tasks.register<JavaExec>("jmh") {
+    group = "verification"
+    description = "Runs the JMH benchmarks of direct style: ns a turn."
+    classpath = jmh.runtimeClasspath
+    mainClass = "org.openjdk.jmh.Main"
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    args((findProperty("bench") as String?) ?: "DirectBench")
+}
