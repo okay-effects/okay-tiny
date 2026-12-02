@@ -97,12 +97,16 @@ written so that someone with no context can do it.
     '*Random*' -PfuzzSeed=${{ github.run_number }}`; the test's failure names its seed (add it to the message).
   - Done when: the workflow is on master and a run passes.
 
-- [ ] **optional-chain** — a method of Optional (List, CompletableFuture) with no loop is a chain of the monad's own
+- [x] **optional-chain** — a method of Optional (List, CompletableFuture) with no loop is a chain of the monad's own
   flatMap, not a program of its effect run by a handler (×3.8 a `$`, DESIGN.md section 5): no stack is at risk
   without a loop. Measure on `DirectBench` (`optionalDirect` with no loop, against `Optional.flatMap` by hand).
+  - Not done, on looking: a present Optional's `$` is `pure`, no handler — the cost is the machine's; a method with
+    no loop is a few `$`, and the ×3.8 is a loop's, where a strict chain grows the stack (DESIGN.md section 4).
 
-- [ ] **static-loops** — a loop whose methods read none of the method's locals (but those they are given) made of
+- [x] **static-loops** — a loop whose methods read none of the method's locals (but those they are given) made of
   static methods: no object of the loop held by each lambda (`ShapeBench`). Measure, keep only if it shows.
+  - Measured, not kept: 7% (`ShapeBench.staticOnes`), for parameters of every local read, the row's bounds said
+    anew, and a way back (DESIGN.md section 4).
 
 - [ ] **monadic-effect** — a monad of one's own maps itself to an effect (`Monadic.effect()`, as Optional is Maybe),
   so it goes anywhere in a stack and a long loop of `$` takes no stack.

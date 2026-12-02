@@ -90,6 +90,34 @@ public class ShapeBench {
     });
   }
 
+  /** Its methods static, generic in the row: a lambda holds no object of the loop, and no row. */
+  static <R extends Price> Comp<Long, R> staticMethods() {
+    return Fx.<Long, R>defer(() -> {
+      final class Join {
+        static <Q extends Price> Comp<Long, Q> go(int i, long total) {
+          if (!(i < N)) return after(total);
+          final int ci = i;
+          final long ct = total;
+          return Do.<Long, Long, Q>bindIn(null, DirectBench.<Q>price(i), (Long v) -> {
+            long t = ct;
+            t += v;
+            return Join.<Q>next(ci, t);
+          });
+        }
+        static <Q extends Price> Comp<Long, Q> next(int i, long total) {
+          i++;
+          return go(i, total);
+        }
+        static <Q extends Price> Comp<Long, Q> after(long total) { return pure(total); }
+      }
+      return Join.<R>go(0, 0);
+    });
+  }
+
+  @Benchmark public Object staticOnes() {
+    return run(Fx.<Long>top().handler(DirectBench.prices()).handle(staticMethods()));
+  }
+
   @Benchmark public Object asWritten() { return run(Fx.<Long>top().handler(DirectBench.prices()).handle(written())); }
 
   @Benchmark public Object noNext() { return run(Fx.<Long>top().handler(DirectBench.prices()).handle(withoutNext())); }
