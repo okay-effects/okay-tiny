@@ -237,6 +237,19 @@ class DirectTest {
   }
 
   @Test
+  void tryWithResources() {
+    List<String> log = new ArrayList<>();
+    assertEquals(new Final<>(3, "first second 3"), fromState(3, withResources(0, log)));
+    assertEquals(List.of("open first", "open second", "close second", "close first", "finally"), log);
+    log.clear();
+    assertEquals(new Final<>(3, "caught one 3 0"), fromState(3, withResources(1, log)));
+    assertEquals(List.of("open first", "open second", "close second", "close first", "finally"), log);
+    log.clear();
+    assertEquals(new Final<>(3, "caught close bad 0"), fromState(3, withResources(2, log)));
+    assertEquals(List.of("open first", "open bad", "close bad", "close first", "finally"), log);
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))

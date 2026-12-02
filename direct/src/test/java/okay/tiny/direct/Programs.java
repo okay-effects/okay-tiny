@@ -345,6 +345,31 @@ final class Programs {
     return pure(said);
   }
 
+  /** A resource closed as Java closes it: the last first, after the body, under an exception too. */
+  record Opened(String name, List<String> log) implements AutoCloseable {
+    Opened { log.add("open " + name); }
+    @Override public void close() throws java.io.IOException {
+      log.add("close " + name);
+      if (name.equals("bad")) throw new java.io.IOException("close " + name);
+    }
+  }
+
+  /** try with resources, a $ in it: closed the last first; a catch and a finally around them. */
+  @Direct
+  static <R extends Count> Comp<String, R> withResources(int n, List<String> log) {
+    String said = "none";
+    try (Opened first = new Opened("first", log); Opened second = new Opened(n == 2 ? "bad" : "second", log)) {
+      int got = $(Count.state.get());
+      if (n == 1) throw new IllegalStateException("one " + got);
+      said = first.name() + " " + second.name() + " " + got;
+    } catch (IllegalStateException | java.io.IOException e) {
+      said = "caught " + e.getMessage() + " " + e.getSuppressed().length;
+    } finally {
+      log.add("finally");
+    }
+    return pure(said);
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {

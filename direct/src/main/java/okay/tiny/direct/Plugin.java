@@ -303,7 +303,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     void method(JCMethodDecl method, JCAnnotation direct) {
       this.method = method;
-      throwing = types.throwing(file, method.pos);
+      // a resource's close may throw a checked exception: let them through, as the method as written says
+      throwing = types.throwing(file, method.pos) || withResources(method.body);
       restype = null;
       row = null;
       lambdas(method.body);                       // a lambda of the method that has a $: a body of its own, first
@@ -476,7 +477,13 @@ public final class Plugin implements com.sun.source.util.Plugin {
       }
       if (statement instanceof JCTry attempt) {
         if (attempt.resources.nonEmpty()) {
-          return refuse(attempt, "a $ in a try with resources: close them in a finally");
+          // As the language says it (JLS 14.20.3): the resources, each closed in a finally, the last first; a
+          // catch or a finally of the try around them. What closing throws under an exception is added to it.
+          JCStatement basic = resourced(attempt);
+          if (attempt.catchers.isEmpty() && attempt.finalizer == null) return statement(basic, rest, unit);
+          attempt.resources = List.nil();
+          attempt.body = make.at(attempt.body.pos).Block(0, List.of(basic));
+          visible.put(basic, new HashSet<>(scope(attempt)));
         }
         if (attempt.finalizer != null && asks(attempt.finalizer)) {
           return refuse(attempt.finalizer, "a $ in a finally: what closes asks nothing");
@@ -925,6 +932,58 @@ public final class Plugin implements com.sun.source.util.Plugin {
       Name object = join(loop, methods.toList(), out);
       out.add(goes(object, go, turn, loop.pos));
       return List.of(make.at(loop.pos).Block(0, block(out.toList(), unit)));
+    }
+
+    /** { final R r = init; try { .. } finally { if (r != null) r.close(); } }, each resource; the first outermost */
+    private JCStatement resourced(JCTry attempt) {
+      Set<Name> scope = new HashSet<>(scope(attempt));
+      JCBlock inner = attempt.body;
+      List<JCTree> resources = attempt.resources;
+      ListBuffer<JCVariableDecl> made = new ListBuffer<>();
+      for (JCTree resource : resources) {
+        JCVariableDecl local;
+        if (resource instanceof JCVariableDecl variable) {
+          variable.mods.flags |= Flags.FINAL;
+          local = variable;
+        } else {                                    // try (existing): a variable of it
+          local = make.at(resource.pos).VarDef(make.Modifiers(Flags.FINAL), fresh(), null, (JCExpression) resource);
+        }
+        made.add(local);
+      }
+      List<JCVariableDecl> declared = made.toList();
+      for (JCVariableDecl local : declared.reverse()) {
+        make.at(local.pos);
+        JCExpression open = make.Binary(JCTree.Tag.NE, make.Ident(local.name), make.Literal(TypeTag.BOT, null));
+        JCStatement close = make.If(open,
+            make.Exec(make.Apply(List.nil(), make.Select(make.Ident(local.name), names.fromString("close")),
+                List.nil())), null);
+        JCTry closing = make.Try(inner, List.nil(), make.Block(0, List.of(close)));
+        inner = make.Block(0, List.of(local, closing));
+      }
+      new TreeScanner() {                           // what is made here: in the scope of the try and the resources
+        @Override public void visitBlock(JCBlock block) {
+          if (!visible.containsKey(block)) visible.put(block, new HashSet<>(scope));
+          for (JCStatement statement : block.stats) {
+            if (!visible.containsKey(statement)) visible.put(statement, new HashSet<>(scope));
+            if (statement instanceof JCVariableDecl local && declared.contains(local)) scope.add(local.name);
+          }
+          super.visitBlock(block);
+        }
+        @Override public void visitClassDef(JCClassDecl inner) {}
+        @Override public void visitLambda(JCLambda lambda) {}
+      }.scan(inner);
+      return inner;
+    }
+
+    private static boolean withResources(JCTree body) {
+      boolean[] found = {false};
+      new TreeScanner() {
+        @Override public void visitTry(JCTry attempt) {
+          found[0] |= attempt.resources.nonEmpty() && asks(attempt);
+          super.visitTry(attempt);
+        }
+      }.scan(body);
+      return found[0];
     }
 
     /** The statements, and — where they go on — the program of what they kept: pure(new Do.Kept<..>(x, ..)). */
