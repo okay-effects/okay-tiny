@@ -105,10 +105,11 @@ answers. Nothing else changes; an effect not marked, and any handler that needs 
 Direct style, with the artifact `okay-tiny-direct` and `-Xplugin:OkayDirect` (docs/direct.md): a method marked
 `@Direct` is plain Java in which `$(program)` runs a program and is its value, and `return` gives a program
 (`return pure(value)`, or a call in the tail). `$` is rewritten in a declaration, a statement, an `if`, a `switch`
-statement, every loop (`while`, `do`, `for`, for-each, with `break`, `continue` and `return`), `try`-`finally`;
-anywhere else it is an error at its line — as is a `$` written after a call of the same statement, which it would
-be run before (`f(g(), $(p))`: put `g()` in a variable first). Variables change across a `$` as in Java, each
-way of a rest gone on with twice with its own (the plugin knows their types, `var` too, from javac); `break`
+statement, every loop (`while`, `do`, `for`, for-each, with `break`, `continue` and `return`), `try`-`finally`,
+a branch of `?:`, the right of `&&` and `||`, what a case of a `switch` expression gives (each run only when Java
+would run it); anywhere else it is an error at its line — as is a `$` written after a call of the same statement,
+which it would be run before (`f(g(), $(p))`: put `g()` in a variable first). Variables change across a `$` as in
+Java, each way of a rest gone on with twice with its own (the plugin knows their types, `var` too, from javac); `break`
 and `continue` by label work for loops. A lambda with a `$`
 is a program of its own, its body rewritten as a method's: `collect(items, item -> { .. $(p) .. return pure(x); })` — with loops,
 `switch` and `if` in it too.

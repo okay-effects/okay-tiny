@@ -169,6 +169,18 @@ class DirectTest {
   }
 
   @Test
+  void aStackTraceNamesTheLineWritten() throws Exception {
+    java.util.List<String> source = java.nio.file.Files.readAllLines(
+        java.nio.file.Path.of("src/test/java/okay/tiny/direct/Programs.java"));
+    int line = 0;
+    while (!source.get(line).contains("// FAILING-THROW")) line++;
+    var failed = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        () -> run(Fx.<Final<Integer, Integer>>top().handler(Count.state.from(1)).handle(failing(1))));
+    StackTraceElement top = failed.getStackTrace()[0];
+    assertEquals("Programs.java:" + (line + 1), top.getFileName() + ":" + top.getLineNumber());
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))

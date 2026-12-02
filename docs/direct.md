@@ -37,8 +37,8 @@ other program.
   of each local, of the value of each `$`, of what each lambda gives. It then writes the chain with every type
   said — `Do.<Integer, Order, R>bindIn(row, program, (Integer value) -> ..)`, a loop's parameters with their
   types, `var` included — so javac, attributing what was written, has nothing to infer that it could get wrong
-  or take long over. Where a type cannot be written (a capture, an intersection) it is left to javac to infer,
-  as before.
+  or take long over. Where a type cannot be written (a capture, an intersection) it is left to javac to infer.
+  Where javac's look at the files fails, nothing is rewritten, and that is one error.
 - **Nothing is run when the program is made**: the whole body is put off (`defer`), so `place(lines)` is a
   value, and running it twice runs the body twice.
 - **The rest after a `$` is a value**, as after any operation: a handler may leave it (nothing after the `$` is
@@ -53,11 +53,13 @@ other program.
 | `T x = $(p); rest` | `bind(p, (T x) -> { rest })` |
 | `$(p); rest` | `bind(p, ignored -> { rest })` |
 | `f($(p), $(q))` in any statement | `bind(p, a -> bind(q, b -> { .. f(a, b) .. }))`: every `$` of a statement first, in the order written |
+| `c ? $(p) + 1 : e`, `a && $(p)`, `a \|\| $(p)` | one program, asked as a `$` is: `c ? bind(p, v -> pure(v + 1)) : pure(e)` — only the side Java would run is run; `a && b` is `a ? b : false`, `a \|\| b` is `a ? true : b` |
+| `switch (s) { case A -> $(p); default -> { ..; yield $(q); } }`, an expression | one program, asked as a `$` is: the `switch`, each case giving a program of what it gives — only the case chosen is run |
 | `if (c) { .. $ .. } else { .. } rest` | where one branch alone goes on (the other ends the method, as a guard does), `rest` at its end; else, where no variable changes, `final Supplier<Comp<A, R>> after = () -> { rest };`, and each branch ends with `return after.get();`; where some do, `rest` a method of a class made here, of those variables, which each branch calls at its end |
 | `for (T x : items) { .. $ .. } rest` | `final var all = Do.items(items);` and a loop as `while` over it by index, `T x = all.get(i)` |
-| `while (c) { .. $ .. } rest`, `do`, `for (init; c; step)` | a class made in the method, of four methods, each of the variables that change: `go` (the condition, the body), `next` (the step), `later` (`defer(() -> go(..))`: a turn takes no stack), `after` (`rest`); a `break` is `return after(..)`, a `continue` `return next(..)` |
+| `while (c) { .. $ .. } rest`, `do`, `for (init; c; step)` | a class made in the method, of four methods, each of the variables that change: `go` (the condition, the body), `next` (the step), `later` (`defer(() -> go(..))`: a turn takes no stack; where every turn asks a `$` first, which goes back to the machine, there is no `later` and `next` calls `go`), `after` (`rest`); a `break` is `return after(..)`, a `continue` `return next(..)` |
 | `switch (s) { case .. -> { .. $ .. } }`, rules or cases | each case a branch, as in an `if`; what follows the `switch` written once, as after an `if` (a `Supplier`, or a method of what changes), which a `break` and the end of a case go on to; a `default` that calls it is added where there is none |
-| a variable that changes, used after a `$` | each function made gets a copy of its own: `final T copy = x;` before it, `T x2 = copy;` at its start, and `x` named `x2` in it — so a rest gone on with twice runs each time with its own |
+| a variable that changes, used after a `$` | each function made gets a copy of its own: `final T copy = x;` before it, and `x` named `copy` in it — where the function changes `x`, `T x2 = copy;` at its start and `x` named `x2` — so a rest gone on with twice runs each time with its own |
 | `try { .. $ .. } finally { f } rest` | `bind(ensuring(.., () -> { f }), ignored -> { rest })` |
 | the whole body | `return defer(() -> { .. });` |
 | a lambda with a `$`: `item -> { .. $ .. return pure(x); }`, or `item -> pure($(p))` | a body of its own, rewritten as a method's, the innermost first: `item -> { return defer(() -> { .. }); }` — a program, so the lambda gives one; the scope of each `$` is the lambda |
@@ -75,7 +77,7 @@ that line (`direct/src/test/negative`, checked by `RefusedTest`).
 | in a class inside the method | it is not a step of this method | a `@Direct` method of its own |
 | in a lambda that must give something other than a program (`mapToInt(x -> x + $(p))`) | a lambda with a `$` gives a program; javac says `bad return type in lambda expression` | a `@Direct` method, `collect`, `forEach` |
 | in `synchronized`, or in a labelled statement that is not a loop (`found: { .. break found; }`); a `break` or `continue` of a label outside the loops rewritten | a monitor is held by a thread, and a rest may go on on another; a jump out of the methods a loop is made into is not rewritten | a method of its own; a label of a loop, which is |
-| in a branch of `?:` or of a `switch` expression, on the right of `&&` or <code>&#124;&#124;</code> | it would be run whatever the condition | an `if`, a `switch` statement |
+| in a statement of a case of a `switch` expression, before its `yield` | only what a case gives is made a program | a `switch` statement |
 | after a call, a `new` or an assignment of the same statement: `f(g(), $(p))` | every `$` of a statement is run first, so it would be run before `g()`, which Java runs before it | `var a = g();` on a line of its own |
 | in a `try` with a `catch` or with resources; in a `finally` | an exception is not an effect; what closes asks nothing | `try`-`finally`; a `Fail` effect |
 | in a `try`-`finally` that changes a variable used after it | the `try` is a part of its own, closed before what follows | change it after the `try` |
@@ -156,16 +158,16 @@ as `-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED` (`code`, `
 
 ## How it is made
 
-`direct/src/main/java/okay/tiny/direct/Plugin.java`, and `Typing.java` beside it. When every file is parsed, and
-before they are entered, the files are compiled once more in a javac task of their own, as written — there `$` is
-the ordinary method `Do.$`, each of a method's own body told the method's row (`$($row, program)`, so a lambda in
-it is seen to give a program of that row, as after the rewrite) — and the classes with a `@Direct` method are
-attributed: so the plugin knows the type of each local, of the value of each `$`, of what each lambda gives, and
-which names read a field. Both tasks read the same text, so a type is found by its file and its place in it. Then the body of each `@Direct` method is
-walked statement by statement; at the first statement with a `$`, what follows becomes the body of the function
-given to `bind`, with the types said, and so on inward. javac then attributes what it would have attributed had
-the chain been written by hand, every type in it — which is why the row and the error messages are javac's, and
-it has nothing to infer.
+`direct/src/main/java/okay/tiny/direct/Plugin.java`, with `Typing.java` (javac's types) and `Shapes.java` (what a tree
+has) beside it. When every file is parsed, and before they are entered, the files are compiled once more in a javac
+task of their own, as written — there `$` is the ordinary method `Do.$`, each of a method's own body told the method's
+row (`$($row, program)`, so a lambda in it is seen to give a program of that row, as after the rewrite) — and the
+classes with a `@Direct` method are attributed: so the plugin knows the type of each local, of the value of each `$`,
+of what each lambda gives, and which names read a field. Both tasks read the same text, so a type is found by its file
+and its place in it. Then the body of each `@Direct` method is walked statement by statement; at the first statement
+with a `$`, what follows becomes the body of the function given to `bind`, with the types said, and so on inward.
+javac then attributes what it would have attributed had the chain been written by hand, every type in it — which is
+why the row and the error messages are javac's, and it has nothing to infer.
 
 One thing javac asks of trees made this way: it remembers the types of arguments by their place in the source,
 so every call and lambda the plugin makes is given a place no other has — that of the `$` it replaces, of the

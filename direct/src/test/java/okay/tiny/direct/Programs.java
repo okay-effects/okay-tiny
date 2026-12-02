@@ -215,6 +215,18 @@ final class Programs {
     return pure(got + " " + said);
   }
 
+  /** Throws after a $, in a loop, in a branch: a stack trace names these lines. */
+  @Direct
+  static <R extends Count> Comp<Integer, R> failing(int n) {
+    int i = 0;
+    while (i < 3) {
+      int got = $(Count.state.get());
+      if (i == n) throw new IllegalStateException("line of the throw");   // FAILING-THROW
+      i += got;
+    }
+    return pure(i);
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {
