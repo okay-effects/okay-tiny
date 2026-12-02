@@ -321,10 +321,19 @@ final class Typing {
   static final Map<String, String> BASES = Map.of("java.util.Optional", "optional", "java.util.List", "list",
       "java.util.stream.Stream", "stream", "java.util.concurrent.CompletableFuture", "future");
 
-  private static String monadOf(JCTree.JCMethodDecl method) {
+  private static String monadOf(JCTree.JCMethodDecl method, Types types, Symbol.ClassSymbol effectful) {
     if (method.sym == null || !(method.sym.getReturnType() instanceof Type.ClassType gives)) return null;
     String name = gives.tsym.getQualifiedName().toString();
     if (name.equals("okay.tiny.Fx.Comp")) return null;
+    // effect:C|F — a monad that is an effect of its own, F, and makes a program of F one of it again (handle)
+    if (effectful != null && types.asSuper(gives, effectful) instanceof Type.ClassType is
+        && is.getTypeArguments().size() == 2 && source(is.getTypeArguments().last()) != null) {
+      for (Symbol member : gives.tsym.members().getSymbols()) {
+        if (member instanceof Symbol.MethodSymbol handle && handle.isStatic() && member.name.contentEquals("handle")) {
+          return "effect:" + name + "|" + source(is.getTypeArguments().last());
+        }
+      }
+    }
     String by = adapter(method);
     if (by != null) return gives.getTypeArguments().size() == 1 ? name + "|" + by : null;   // the monad, by
     if (BASES.containsKey(name)) return BASES.get(name);
@@ -356,6 +365,8 @@ final class Typing {
 
   private void read(CompilationUnitTree unit, Types types, Symtab symbols, List<Symbol.ClassSymbol> monads,
                     javax.lang.model.util.Elements elements) {
+    Symbol.ClassSymbol effectful = elements.getTypeElement("okay.tiny.Monads.Effectful") instanceof Symbol.ClassSymbol
+        known ? known : null;
     String file = unit.getSourceFile().toUri().toString();
     new TreePathScanner<Void, Void>() {
       int direct;                                  // inside a @Direct method, how deep
@@ -371,7 +382,9 @@ final class Typing {
         }
         JCTree.JCMethodDecl was = current;
         if (is) current = (JCTree.JCMethodDecl) method;
-        if (is && monadOf(current) != null) monadOf.put(new At(file, current.pos), monadOf(current));
+        if (is && monadOf(current, types, effectful) != null) {
+          monadOf.put(new At(file, current.pos), monadOf(current, types, effectful));
+        }
         if (is) direct++;
         super.visitMethod(method, none);
         if (is) direct--;
@@ -409,20 +422,27 @@ final class Typing {
       @Override public Void visitMethodInvocation(MethodInvocationTree call, Void none) {
         if (direct > 0 && Plugin.isAsk((JCTree.JCMethodInvocation) call)) {
           Type program = ((JCTree.JCMethodInvocation) call).args.last().type;
-          if (current != null && monadOf(current) != null) {
+          String own = current == null ? null : monadOf.get(new At(file, current.pos));
+          if (own != null) {
             monadsAsked.add(new At(file, ((JCTree) call).pos));
             monadsAsked.add(new At(file, ((JCTree.JCMethodInvocation) call).meth.pos));
             if (((JCTree) call).type == null || ((JCTree) call).type.isErroneous()) program = null;  // said, below
           }
           Type known = null;
+          if (effectful != null && program != null && types.asSuper(program, effectful) instanceof Type.ClassType is
+              && is.getTypeArguments().size() == 2) {
+            monadic.add(new At(file, ((JCTree) call).pos));     // $ of an Effectful: its effect, what it holds
+            put(values, file, (JCTree) call, is.getTypeArguments().head);
+            return super.visitMethodInvocation(call, none);
+          }
           for (Symbol.ClassSymbol monad : monads) {
             if (known == null && program != null) known = types.asSuper(program, monad);
           }
-          if (known == null && current != null && monadOf(current) != null && program != null
+          if (known == null && own != null && program != null
               && elements.getTypeElement("okay.tiny.Monads.Monadic") instanceof Symbol.ClassSymbol monadic) {
             known = types.asSuper(program, monadic);   // $ of a monad of one's own: Monadic<A>, the type it holds
           }
-          if (known == null && current != null && monadOf(current) != null && monadOf(current).contains("|")
+          if (known == null && own != null && own.contains("|") && !own.startsWith("effect:")
               && program instanceof Type.ClassType library && library.getTypeArguments().size() == 1) {
             known = library;                           // $ of a monad by an adapter: what it holds, its one argument
           }

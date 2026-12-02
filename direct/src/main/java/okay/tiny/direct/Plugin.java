@@ -332,19 +332,23 @@ public final class Plugin implements com.sun.source.util.Plugin {
       }.translate(method.body);
       String monad = types.monad(file, method.pos);
       // a monad of one's own is the base of its reflects; the JDK's are their effects, as in a program's $
-      if (monad != null && monad.contains(".")) base = names.fromString("$monad");
+      if (monad != null && monad.contains(".") && !monad.startsWith("effect:")) base = names.fromString("$monad");
       lambdas(method.body);                       // a lambda of the method that has a $: a body of its own, first
       restype = method.restype;
-      if (monad != null && !monad.contains(".")) {
+      if (monad != null && (!monad.contains(".") || monad.startsWith("effect:"))) {
         // A method of a JDK monad: its body a program of the monad's effect — each $ and each return Monads.from of
         // the monad, Optional a failure, a list or a stream a choice, a future a wait — run into the monad by the
         // effect's handler (Monads.optional, ..): no run within a run, so a loop of a million $ takes no stack
         int at = direct.annotationType.pos;
-        String effect = switch (monad) {
+        // a monad that is an effect of its own (effect:C|F): its effect F, and C.handle made of the program
+        boolean own = monad.startsWith("effect:");
+        String effect = own ? monad.substring(monad.indexOf('|') + 1) : switch (monad) {
           case "optional" -> "okay.tiny.Monads.Maybe";
           case "future" -> "okay.tiny.Async";
           default -> "okay.tiny.Std.Choice";
         };
+        String runs = own ? monad.substring("effect:".length(), monad.indexOf('|')) + ".handle"
+            : "okay.tiny.Monads." + monad;
         make.at(at);
         // of what the monad holds, as the method says it (Optional<Integer>: Comp<Integer, Maybe>): a return of it
         // is a program of that, and Comp is of its value exactly
@@ -361,7 +365,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
         locals(method.params, method.body.stats);
         JCExpression whole = deferred(method.body.stats, method.body.pos, direct.pos, at);
         method.body.stats = List.of(make.at(method.body.pos).Return(
-            call(method.body.pos, "okay.tiny.Monads." + monad, whole)));
+            call(method.body.pos, runs, whole)));
       } else if (monad != null) {
         // A method of a monad of one's own: its body a program whose one effect is the monad — each $ a reflect of
         // its value, each return a reflect of what it gives — run in the monad by reify (Monads)

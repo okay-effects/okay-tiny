@@ -90,6 +90,19 @@ public final class Monads {
    */
   public interface Monadic<A> {}
 
+  /**
+   * A monad of one's own that is an effect of its own, F — as an Optional is Maybe: what it holds is asked as F,
+   * anywhere in a stack, beside any other effect. Its class says how a program of F is made one of it again: a
+   * static {@code <A> C<A> handle(Comp<A, F> program)}. So a @Direct method of it is a program of F, and a loop of
+   * a million $ takes no stack.
+   */
+  public interface Effectful<A, F> extends Monadic<A> {
+    <R extends F> Comp<A, R> perform();
+  }
+
+  /** What it holds, asked as its effect. */
+  public static <A, F, R extends F> Comp<A, R> from(Effectful<A, F> monadic) { return monadic.<R>perform(); }
+
   // ---- any monad, as the base ---------------------------------------------------------------------------------------
 
   /**

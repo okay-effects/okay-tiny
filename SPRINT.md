@@ -92,10 +92,12 @@ written so that someone with no context can do it.
     `Do.bindIn` — moved nothing out of the noise; the cost is the shape (DESIGN.md section 4). Nothing taken away;
     what is left to try is in BACKLOG.
 
-- [~] **fuzz-nightly** — the random programs on a new seed every night in CI, the seed named where one fails.
+- [x] **fuzz-nightly** — the random programs on a new seed every night in CI, the seed named where one fails.
   - How: `.github/workflows/fuzz.yml`, `schedule` (cron) and `workflow_dispatch`; `./gradlew :direct:test --tests
     '*Random*' -PfuzzSeed=${{ github.run_number }}`; the test's failure names its seed (add it to the message).
   - Done when: the workflow is on master and a run passes.
+  - Done: `.github/workflows/fuzz.yml` (02:17 UTC, and by hand); the first run passed (3.5 min); a failure names
+    its seed (`seed()` in both tests).
 
 - [x] **optional-chain** — a method of Optional (List, CompletableFuture) with no loop is a chain of the monad's own
   flatMap, not a program of its effect run by a handler (×3.8 a `$`, DESIGN.md section 5): no stack is at risk
@@ -108,8 +110,11 @@ written so that someone with no context can do it.
   - Measured, not kept: 7% (`ShapeBench.staticOnes`), for parameters of every local read, the row's bounds said
     anew, and a way back (DESIGN.md section 4).
 
-- [ ] **monadic-effect** — a monad of one's own maps itself to an effect (`Monadic.effect()`, as Optional is Maybe),
+- [x] **monadic-effect** — a monad of one's own maps itself to an effect (`Monadic.effect()`, as Optional is Maybe),
   so it goes anywhere in a stack and a long loop of `$` takes no stack.
+  - Done: `Monads.Effectful<A, F>` (`perform()`) and the class's static `handle(Comp<A, F>)`; `Monads.from` of it;
+    a @Direct method of it is a program of F run by `handle` (as Optional's is of Maybe). `DirectTest.
+    aMonadThatIsAnEffectOfItsOwn`: 200k `$` on 256k of stack; `$` of it beside a state in a program.
 
 - [ ] **book-repin** — effects-book chapter 3j cites okay-tiny `8962bdf`: pin it to today's master, check that its
   examples still are as the code is (catching, Marked, Monads).

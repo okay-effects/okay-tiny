@@ -85,7 +85,9 @@ rest up to the delimiter, under it anew; `shift0`'s body runs outside it). Every
 (`Monad.of(pure, bind)`; `OPTIONAL`, `LIST`, `STREAM`, `FUTURE`). In direct style `$(optional)` etc. ask these, and a
 `@Direct` method may give a monad (`Optional`, `List`, `Stream`, `CompletableFuture`, a class with static `pure` and
 `bind` that `implements Monads.Monadic<A>`) instead of a program; a library's monad by an adapter of one's own,
-`@Direct(by = OptionDo.class)` (its static `pure`, `bind` and typed `$`).
+`@Direct(by = OptionDo.class)` (its static `pure`, `bind` and typed `$`). A monad of one's own that is an effect
+of its own, `implements Monads.Effectful<A, F>` with a static `handle(Comp<A, F>)`, goes anywhere in a stack, and
+a loop of its `$` takes no stack.
 
 Asynchrony is a file of its own, `okay.tiny.Async` (`import static okay.tiny.Async.*;`, a row says
 `R extends Async`), on plain functions: a work is `done -> ..`, a function given what to call when it

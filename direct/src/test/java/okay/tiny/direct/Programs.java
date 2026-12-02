@@ -539,6 +539,44 @@ final class Programs {
     return Tally.of(total);
   }
 
+  interface Notes { Emit<String, Notes> emit = Emit.of(Notes.class); }
+
+  /** A monad of one's own that is an effect of its own, Notes: a value and the lines noted on the way to it. */
+  record Logged<A>(A value, List<String> log) implements okay.tiny.Monads.Effectful<A, Notes> {
+    static <A> Logged<A> of(A value) { return new Logged<>(value, List.of()); }
+
+    static Logged<Void> note(String line) { return new Logged<>(null, List.of(line)); }
+
+    @Override public <R extends Notes> Comp<A, R> perform() {
+      return forEach(log, line -> Notes.emit.<R>tell(line)).map(done -> value);
+    }
+
+    static <A> Logged<A> handle(Comp<A, Notes> program) {
+      Told<String, A> told = run(okay.tiny.Fx.<Told<String, A>>top().handler(Notes.emit.told()).handle(program));
+      return new Logged<>(told.value(), told.items());
+    }
+  }
+
+  /** A method of it: its body a program of Notes, so a long loop of $ takes no stack. */
+  @Direct
+  static Logged<Integer> noted(int n) {
+    int total = 0;
+    for (int i = 0; i < n; i++) {
+      $(Logged.note(i % 50_000 == 0 ? "at " + i : ""));
+      total += 1;
+    }
+    return Logged.of(total);
+  }
+
+  /** In a program of other effects, $ of it is its effect. */
+  @Direct
+  static <R extends Notes & Count> Comp<Integer, R> notedAndCounted() {
+    int got = $(Count.state.get());
+    $(Logged.note("got " + got));
+    int twice = $(new Logged<>(got * 2, List.of("twice")));
+    return pure(twice);
+  }
+
   /** A for(;;) with a continue and a break; a do-while. */
   @Direct
   static <R extends Count & Log> Comp<String, R> jumping(int limit) {

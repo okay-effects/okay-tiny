@@ -304,6 +304,17 @@ class DirectTest {
   }
 
   @Test
+  void aMonadThatIsAnEffectOfItsOwn() {
+    Logged<Integer> many = noted(200_000);                    // 200k $ on the tests' 256k of stack
+    assertEquals(200_000, many.value());
+    assertEquals(List.of("at 0", "at 50000", "at 100000", "at 150000"),
+        many.log().stream().filter(line -> !line.isEmpty()).toList());
+    assertEquals(new Told<>(List.of("got 3", "twice"), new Final<>(3, 6)),
+        run(Fx.<Told<String, Final<Integer, Integer>>>top().handler(Notes.emit.told()).handler(Count.state.from(3))
+            .handle(notedAndCounted())));
+  }
+
+  @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
         run(Fx.<Told<String, Final<Integer, String>>>top().handler(Log.emit.told()).handler(Count.state.from(3))

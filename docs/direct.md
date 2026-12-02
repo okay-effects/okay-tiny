@@ -67,7 +67,11 @@ other program.
 
   A JDK monad's method is a program of the monad's effect, run into it by the effect's handler: a loop of a
   million `$` takes no stack. One of one's own is a program of its reflects, reified: each `$` runs the rest of
-  the method within the monad's `bind`, so a strict monad's stack grows with the `$` a run goes through. What
+  the method within the monad's `bind`, so a strict monad's stack grows with the `$` a run goes through — unless
+  it is an effect of its own, as an `Optional` is `Maybe`: it `implements Monads.Effectful<A, F>` (`perform()`,
+  what it holds asked as `F`) and its class has `static <A> C<A> handle(Comp<A, F> program)`. Then its method is
+  a program of `F`, run by `handle` — a loop of `$` takes no stack — and in a program of other effects its `$` is
+  its effect, beside them (`DirectTest.aMonadThatIsAnEffectOfItsOwn`). What
   javac says of a `$` of such a method as written — a value of another type, a monad that is not `Monadic` — is
   said at the `$`. A monad of a library, which cannot say it is `Monadic` (Vavr's `Option`, Reactor's `Mono`), is
   given by an adapter of one's own — its static `pure`, `bind`, and its typed `$`, statically imported
