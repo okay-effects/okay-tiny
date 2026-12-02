@@ -905,8 +905,12 @@ public final class Plugin implements com.sun.source.util.Plugin {
       // Else a turn could pass with nothing asked, and a call of the next would grow the stack: it is put off (later).
       boolean asksFirst = body.nonEmpty() && runsAsk(body.head);
       int n = ++fresh;
-      Name go = names.fromString("$go" + n), next = names.fromString("$next" + n);
+      Name go = names.fromString("$go" + n);
       Name later = names.fromString("$later" + n), done = names.fromString("$after" + n);
+      // With no step to make, and no condition after the body (do), next would only call go or later: they are
+      // called instead, and there is no next
+      boolean stepless = step.isEmpty() && !(first && !forever);
+      Name next = stepless ? (asksFirst ? go : later) : names.fromString("$next" + n);
       body = jumps(body, () -> goes(null, done, after, loop.pos), () -> goes(null, next, turn, loop.pos),
           named);
       ListBuffer<JCStatement> going = new ListBuffer<>();
@@ -918,13 +922,14 @@ public final class Plugin implements com.sun.source.util.Plugin {
       if (first && !forever) stepping.add(unless(cond, goes(null, done, after, loop.pos), loop.pos));
       stepping.add(goes(null, asksFirst ? go : later, turn, loop.pos));
       List<JCStatement> goBody = within(loop, turn, () -> block(outer(going.toList(), loop), false));
-      List<JCStatement> nextBody = within(loop, turn, () -> block(outer(stepping.toList(), loop), false));
+      List<JCStatement> nextBody = stepless ? List.nil()
+          : within(loop, turn, () -> block(outer(stepping.toList(), loop), false));
       make.at(loop.pos);
       JCStatement put = make.Return(call(loop.pos, "okay.tiny.Fx.defer",
           lambda(loop.pos + 1, List.nil(), List.of(goes(null, go, turn, loop.pos)))));
       ListBuffer<JCTree> methods = new ListBuffer<>();
       methods.add(method(loop, go, turn, goBody));
-      methods.add(method(loop, next, turn, nextBody));
+      if (!stepless) methods.add(method(loop, next, turn, nextBody));
       if (!asksFirst) methods.add(method(loop, later, turn, List.of(put)));
       if (leaves) methods.add(method(loop, done, after, within(loop, after, () -> block(outer(rest, loop), unit))));
       ListBuffer<JCStatement> out = new ListBuffer<>();
