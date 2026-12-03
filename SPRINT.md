@@ -275,3 +275,18 @@ written so that someone with no context can do it.
     of seeds 1-5 and javac 26 pass.
 - [x] **prompt-test** — ControlTest (of Prompt) named PromptTest.
   - Done: `PromptTest`; guide.md and the book (3j, the classes run) say so.
+
+- [~] **has** — handlers put so that javac alone checks the rows, with no processor: `okay.tiny.Has<P, Z, A, B>`
+  (the user named it, and its start `Has.top()`), 2026-12-03.
+  - Why: rows as intersections are exact only where javac infers them; a capture is a type of no name, so no
+    type argument written can say it. The capture of `Has<M, ? extends Count, A, B>` is below `M & Count`.
+  - How: `Has.<B>top()`, `has.then(p -> Handlers.counter(p, 3))`, `has.run(program)`; `Has.put(in, handler)` for
+    the author of a handler, who says its effect in its own signature (one cast, the handler's word); a handler
+    whose clauses ask another effect takes `Class<? super M>` of it (`mail(p, Clock.class, ..)`): javac then
+    needs that effect among those put around. Prototype /tmp/sep: all the real mistakes refused; null compiles
+    and fails when the handlers are put, before the program runs.
+  - Limits: no generic `put` of `? extends F` (F & M of two type variables is not Java); a template's handler is a
+    function of a few lines per effect; the chain only by `then` (nested calls are not inferred).
+  - Done when: HasTest (values, Final, a handler that asks, an observer, the three nulls fail before the program
+    runs), negative programs (forgotten effect, mail with no clock, the clock inside, type arguments written),
+    docs (reference, AGENTS, guide 4, DESIGN), the check's library test passes with Has.java.
