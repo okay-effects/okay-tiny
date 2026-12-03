@@ -212,5 +212,8 @@ written so that someone with no context can do it.
     "inference variable" in such a place is said plainly first, at the innermost of them (once). Its constructor
     is (Log, Predicate) in the class file on JDK 21 (static) and 26 (inner): one reflective call serves both;
     elsewhere javac's words alone. `AControlLoop`, `AControlOfBranchesUnalike` now expect the plain words.
-- [ ] **guide-control** — a chapter of docs/guide.md on Control, each example a test (GuideTest).
+- [x] **guide-control** — a chapter of docs/guide.md on Control, each example a test (GuideTest).
+  - Done: in section 11, after delimited control (the numbers of the sections kept): holes and printf by
+    `Control.bind`, a shift that changes the answer type with a state of the row lifted and handled outside;
+    `GuideTest.printfOfHoles`, `aShiftThatChangesTheAnswerType`.
 - [ ] **book-repin-2** — effects-book 3j to the okay-tiny of then: Control, run(program, handler), loops of Control.

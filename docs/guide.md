@@ -511,6 +511,37 @@ second `shift0` reaches the outer delimiter, and `1 + []` is left — and with `
 (`ControlTest`). `reset` and `dollar` take the prompt, and so the row inside: what is outside, and the prompt's
 effect, which is gone outside.
 
+A prompt's shift keeps one answer type: the part and its rest answer the prompt's `A`. Where a shift is to change
+it — the answer made a function of what fills a hole, printf's way — there is `okay.tiny.Control<A, I, O, R>`, a
+file beside the kernel: it gives `A` to its rest, the rest answers `I`, and it answers `O`. `Control.hole(show)`
+is a hole: the answer becomes a `Hole<X, I, R>`, which `fill(x)` goes on with. Parts are joined by
+`Control.bind(part, a -> part)`, and javac infers every answer type; `Control.reset(part)` is a program as any
+other, handled and run as ever:
+
+```java
+static <R> Control<String, String, Hole<Integer, Hole<String, String, R>, R>, R> format() {
+  return Control.bind(Control.hole((Integer n) -> "" + n), (String n) ->
+      Control.bind(Control.hole((String s) -> s), (String s) -> Control.pure(n + " is " + s)));
+}
+run(Control.reset(format()).flatMap(f -> f.fill(42)).flatMap(g -> g.fill("the answer")));  // "42 is the answer"
+```
+
+`Control.shift(k -> program)` is the rest as `k`, an `A -> Comp<I, R>`, and a body that answers `O` — the rest's
+answers made another type, here the rest gone on with twice and its numbers made a string; `Control.lift(program)`
+asks the effects of the row inside, handled outside the reset:
+
+```java
+static <R extends Count> Control<Integer, Integer, String, R> both() {
+  return Control.bind(Control.<Integer, String, R>lift(Count.state.<R>get()), (Integer s) ->
+      Control.bind(Control.<Integer, Integer, String, R>shift(k -> k.apply(s).flatMap(a -> k.apply(s * 10)
+          .map(b -> a + "," + b))), (Integer x) -> Control.pure(x + 1)));
+}
+run(Control.reset(both()), Count.state.local(4));                                   // "5,41"
+```
+
+A hole's type says what fills it: a string in the hole of an int is javac's error. In direct style a method that
+gives a `Control` is written with `$`, its loops keeping the answer type over a turn (`docs/direct.md`).
+
 Every monad goes into a program of effects (`okay.tiny.Monads`). One that is an effect of its own is made one by
 `from`: an `Optional` a failure (`Maybe`, handled by `maybe()`), a list or a stream a choice (`all()`), a future a
 wait (`Async`) — in a program of any others, each handled where its handler is put:

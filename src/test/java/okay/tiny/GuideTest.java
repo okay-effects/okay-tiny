@@ -267,4 +267,29 @@ class GuideTest {
     assertEquals(2, desk.place(good).orElseThrow().id());
     assertEquals(Optional.empty(), desk.place(bad));
   }
+
+  // ---- 11. answer types that change: Control
+  interface Count { Std.State<Integer, Count> state = Std.State.of(Count.class); }
+
+  static <R> Control<String, String, Control.Hole<Integer, Control.Hole<String, String, R>, R>, R> format() {
+    return Control.bind(Control.hole((Integer n) -> "" + n), (String n) ->
+        Control.bind(Control.hole((String s) -> s), (String s) -> Control.pure(n + " is " + s)));
+  }
+
+  @Test
+  void printfOfHoles() {
+    assertEquals("42 is the answer",
+        run(Control.reset(format()).flatMap(f -> f.fill(42)).flatMap(g -> g.fill("the answer"))));
+  }
+
+  static <R extends Count> Control<Integer, Integer, String, R> both() {
+    return Control.bind(Control.<Integer, String, R>lift(Count.state.<R>get()), (Integer s) ->
+        Control.bind(Control.<Integer, Integer, String, R>shift(k -> k.apply(s).flatMap(a -> k.apply(s * 10)
+            .map(b -> a + "," + b))), (Integer x) -> Control.pure(x + 1)));
+  }
+
+  @Test
+  void aShiftThatChangesTheAnswerType() {
+    assertEquals("5,41", run(Control.reset(both()), Count.state.local(4)));
+  }
 }
