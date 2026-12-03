@@ -508,7 +508,7 @@ run(Fx.<Integer>top().handle(reset(Ctl.p, twice())));       // 30: the rest, tim
 `dollar(p, value -> program, part)` gives the part's value to a return clause, outside the delimiter; a body
 that does not go on passes it by. `reset(p, reset(p, shift0 k1. shift0 k2. 10).map(x -> 1 + x))` is 10 — the
 second `shift0` reaches the outer delimiter, and `1 + []` is left — and with `shift` it is 11
-(`ControlTest`). `reset` and `dollar` take the prompt, and so the row inside: what is outside, and the prompt's
+(`PromptTest`). `reset` and `dollar` take the prompt, and so the row inside: what is outside, and the prompt's
 effect, which is gone outside.
 
 A prompt's shift keeps one answer type: the part and its rest answer the prompt's `A`. Where a shift is to change

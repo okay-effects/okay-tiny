@@ -270,4 +270,5 @@ written so that someone with no context can do it.
 - [x] **fuzz-jdk26** — the nightly fuzz on JDK 26's javac too.
   - Done: `fuzz.yml` a matrix of javac 21 and 26 (fail-fast off); seed 7 on 26 passes here.
 - [ ] **loops-shared** — the loops of Comp and of Control in the plugin, one way of writing them.
-- [ ] **prompt-test** — ControlTest (of Prompt) named PromptTest.
+- [x] **prompt-test** — ControlTest (of Prompt) named PromptTest.
+  - Done: `PromptTest`; guide.md and the book (3j, the classes run) say so.

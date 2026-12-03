@@ -9,7 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** Delimited control: shift0 and dollar, shift and reset — a delimiter a handler, shift0 its operation. */
-class ControlTest {
+class PromptTest {
   interface Ctl { Prompt<Integer, Ctl> p = Prompt.of(Ctl.class); }
   interface Outer { Prompt<String, Outer> p = Prompt.of(Outer.class); }
   interface Count { State<Integer, Count> state = State.of(Count.class); }
