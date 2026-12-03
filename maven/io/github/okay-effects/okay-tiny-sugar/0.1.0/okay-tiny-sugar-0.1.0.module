@@ -36,11 +36,11 @@
         {
           "name": "okay-tiny-sugar-0.1.0.jar",
           "url": "okay-tiny-sugar-0.1.0.jar",
-          "size": 12550,
-          "sha512": "cc6268872d2c5f94b47e4eb071dc688f17aecd12018602ffc5536a554f21ae3772ca71a8a1f2bf49b9263976309c5317f90e70fe913a47f6ce2101dfbafcf0d8",
-          "sha256": "67c2af9f612ab425ca763f6ec8c01871b24aa6e9651967a233b1618c52d6f08a",
-          "sha1": "e69e60f8aaf7d5bf7c2045c07f7fcd38e14cb06b",
-          "md5": "ddb4519d8aafca04441d1416aa637e2b"
+          "size": 13441,
+          "sha512": "6a703c51d1e4bf96a791bcd1b15e17e0a50502bc900e76732d9211c2c514ad70cfda25b00f8ec68e6cf036402fc545707a9dc48b9ac93fcc5a2758c21132c2ad",
+          "sha256": "7cdc5c676f201abd1ef06eb66d59bff1c1878f33b89a5064a33e1321ac78709d",
+          "sha1": "445d78068c085053ac7874f86b09d016ffa9db12",
+          "md5": "f10cbe41b69fda1b8a4bf1d897eb484a"
         }
       ]
     },
@@ -66,11 +66,11 @@
         {
           "name": "okay-tiny-sugar-0.1.0.jar",
           "url": "okay-tiny-sugar-0.1.0.jar",
-          "size": 12550,
-          "sha512": "cc6268872d2c5f94b47e4eb071dc688f17aecd12018602ffc5536a554f21ae3772ca71a8a1f2bf49b9263976309c5317f90e70fe913a47f6ce2101dfbafcf0d8",
-          "sha256": "67c2af9f612ab425ca763f6ec8c01871b24aa6e9651967a233b1618c52d6f08a",
-          "sha1": "e69e60f8aaf7d5bf7c2045c07f7fcd38e14cb06b",
-          "md5": "ddb4519d8aafca04441d1416aa637e2b"
+          "size": 13441,
+          "sha512": "6a703c51d1e4bf96a791bcd1b15e17e0a50502bc900e76732d9211c2c514ad70cfda25b00f8ec68e6cf036402fc545707a9dc48b9ac93fcc5a2758c21132c2ad",
+          "sha256": "7cdc5c676f201abd1ef06eb66d59bff1c1878f33b89a5064a33e1321ac78709d",
+          "sha1": "445d78068c085053ac7874f86b09d016ffa9db12",
+          "md5": "f10cbe41b69fda1b8a4bf1d897eb484a"
         }
       ]
     },
@@ -86,11 +86,11 @@
         {
           "name": "okay-tiny-sugar-0.1.0-sources.jar",
           "url": "okay-tiny-sugar-0.1.0-sources.jar",
-          "size": 5547,
-          "sha512": "fa06f9996d47fa571ade246799cba831756f968832e8b58a34978ace22d8b700d16a8ce981643a4bc41129bac35f23234fa93029e81dda6984b3f7515bbae15a",
-          "sha256": "b4189eadcc9e87c3a93458a52ac137ccc1469e7fc6e0b2bb02ddb91c9d9db898",
-          "sha1": "c94ee2d4ce9679f5247e2f0e20ccd6e34eb5cc18",
-          "md5": "5bcf6279abc128a9237c05a990a1a17c"
+          "size": 6286,
+          "sha512": "5d318a4473e7d1cf280c3dd19262e6e55984cc8abb38c1d2d64f741de82b9b260b0240a0b0a7c468843cf409fcf14dfd4761675cb3357063cb0ae2ce447226c2",
+          "sha256": "c5efec08b7b62ab72926e50bc4860b5840c434d19f9b7249e929cd8c9f8db6be",
+          "sha1": "a3bb536ebfa601352c45bf94785a24ab210a780b",
+          "md5": "bab021771fd224e4b9c64a1ab4b4c6de"
         }
       ]
     },
@@ -106,11 +106,11 @@
         {
           "name": "okay-tiny-sugar-0.1.0-javadoc.jar",
           "url": "okay-tiny-sugar-0.1.0-javadoc.jar",
-          "size": 99323,
-          "sha512": "aa56066c7d14bbe02f36a5669c4ae2286666582dd191a0617151f1adc355295c2bb1fbc34660d753f96ef4a149b04e2ae93a4a0f13d3606bcb7187bdbfdb8664",
-          "sha256": "ee67513b87c5032b69408bf92f751b2853fe8888d16c50211dbd113693decf61",
-          "sha1": "4c55cc499f96cbed63a5eb39e9563aefa4eed160",
-          "md5": "3dd28f4ae2bcea6d00ed2fe72c440bc7"
+          "size": 99526,
+          "sha512": "6c8a6b021a885e02605c539d554a91fb45636eab59bac1eecbfe2a3b35277492b562995dd2757d0bf614dabc3077e1b355149bd10f1a7594622c0508f0aeb5c4",
+          "sha256": "3d7ac2b760539d18d3e3ced270e089a1ba78fe6044f305c8ff4119f6f8773281",
+          "sha1": "ca42571a278b852dea928275c76e4861f7a9dc90",
+          "md5": "6a1c54b9baa4f865ef93f99df2a8e8f5"
         }
       ]
     }
