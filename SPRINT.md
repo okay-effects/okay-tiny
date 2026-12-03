@@ -127,7 +127,7 @@ written so that someone with no context can do it.
   - Done: the draft is `~/work/my/dispatch-bench/post-speed/correction.txt` (2.3k chars, the table of DESIGN.md
     section 4's row); publishing it is the author's.
 
-- [~] **answer-types** — answer-type modification as an optional addition: `okay.tiny.Control<A, I, O, R>`, a part
+- [x] **answer-types** — answer-type modification as an optional addition: `okay.tiny.Control<A, I, O, R>`, a part
   of a program that may change the type of the answer of its delimiter (Danvy–Filinski's typed shift/reset).
   - Why: `Prompt`'s shift keeps the answer type (`A` of the prompt). printf by shift, typed formatters, a part that
     turns its answer into a function need `I` (the answer the rest gives) and `O` (the answer given out) apart.
@@ -141,3 +141,7 @@ written so that someone with no context can do it.
     laws of a monad on random values. A negative program: a hole given a value of the wrong type.
   - Done when: tests pass, docs (reference.md, AGENTS.md table, README if it lists the files) say it; released
     0.1.0 again (one version), tag moved. Direct style for it is BACKLOG.
+  - Done (eaa4ac4, released as 0.1.0 again, tag moved): `Control.java`, 66 lines, nothing in `Fx` changed.
+    `AnswerTypesTest` (7): printf of an int then a string, the rest twice into a string, a body that leaves with a
+    list, a state of the row inside handled outside, 200k binds left-nested and a 200k loop on 256k of stack, the
+    monad laws on 300 random cases; `AnswerTypeHoleOfAnotherType` refused by javac. README, AGENTS.md, reference.

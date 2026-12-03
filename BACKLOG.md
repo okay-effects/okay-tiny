@@ -10,9 +10,8 @@ What can wait, or is not yet sure to be done. Promoted to `SPRINT.md` with its "
   `shift0` is asked: an effect of a handler between the delimiter and the `shift0` would be asked of a handler
   outside, or of none. javac does not see it. A check in the plugin, or a row of the prompt's own.
 
-- **answer-type modification** — full ATM needs the answer types in the type of a program (`Comp<A, R, In, Out>`);
-  a separate indexed type for control only (`Ctl<A, In, Out>`) is the honest way, if a task needs it (printf by
-  shift, typed formatters). `dollar` already gives the half that is sound: the part's type to the delimiter's.
+- **direct style for Control** — `$` of a `Control` in a `@Direct` method: its four type parameters are an indexed
+  monad, which the plugin's protocol (`pure`, `bind`, one type) does not say. If a task needs printf in direct style.
 
 - **direct style's cost a turn** (DESIGN.md section 5): +31% a turn of a loop, +60% with a join, ×3.8 a method of
   Optional. `$next` and `Do.bindIn` are not it (`ShapeBench`, DESIGN.md section 4): the shape is — a lambda
