@@ -9,7 +9,10 @@ says what it may ask, and javac refuses a program whose effects are not all hand
 
 ```kotlin
 repositories { maven("https://okay-effects.github.io/okay-tiny/maven") }
-dependencies { implementation("io.github.okay-effects:okay-tiny:0.1.0") }
+dependencies {
+  implementation("io.github.okay-effects:okay-tiny:0.1.0")
+  annotationProcessor("io.github.okay-effects:okay-tiny-check:0.1.0")   // refuses handler(..) with types written
+}
 ```
 
 Or copy `Fx.java`: it is made to be read and owned.
@@ -186,8 +189,8 @@ With `.handler(Async.waits)` among them a program that waits is run both ways by
   type argument.
 - Never write the type arguments of `handler(..)` (`top().<R, A>handler(h)`): the row inside the handlers is
   exact only where javac infers it, and written it may say an effect no handler answers — the program compiles and
-  fails when that is asked. With `okay-tiny-direct` (`-Xplugin:OkayDirect`, or the Gradle plugin) javac refuses it
-  in every file.
+  fails when that is asked. With `okay-tiny-check` as an `annotationProcessor` javac refuses it in every file
+  (direct style brings it with it).
 - An effect interface has no generic supertype of its own; each record says `Op<Answer, Effect>`. Two effects
   that extended `Op<.., Self>` could never bound one row.
 - A handler is found by its effect's class, and a class has no type argument. So an effect with a type

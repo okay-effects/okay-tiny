@@ -61,7 +61,7 @@ publishing {
 tasks.test {
     useJUnitPlatform()
     dependsOn(":publishAllPublicationsToPagesRepository", ":direct:publishAllPublicationsToPagesRepository",
-        "publishAllPublicationsToPagesRepository")
+        ":check:publishAllPublicationsToPagesRepository", "publishAllPublicationsToPagesRepository")
     systemProperty("repository", rootProject.layout.buildDirectory.dir("pages-maven").get().asFile.path)
     systemProperty("version", version)
 }

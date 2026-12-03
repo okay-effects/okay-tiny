@@ -47,7 +47,10 @@ Optional<Order> o = run(Fx.<Optional<Order>>top().handler(stock(left)).handler(t
 
 ```kotlin
 repositories { maven("https://okay-effects.github.io/okay-tiny/maven") }
-dependencies { implementation("io.github.okay-effects:okay-tiny:0.1.0") }
+dependencies {
+  implementation("io.github.okay-effects:okay-tiny:0.1.0")
+  annotationProcessor("io.github.okay-effects:okay-tiny-check:0.1.0")   // the check below; javac's API alone
+}
 ```
 
 ```xml
@@ -56,7 +59,13 @@ dependencies { implementation("io.github.okay-effects:okay-tiny:0.1.0") }
 <dependency>
   <groupId>io.github.okay-effects</groupId><artifactId>okay-tiny</artifactId><version>0.1.0</version>
 </dependency>
+<!-- maven-compiler-plugin: <annotationProcessorPaths><path>io.github.okay-effects:okay-tiny-check:0.1.0</path> -->
 ```
+
+javac checks the rows as long as it infers them. `okay-tiny-check`, an annotation processor, refuses the one way
+to say them by hand that would let an effect go unhandled — a handler put with its type arguments written,
+`top().<R, A>handler(h)` — so that a program whose effects are not all handled does not compile at all
+(DESIGN.md section 4). Direct style brings it with it.
 
 Java 21, no dependency, the module `okay.tiny`; it goes into a GraalVM native image as it is. Or copy `Fx.java`
 into your code base: it is one file, made to be read and owned. `Std.java` is a second, with the usual effects;

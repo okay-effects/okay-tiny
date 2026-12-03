@@ -221,7 +221,7 @@ written so that someone with no context can do it.
     the programs, direct style with loops that keep the answer type), in 3j.11 the set inside the handlers exact
     only where javac infers it and the plugin's check of type arguments written; 197 + 90 + 32 tests.
 
-- [~] **check-processor** — the check of type arguments written to `handler(..)` as an annotation processor on the
+- [x] **check-processor** — the check of type arguments written to `handler(..)` as an annotation processor on the
   public API, so that a program with an unhandled effect cannot be run whether or not direct style is used.
   - Why: the user chose rows as intersections + a check at compile time (2026-12-03); the javac plugin needs
     --add-exports and direct style, a processor needs one `annotationProcessor` line.
@@ -234,3 +234,8 @@ written so that someone with no context can do it.
   - Gotcha: a processor of "*" that claims nothing makes `-Xlint:processing` warn of unclaimed annotations.
   - Done when: tests in check/ (refused with written arguments; inferred compiles; Boundary; a file with no
     annotation), the negative program moved there, PetClinic (Gradle and Maven) builds.
+  - Done: `check/` (`RowsProcessor`, `RowsProcessorTest` 6: the two negative programs refused by it alone; the
+    same with javac inferring, refused by javac for Log; a handled program compiles; the library's own files pass
+    it), `DirectPluginTest.aHandlerWithItsTypesWrittenIsRefused` (a build with the plugin line alone). `Rows.java`
+    out of the javac plugin; `okay-tiny-direct` depends on `okay-tiny-check` (runtimeOnly). README and AGENTS.md
+    say the `annotationProcessor` line.

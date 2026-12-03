@@ -233,7 +233,7 @@ public final class Fx {
    * (DESIGN.md section 4) — several are put with {@code top()}, each inferred alone.
    */
   public static <A, B, F> B run(Comp<A, ? super F> part, Handler<F, A, B, Object> handler) {
-    return run(Fx.<B>top().<F, A>handler(handler).handle(part));
+    return run(Fx.<B>top().handler(handler).handle(part));
   }
 
 

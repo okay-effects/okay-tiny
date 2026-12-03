@@ -1,5 +1,5 @@
 // javac: AHandlerWithTypesWritten.java:21: error: okay-tiny: a handler is put with its type arguments written
-package okay.tiny.direct;
+package check;
 
 import static okay.tiny.Fx.*;
 
@@ -7,7 +7,7 @@ import okay.tiny.Fx;
 import okay.tiny.Std.Emit;
 import okay.tiny.Std.State;
 
-/** Not a @Direct method: the plugin checks every file. R written says the handlers answer Log too; none does. */
+/** R written says the handlers answer Log too; none does. A file with no annotation: the check is of every file. */
 class AHandlerWithTypesWritten {
   interface Count { State<Integer, Count> state = State.of(Count.class); }
   interface Log { Emit<String, Log> emit = Emit.of(Log.class); }

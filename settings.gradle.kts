@@ -16,3 +16,6 @@ include("sugar")
 
 // plugins { id("io.github.okay-effects.direct") }: a Java build compiles @Direct methods with the plugin of direct/
 include("gradle-plugin")
+
+// the check at compile time: an annotation processor that refuses a handler put with its type arguments written
+include("check")

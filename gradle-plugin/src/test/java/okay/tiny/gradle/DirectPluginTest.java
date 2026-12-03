@@ -14,9 +14,8 @@ import org.junit.jupiter.api.io.TempDir;
 class DirectPluginTest {
   @TempDir Path project;
 
-  @Test
-  void aBuildWithThePluginLineAlone() throws IOException {
-    String repository = Path.of(System.getProperty("repository")).toUri().toString();
+  /** A project whose build has the plugin's line alone. */
+  void build(String repository) throws IOException {
     Files.writeString(project.resolve("settings.gradle.kts"), """
         pluginManagement {
           repositories {
@@ -37,6 +36,11 @@ class DirectPluginTest {
         }
         application { mainClass = "demo.Demo" }
         """.formatted(System.getProperty("version"), repository));
+  }
+
+  @Test
+  void aBuildWithThePluginLineAlone() throws IOException {
+    build(Path.of(System.getProperty("repository")).toUri().toString());
     Path source = project.resolve("src/main/java/demo/Demo.java");
     Files.createDirectories(source.getParent());
     Files.writeString(source, """
@@ -79,5 +83,41 @@ class DirectPluginTest {
         .forwardOutput().build();
     assertTrue(result.getOutput().contains("sum 14"), result.getOutput());
     assertTrue(result.getOutput().contains("half 21"), result.getOutput());
+  }
+
+  /** The check comes with it: a handler put with its type arguments written is refused, in any file. */
+  @Test
+  void aHandlerWithItsTypesWrittenIsRefused() throws IOException {
+    build(Path.of(System.getProperty("repository")).toUri().toString());
+    Path source = project.resolve("src/main/java/demo/Demo.java");
+    Files.createDirectories(source.getParent());
+    Files.writeString(source, """
+        package demo;
+
+        import static okay.tiny.Fx.*;
+
+        import okay.tiny.Fx;
+        import okay.tiny.Std.Emit;
+        import okay.tiny.Std.State;
+
+        public class Demo {
+          interface Count { State<Integer, Count> state = State.of(Count.class); }
+          interface Log { Emit<String, Log> emit = Emit.of(Log.class); }
+
+          static <R extends Count & Log> Comp<Integer, R> counted() {
+            return Count.state.<R>get().flatMap(n -> Log.emit.<R>tell("saw " + n).map(x -> n));
+          }
+
+          static <R extends Count & Log> Integer sneaky() {
+            return run(Fx.<Integer>top().<R, Integer>handler(Count.state.local(3)).handle(Demo.<R>counted()));
+          }
+
+          public static void main(String[] args) {}
+        }
+        """);
+    BuildResult result = GradleRunner.create().withProjectDir(project.toFile()).withArguments("compileJava", "-q")
+        .forwardOutput().buildAndFail();
+    assertTrue(result.getOutput().contains("okay-tiny: a handler is put with its type arguments written"),
+        result.getOutput());
   }
 }

@@ -20,12 +20,15 @@ repositories {
 
 dependencies {
     api(project(":"))
+    // the check at compile time comes with direct style: on the processor path where this plugin is, it runs too
+    runtimeOnly(project(":check"))
     testImplementation(platform("org.junit:junit-bom:5.13.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // the plugin its own tests are compiled with: this module's classes, as a processor path
     testAnnotationProcessor(sourceSets.main.get().output)
     testAnnotationProcessor(project(":"))
+    testAnnotationProcessor(project(":check"))
 }
 
 // The plugin works on javac's own trees, which jdk.compiler does not export: to compile it, and — below, and in
