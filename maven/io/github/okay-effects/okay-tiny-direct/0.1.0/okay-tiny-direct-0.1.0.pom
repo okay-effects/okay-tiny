@@ -36,5 +36,11 @@
       <version>0.1.0</version>
       <scope>compile</scope>
     </dependency>
+    <dependency>
+      <groupId>io.github.okay-effects</groupId>
+      <artifactId>okay-tiny-check</artifactId>
+      <version>0.1.0</version>
+      <scope>runtime</scope>
+    </dependency>
   </dependencies>
 </project>

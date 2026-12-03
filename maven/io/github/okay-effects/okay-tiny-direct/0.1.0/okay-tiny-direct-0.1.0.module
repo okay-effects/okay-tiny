@@ -36,11 +36,11 @@
         {
           "name": "okay-tiny-direct-0.1.0.jar",
           "url": "okay-tiny-direct-0.1.0.jar",
-          "size": 130558,
-          "sha512": "39ed349b36b1d4c6394699f984553417b0a05984f3ccfe3f70a83cf8675da2e17f7295285ade14326c5b88c47c00824e5217a648b1f804ea34d2a675e8c4c60d",
-          "sha256": "af2bf0ecba37b74f6f47d869d9f4d454e3673f5628f0946c565eeb4a06151f6a",
-          "sha1": "3287e761645d8d8b7f1e8777b62b180779f1e230",
-          "md5": "565e95fd02befaa674a0455d6546163b"
+          "size": 127606,
+          "sha512": "8632476e1e9fe8864590fe433859c0600c323b1f37b8830cfeda894021670bd39810b42e0469f9c6bc9e06bc6e8f9290d3aff4609fe1f08a752fb6d9ba47ddb7",
+          "sha256": "efdb54b3f1d69a04d768b9cce6a2a8974d8a386bcf88814c25500ec446233cf6",
+          "sha1": "b68c671239fe44502ec6a41c4d20bed62e53ed70",
+          "md5": "e410c113f02ce1b715f7f89346e346a8"
         }
       ]
     },
@@ -60,17 +60,24 @@
           "version": {
             "requires": "0.1.0"
           }
+        },
+        {
+          "group": "io.github.okay-effects",
+          "module": "okay-tiny-check",
+          "version": {
+            "requires": "0.1.0"
+          }
         }
       ],
       "files": [
         {
           "name": "okay-tiny-direct-0.1.0.jar",
           "url": "okay-tiny-direct-0.1.0.jar",
-          "size": 130558,
-          "sha512": "39ed349b36b1d4c6394699f984553417b0a05984f3ccfe3f70a83cf8675da2e17f7295285ade14326c5b88c47c00824e5217a648b1f804ea34d2a675e8c4c60d",
-          "sha256": "af2bf0ecba37b74f6f47d869d9f4d454e3673f5628f0946c565eeb4a06151f6a",
-          "sha1": "3287e761645d8d8b7f1e8777b62b180779f1e230",
-          "md5": "565e95fd02befaa674a0455d6546163b"
+          "size": 127606,
+          "sha512": "8632476e1e9fe8864590fe433859c0600c323b1f37b8830cfeda894021670bd39810b42e0469f9c6bc9e06bc6e8f9290d3aff4609fe1f08a752fb6d9ba47ddb7",
+          "sha256": "efdb54b3f1d69a04d768b9cce6a2a8974d8a386bcf88814c25500ec446233cf6",
+          "sha1": "b68c671239fe44502ec6a41c4d20bed62e53ed70",
+          "md5": "e410c113f02ce1b715f7f89346e346a8"
         }
       ]
     },
@@ -86,11 +93,11 @@
         {
           "name": "okay-tiny-direct-0.1.0-sources.jar",
           "url": "okay-tiny-direct-0.1.0-sources.jar",
-          "size": 45567,
-          "sha512": "715fd84d9d8365f6a8ad152828d7f8378bd41befb583aca8b0279fe1b07fca721507dc37da2a14acabc93693ebfd97a0be0701650d360f240aba28a675c54c5f",
-          "sha256": "1621a756fe97fc80cc74fdd387f7e0998c2645166dabfd10d97c2993d00d44de",
-          "sha1": "2ff11bb536dd0d8e18504201bf6ff49137688c84",
-          "md5": "16f48724d427d226e8c9b6543f050887"
+          "size": 44444,
+          "sha512": "53ebdd47c857b69ebf3048c214369ce7eb72cc7e37517211e5fe58e28c078547a3406f936fe0beffd67ae4db62bf06887fc3e73f057f2e45c1fe5cbfe572524c",
+          "sha256": "e5372c3fe40beff0ac7d186aff1e83f803dec27367f7661e41e9643d85e30697",
+          "sha1": "3337d99960e0ef2985d35419a72548e4ba6931c3",
+          "md5": "dabbd01ee533d4cc2269c9968d784214"
         }
       ]
     },

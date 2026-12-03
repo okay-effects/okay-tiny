@@ -1,0 +1,100 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.okay-effects",
+    "module": "okay-tiny-check",
+    "version": "0.1.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.1.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "okay-tiny-check-0.1.0.jar",
+          "url": "okay-tiny-check-0.1.0.jar",
+          "size": 5417,
+          "sha512": "9c93e667c8450e1d8cb13a96812ca9ac7b88e78b9321081b480b6ed4a7f0d579d128662aeac3212a2e526b78b580441d4371650cd853c3b650021e9f08db0de2",
+          "sha256": "1a20c9e70666158dcf9a99a95db1936c50f3750c307decba99fffb424fd3e1c4",
+          "sha1": "cb38130d048d51f2d4d4ce6be8e918c10bfcf327",
+          "md5": "2711ab518cfc850f90ea5353d40e9491"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "okay-tiny-check-0.1.0.jar",
+          "url": "okay-tiny-check-0.1.0.jar",
+          "size": 5417,
+          "sha512": "9c93e667c8450e1d8cb13a96812ca9ac7b88e78b9321081b480b6ed4a7f0d579d128662aeac3212a2e526b78b580441d4371650cd853c3b650021e9f08db0de2",
+          "sha256": "1a20c9e70666158dcf9a99a95db1936c50f3750c307decba99fffb424fd3e1c4",
+          "sha1": "cb38130d048d51f2d4d4ce6be8e918c10bfcf327",
+          "md5": "2711ab518cfc850f90ea5353d40e9491"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "okay-tiny-check-0.1.0-sources.jar",
+          "url": "okay-tiny-check-0.1.0-sources.jar",
+          "size": 2751,
+          "sha512": "3e4a057d4883e2f008a73ec654906230aed963be74c6197c943c5ed4f820eac2d823477f86d9c0be3be0d3390e864aae42bcda7d779de96387a0fdfe3c45b112",
+          "sha256": "c40272d7ddc34018175250f5861e5564bb3e87a9b846870e4d1b50524e489ad5",
+          "sha1": "4cddb3807a556c8e5694ffd8ebf00fae6c37684f",
+          "md5": "8e320e990909f9020fb6e2d6b34cc464"
+        }
+      ]
+    },
+    {
+      "name": "javadocElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "okay-tiny-check-0.1.0-javadoc.jar",
+          "url": "okay-tiny-check-0.1.0-javadoc.jar",
+          "size": 92926,
+          "sha512": "f83dd7695eeaf3bec960b66bd5a90f838b97f55fefb849aafd417b888fb1eadae3a47925555a4022072cccf6d13758104d157adc2dfd8f625798b34fc5c02d8d",
+          "sha256": "c8ae6a074f219dafa917b58aa7044450be3f1e5a65bba0510b24d31b12df84a2",
+          "sha1": "05c17783c20a2f740bdb72f359e79441e93f7170",
+          "md5": "85a9842a714de9bf27b7059b6705370e"
+        }
+      ]
+    }
+  ]
+}

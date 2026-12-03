@@ -68,11 +68,11 @@
         {
           "name": "okay-tiny-0.1.0-sources.jar",
           "url": "okay-tiny-0.1.0-sources.jar",
-          "size": 34100,
-          "sha512": "c2acb8450fc29480553127ef6a7df73a0afcbc1dc4212c3683f82ab14e0113a2fe39d74ff1fc865e30ddc9b8b2d1314788dee9824ea1021e9824666013e88cd9",
-          "sha256": "c268acab0c1642abf2e4dcd4b0ee3a1ab8735f56a346caa4940fe1ff003b02a2",
-          "sha1": "420b34ceb4b9473f1c9197d97189be8767580aa1",
-          "md5": "9b2c95f5cd4719d93fb51141218ad48e"
+          "size": 34095,
+          "sha512": "80ad06bf6ee357102870ec043257787c1ef44ef1d44ee0d960de5e9206f3429f657038c27f9d597e5960eb080a22247e8eafb190e82e533dfcd659cd52d5f48f",
+          "sha256": "8de4c50b75baa8b8ef9b11fe5b83db721916668495eb4791577d646f8b93c885",
+          "sha1": "41af2468bd00e59e0a312fc60c853c0fffda2f84",
+          "md5": "625117c25577b8787a75496f90e019fe"
         }
       ]
     },
