@@ -185,7 +185,7 @@ written so that someone with no context can do it.
     not sound — the row inside is inferred with the program and made as large as it asks; a program asking `Log`
     with a handler of `Count` alone compiled (caught by the negative program). DESIGN.md section 4.
 
-- [~] **explicit-row** — an explicit type argument to `handler(..)` makes the row inside larger than what the
+- [x] **explicit-row** — an explicit type argument to `handler(..)` makes the row inside larger than what the
   handlers answer: `Fx.<Integer>top().<R, Integer>handler(Count.state.local(3)).handle(counted())` with
   `R extends Count & Log` compiles and fails when Log is asked (probe 2026-12-03).
   - Why: rows are exact only where javac infers V alone; Java cannot say "exactly the meet" in a signature.
@@ -193,6 +193,9 @@ written so that someone with no context can do it.
     file it compiles (not only @Direct methods): a call of `Fx.Handlers.handler` or `Boundary`'s with type
     arguments written is an error at it. Pitfalls in AGENTS.md and docs say so, and that the check needs the
     plugin. A negative program in direct/src/test/negative.
+  - Done: `direct/.../Rows.java`, called on each ANALYZE event; `AHandlerWithTypesWritten` (a file with no
+    @Direct method). `Fx.run(part, handler)` writes `<F, A>` itself, soundly — F is the handler's own exactly — and
+    the core is not compiled with the plugin. AGENTS.md pitfalls, docs/direct.md, DESIGN.md section 4.
 - [ ] **fuzz-control** — random methods of Control (holes, ifs with a $ in branches, loops that keep the answer
   type, shifts gone on with twice) against an interpreter, as RandomProgramsTest does for programs.
 - [ ] **control-errors** — javac's inference words of a method of Control said plainly by the plugin: a hole in a

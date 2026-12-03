@@ -184,6 +184,10 @@ With `.handler(Async.waits)` among them a program that waits is run both ways by
   (`<R extends Clock>`): its row is exactly what is around it. A row of several
   effects is a type variable of the enclosing method, `<R extends Stock & Clock>`: it cannot be written as a
   type argument.
+- Never write the type arguments of `handler(..)` (`top().<R, A>handler(h)`): the row inside the handlers is
+  exact only where javac infers it, and written it may say an effect no handler answers — the program compiles and
+  fails when that is asked. With `okay-tiny-direct` (`-Xplugin:OkayDirect`, or the Gradle plugin) javac refuses it
+  in every file.
 - An effect interface has no generic supertype of its own; each record says `Op<Answer, Effect>`. Two effects
   that extended `Op<.., Self>` could never bound one row.
 - A handler is found by its effect's class, and a class has no type argument. So an effect with a type

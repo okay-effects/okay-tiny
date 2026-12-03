@@ -90,9 +90,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
     // Each file is rewritten once all are parsed, as they are entered: first they are compiled once more, as
     // written (Typing), so that what is rewritten says its types.
     java.util.List<JCCompilationUnit> parsed = new ArrayList<>();
+    Rows rows = new Rows();                         // a handler put with its type arguments written: refused
     task.addTaskListener(new TaskListener() {
       @Override public void finished(TaskEvent event) {
         if (event.getKind() == TaskEvent.Kind.PARSE) parsed.add((JCCompilationUnit) event.getCompilationUnit());
+        rows.check(event, Trees.instance(task));
       }
 
       @Override public void started(TaskEvent event) {

@@ -201,6 +201,12 @@ And javac's own, of what was written:
 
 ## Worth knowing
 
+- **One check in every file, not only in `@Direct` methods**: a handler put with its type arguments written —
+  `Fx.<A>top().<R, A>handler(h)`, `Boundary`'s `handler` — is refused (`okay-tiny: a handler is put with its type
+  arguments written`). The row inside the handlers is a type variable bounded by what they answer, exact only
+  where javac infers it; written, it may also say an effect no handler answers, and the program would compile and
+  fail when that is asked. The type arguments are erased in bytecode, so the check is of source.
+
 - **Every `$` of a statement is run before the statement.** In `log(a()) + $(p)` the program `p` is run first,
   and then `a()`: put what must come first in a statement of its own. A call, a `new`, an assignment or a read
   of a field written before a `$` in its statement is refused for that (`total + $(bump())`: the field would be
