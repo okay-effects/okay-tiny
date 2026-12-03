@@ -230,37 +230,11 @@ public final class Fx {
    * {@code run(part, handler)}: the program with its one handler, what it gives inferred — no {@code top()} to name
    * it. The effect F is the handler's own, exactly, so a program that asks more is refused. Not for several: there
    * the row inside them would be inferred with the program, and javac would make it as large as the program asks
-   * (DESIGN.md section 4) — several are put with {@code top()}, each inferred alone.
+   * (DESIGN.md section 4) — several are put with {@code Has}, or with {@code top()}, each inferred alone.
    */
   public static <A, B, F> B run(Comp<A, ? super F> part, Handler<F, A, B, Object> handler) {
     return run(Fx.<B>top().handler(handler).handle(part));
   }
-
-  // Several handlers in one call, the outermost first: what each gives inferred, top() names nothing. javac infers
-  // the set inside them together with the program here, and could make it as large as the program asks: these are
-  // sound only with okay-tiny-check, which refuses a call where the program, or a handler's clauses, ask an effect
-  // that no handler around them answers (DESIGN.md section 4).
-
-  /** {@code run(part, outer, inner)}: with okay-tiny-check. */
-  public static <A, P, B, V1, V2 extends V1> B run(Comp<A, ? super V2> part, Handler<? super V1, P, B, Object> outer,
-                                                   Handler<? super V2, A, P, V1> inner) {
-    return run(Fx.<B>top().<V1, P>handler(outer).<V2, A>handler(inner).handle(part));
-  }
-
-  /** {@code run(part, h1, h2, h3)}, h1 the outermost: with okay-tiny-check. */
-  public static <A, P, Q, B, V1, V2 extends V1, V3 extends V2> B run(
-      Comp<A, ? super V3> part, Handler<? super V1, Q, B, Object> h1, Handler<? super V2, P, Q, V1> h2,
-      Handler<? super V3, A, P, V2> h3) {
-    return run(Fx.<B>top().<V1, Q>handler(h1).<V2, P>handler(h2).<V3, A>handler(h3).handle(part));
-  }
-
-  /** {@code run(part, h1, h2, h3, h4)}, h1 the outermost: with okay-tiny-check. */
-  public static <A, P, Q, S, B, V1, V2 extends V1, V3 extends V2, V4 extends V3> B run(
-      Comp<A, ? super V4> part, Handler<? super V1, S, B, Object> h1, Handler<? super V2, Q, S, V1> h2,
-      Handler<? super V3, P, Q, V2> h3, Handler<? super V4, A, P, V3> h4) {
-    return run(Fx.<B>top().<V1, S>handler(h1).<V2, Q>handler(h2).<V3, P>handler(h3).<V4, A>handler(h4).handle(part));
-  }
-
 
   /**
    * Runs it under an observer: `see` is given every operation asked, as data, before it is answered — a log, a

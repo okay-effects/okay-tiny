@@ -84,11 +84,6 @@ public final class RowsProcessor extends AbstractProcessor {
   }
 
   private static void check(Trees trees, Types types, TreePath type, CompilationUnitTree unit, Set<Tree> seen) {
-    // the library's own: its run of several handlers writes their arguments, and each such run is checked below
-    if (trees.getElement(type) instanceof TypeElement of
-        && of.getQualifiedName().contentEquals("okay.tiny.Fx")) {
-      return;
-    }
     new TreePathScanner<Void, Void>() {
       @Override public Void visitClass(ClassTree inner, Void none) {
         seen.add(inner);                            // a class inside: checked with this one, not again
@@ -105,7 +100,6 @@ public final class RowsProcessor extends AbstractProcessor {
             trees.printMessage(Diagnostic.Kind.ERROR, SAID, call.getMethodSelect(), unit);
           }
         }
-        if (call.getArguments().size() >= 3) several(call);
         if (call.getArguments().size() == 1) handled(call);
         return super.visitMethodInvocation(call, none);
       }
@@ -193,40 +187,6 @@ public final class RowsProcessor extends AbstractProcessor {
           return effects(program.getTypeArguments().get(1));
         }
         return List.of();
-      }
-
-      /**
-       * Fx.run(part, h1, h2, ..), h1 the outermost: javac inferred the set inside the handlers with the program, so
-       * here, as the chain of handler(..) would: the program asks no effect that none of them answers, and the
-       * clauses of each ask none that none of those around it answers.
-       */
-      private void several(MethodInvocationTree call) {
-        Element method = trees.getElement(getCurrentPath());
-        if (method == null || !method.getSimpleName().contentEquals("run")
-            || !(method.getEnclosingElement() instanceof TypeElement of)
-            || !of.getQualifiedName().contentEquals("okay.tiny.Fx")) {
-          return;
-        }
-        List<TypeMirror> answered = new ArrayList<>();
-        for (int i = 1; i < call.getArguments().size(); i++) {
-          TypeMirror handler = type(call.getArguments().get(i));
-          if (!(handler instanceof DeclaredType given) || given.getTypeArguments().size() != 4) return;
-          // what its clauses ask: of those around it
-          for (TypeMirror asked : effects(given.getTypeArguments().get(3))) {
-            if (!answers(answered, asked)) {
-              said(call.getArguments().get(i), "the clauses of this handler ask " + asked
-                  + ", which no handler around it answers");
-            }
-          }
-          answered.add(given.getTypeArguments().get(0));
-        }
-        TypeMirror part = type(call.getArguments().get(0));
-        if (!(part instanceof DeclaredType program) || program.getTypeArguments().size() != 2) return;
-        for (TypeMirror asked : effects(program.getTypeArguments().get(1))) {
-          if (!answers(answered, asked)) {
-            said(call.getArguments().get(0), "this program asks " + asked + ", which none of the handlers answers");
-          }
-        }
       }
 
       private TypeMirror type(Tree argument) {

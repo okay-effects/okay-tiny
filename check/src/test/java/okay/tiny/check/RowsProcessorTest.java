@@ -136,8 +136,6 @@ class RowsProcessorTest {
           }
 
           static Integer one() { return run(Count.state.<Count>get(), Count.state.local(3)); }
-
-          static Integer several() { return run(counted(), Log.emit.to(System.out::println), Count.state.local(3)); }
         }
         """);
     Said said = javac(file);

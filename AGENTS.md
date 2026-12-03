@@ -51,7 +51,7 @@ static <A, R> Handler<Refusal, A, Optional<A>, R> trying() {
 }
 
 // 5. the handlers are put once, at the entry point; run takes only a program with nothing left to ask
-//    (run(program, h1, h2, ..), the outermost first: what they give inferred — with okay-tiny-check)
+//    (one handler: run(program, handler), what it gives inferred; several, checked by javac alone: Has)
 Optional<Order> o = run(Fx.<Optional<Order>>top().handler(stock(left)).handler(trying()).handle(place(cart)));
 ```
 
