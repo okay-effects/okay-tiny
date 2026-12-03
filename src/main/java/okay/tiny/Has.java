@@ -14,8 +14,9 @@ import okay.tiny.Fx.Op;
  * answered — with no tool, and with no type argument that could say more than is put. The one way handlers are put.
  *
  * <p>{@code Has<R, P, Z, A, B>}: what stays outside the handlers is {@code R}; inside them a part gives {@code A},
- * and the whole gives {@code B}; {@code Z} is what they answer, with {@code R}. {@code Z} is never written: it is the
- * capture of a wildcard, a type of no name. For each effect, one function apart from it puts any handler of it and
+ * and the whole gives {@code B}; {@code Z} is what they answer, with {@code R}. {@code Z} is never written: after a
+ * handler is put it is the capture of a wildcard, a type of no name. For each effect, one function apart from it puts
+ * any handler of it and
  * says the effect in its own signature: the capture of {@code Has<R, M, ? extends Count, X, B>} is below
  * {@code M & Count} — what was answered around, and the effect. The handler's clauses ask {@code M}, what is around
  * it: a handler generic in its row ({@code <B, R extends Clock>}) is put only where a clock is. A part, whose row is
@@ -66,14 +67,18 @@ public final class Has<R, P, Z extends P, A, B> {
     return made;
   }
 
-  /** No handler yet, at the top: nothing stays outside, and the whole gives what the part does, {@code B}. */
-  public static <B> Has<Object, Object, ?, B, B> top() { return new Has<>(Fx.<B>top()); }
+  /**
+   * No handler yet, at the top: nothing stays outside, and the whole gives what the part does, {@code B}. What is
+   * answered is said as Object, not as a capture: javac (21 and 26) refuses a step after a handler is put of an
+   * effect already among those of a capture's bound, though the type is right.
+   */
+  public static <B> Has<Object, Object, Object, B, B> top() { return new Has<>(Fx.<B>top()); }
 
   /**
    * No handler yet, around a part of a program: {@code R} stays outside — the program the part is in asks it of the
-   * handlers around that — and what is answered begins with it.
+   * handlers around that — and what is answered begins with it: R itself, as at the top.
    */
-  public static <R, B> Has<R, R, ?, B, B> row() { return new Has<>(Fx.<R, B>row()); }
+  public static <R, B> Has<R, R, R, B, B> row() { return new Has<>(Fx.<R, B>row()); }
 
   /** The next step of the chain: {@code then(p -> count(p, Count.state.local(3)))}. */
   public <S> S then(Function<? super Has<R, P, Z, A, B>, S> step) {

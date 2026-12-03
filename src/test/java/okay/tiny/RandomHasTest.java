@@ -23,9 +23,10 @@ import org.junit.jupiter.api.Test;
 /**
  * What javac says of handlers put by Has, against what the sets say. Random cases, each a method: handlers in a random
  * order, each of an effect and asking others in its clauses, around a program that asks some; or the same kept by a
- * class that names some effects (Has.Named). javac must refuse a case exactly where the sets do: a handler asks what is
- * not put around it, the program asks what is not put, the name names what is not put, the program asks what is not
- * named. All the cases are one file, compiled once; a case is refused where an error is among its lines.
+ * class that names some effects (Has.Named); or put around a part, some effects staying outside (row()). javac must
+ * refuse a case exactly where the sets do: a handler asks what is not put around it (or stays), the program asks what
+ * is not put (or stays), the name names what is not put, the program asks what is not named. All the cases are one
+ * file, compiled once; a case is refused where an error is among its lines.
  */
 class RandomHasTest {
   static final int EFFECTS = 5;
@@ -36,10 +37,13 @@ class RandomHasTest {
     String handler() { return "h" + effect + "_" + (object ? "object" : name(asks)); }
   }
 
-  /** A case: the handlers, the outermost first; the program's effects; the effects named, or none (run at the top). */
-  record Case(List<Put> puts, Set<Integer> program, Set<Integer> named) {
+  /**
+   * A case: the handlers, the outermost first; the program's effects; the effects named, or none (run at the top);
+   * or, put around a part of a program, the effects that stay outside (row()), or none.
+   */
+  record Case(List<Put> puts, Set<Integer> program, Set<Integer> named, Set<Integer> stays) {
     boolean holds() {
-      Set<Integer> around = new HashSet<>();
+      Set<Integer> around = new HashSet<>(stays == null ? Set.of() : stays);
       for (Put put : puts) {
         if (!around.containsAll(put.asks())) return false;
         around.add(put.effect());
@@ -69,7 +73,9 @@ class RandomHasTest {
     }
     Set<Integer> program = some(random, 3, Set.of());
     Set<Integer> named = random.nextBoolean() ? null : some(random, 4, Set.of());
-    return new Case(puts, program, named == null || named.isEmpty() ? null : named);   // none named: at the top
+    if (named != null && named.isEmpty()) named = null;                                // none named: at the top
+    Set<Integer> stays = named == null && random.nextBoolean() ? some(random, 3, Set.of()) : null;
+    return new Case(puts, program, named, stays);
   }
 
   static String name(Set<Integer> effects) {
@@ -117,19 +123,23 @@ class RandomHasTest {
     int line = head.size() + 1;
     for (int i = 0; i < cases.size(); i++) {
       Case c = cases.get(i);
-      StringBuilder chain = new StringBuilder(c.named() == null ? "Has.<Integer>top()" : "Has.top()");
+      StringBuilder chain = new StringBuilder(c.stays() != null ? "Has.<R, Integer>row()"
+          : c.named() == null ? "Has.<Integer>top()" : "Has.top()");
       for (Put p : c.puts()) {
         chain.append("\n        .then(p -> put").append(p.effect()).append("(p, ").append(p.handler()).append("()))");
       }
       String body;
-      if (c.named() == null) {
+      if (c.stays() != null) {
+        body = "    return " + chain + "\n        .handle(p_" + name(c.program()) + "());\n";
+      } else if (c.named() == null) {
         body = "    return run(" + chain + "\n        .handle(p_" + name(c.program()) + "()));\n";
       } else {
         String n = "N_" + name(c.named());
         body = "    " + n + "<?> kept = " + chain + "\n        .then(p -> Has.as(p, " + n + "::new));\n"
             + "    return kept.run(p_" + name(c.program()) + "());\n";
       }
-      String method = "  static Integer c" + i + "() {\n" + body + "  }\n";
+      String method = (c.stays() != null ? "  static <R" + bound(c.stays()) + "> Comp<Integer, R> c"
+          : "  static Integer c") + i + "() {\n" + body + "  }\n";
       lines[i][0] = line;
       line += (int) method.chars().filter(ch -> ch == '\n').count();
       lines[i][1] = line - 1;

@@ -1,4 +1,4 @@
-// javac: HasTypesWritten.java:49: error: incompatible types: Has<Object,Object,CAP#1,Integer,Integer> cannot be co
+// javac: HasTypesWritten.java:49: error: incompatible types: Has<Object,Object,Object,Integer,Integer> cannot be co
 package okay.tiny;
 
 import static okay.tiny.Fx.*;
