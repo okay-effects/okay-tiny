@@ -23,4 +23,9 @@ jobs:
           java-version: |
             26
             21
+      # the dependencies cached: two jobs at once each fetching them all have met "429 Too Many Requests"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :direct:test --tests|
+            26
+            21
       - run: ./gradlew :direct:test --tests '*Random*' -PfuzzSeed=${{ github.run_number }} -PjavacJdk=${{ matrix.javac }}
