@@ -30,6 +30,13 @@
           "version": {
             "requires": "0.1.0"
           }
+        },
+        {
+          "group": "io.github.okay-effects",
+          "module": "okay-tiny-check",
+          "version": {
+            "requires": "0.1.0"
+          }
         }
       ],
       "files": [
