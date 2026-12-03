@@ -10,10 +10,11 @@ What can wait, or is not yet sure to be done. Promoted to `SPRINT.md` with its "
   `shift0` is asked: an effect of a handler between the delimiter and the `shift0` would be asked of a handler
   outside, or of none. javac does not see it. A check in the plugin, or a row of the prompt's own.
 
-- **direct style for Control** — `$` of a `Control` in a `@Direct` method: its four type parameters are an indexed
-  monad, which the plugin's protocol (`pure`, `bind`, one type) does not say. If a task needs printf in direct style.
-
 - **direct style's cost a turn** (DESIGN.md section 5): +31% a turn of a loop, +60% with a join, ×3.8 a method of
   Optional. `$next` and `Do.bindIn` are not it (`ShapeBench`, DESIGN.md section 4): the shape is — a lambda
   holding the loop's object. Tried and not kept: static methods for a loop (7%), a chain of
   Optional.flatMap for a method with no loop (SPRINT.md, static-loops and optional-chain).
+
+- **loops in a direct method of Control** — a `$` in a loop of a method that gives a `Control` is refused: the
+  loop's methods would have to say the answer types, which only javac knows. Possible: Typing's second look
+  infers them per turn (a loop whose body keeps the answer types, `I = O`), and the plugin writes them.

@@ -325,6 +325,7 @@ final class Typing {
     if (method.sym == null || !(method.sym.getReturnType() instanceof Type.ClassType gives)) return null;
     String name = gives.tsym.getQualifiedName().toString();
     if (name.equals("okay.tiny.Fx.Comp")) return null;
+    if (name.equals("okay.tiny.Control")) return "control";    // a chain of Control.bind, its answer types javac's
     // effect:C|F — a monad that is an effect of its own, F, and makes a program of F one of it again (handle)
     if (effectful != null && types.asSuper(gives, effectful) instanceof Type.ClassType is
         && is.getTypeArguments().size() == 2 && source(is.getTypeArguments().last()) != null) {
@@ -429,6 +430,11 @@ final class Typing {
             if (((JCTree) call).type == null || ((JCTree) call).type.isErroneous()) program = null;  // said, below
           }
           Type known = null;
+          if (program instanceof Type.ClassType part && part.getTypeArguments().size() == 4
+              && part.tsym.getQualifiedName().contentEquals("okay.tiny.Control")) {
+            put(values, file, (JCTree) call, part.getTypeArguments().head);     // $ of a Control: what it gives
+            return super.visitMethodInvocation(call, none);
+          }
           if (effectful != null && program != null && types.asSuper(program, effectful) instanceof Type.ClassType is
               && is.getTypeArguments().size() == 2) {
             monadic.add(new At(file, ((JCTree) call).pos));     // $ of an Effectful: its effect, what it holds

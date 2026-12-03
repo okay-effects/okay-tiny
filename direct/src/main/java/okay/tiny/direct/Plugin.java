@@ -234,6 +234,10 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private Map<JCTree, Set<Name>> visible = new IdentityHashMap<>();   // the locals in scope before a statement
     private final ArrayDeque<Set<Name>> made = new ArrayDeque<>();      // in scope where a statement is one made here
     private ListBuffer<JCStatement> pending = new ListBuffer<>();       // copies, to go before the statement made
+    // A method that gives a Control: a chain of Control.bind that javac infers, so it checks the answer types. No
+    // type is written of a part (the plugin does not know the answer types): what follows an if is written in each
+    // branch, and a loop, a try, a switch with a $ are refused.
+    private boolean control;
 
     private final Typing types;                // the types of the file as written; none where they are not known
     private final String file;
@@ -335,7 +339,23 @@ public final class Plugin implements com.sun.source.util.Plugin {
       if (monad != null && monad.contains(".") && !monad.startsWith("effect:")) base = names.fromString("$monad");
       lambdas(method.body);                       // a lambda of the method that has a $: a body of its own, first
       restype = method.restype;
-      if (monad != null && (!monad.contains(".") || monad.startsWith("effect:"))) {
+      if ("control".equals(monad)) {
+        control = true;
+        int before = refusals;
+        try {
+          locals(method.params, method.body.stats);
+          method.body.stats = block(method.body.stats, false);
+        } finally {
+          control = false;
+        }
+        // a statement refused is as written, and the answer types of what follows it are then not those said: the
+        // refusal is the one error — the body is not compiled until it is rewritten
+        if (refusals > before) {
+          make.at(method.body.pos);
+          method.body.stats = List.of(make.Throw(make.NewClass(null, List.nil(),
+              name("java.lang.IllegalStateException"), List.nil(), null)));
+        }
+      } else if (monad != null && (!monad.contains(".") || monad.startsWith("effect:"))) {
         // A method of a JDK monad: its body a program of the monad's effect — each $ and each return Monads.from of
         // the monad, Optional a failure, a list or a stream a choice, a future a wait — run into the monad by the
         // effect's handler (Monads.optional, ..): no run within a run, so a loop of a million $ takes no stack
@@ -463,6 +483,12 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private List<JCStatement> statement(JCStatement statement, List<JCStatement> rest, boolean unit) {
       Name named = label;                           // a label of this statement, said by the one around it
       label = null;
+      if (control && (statement instanceof JCWhileLoop || statement instanceof JCDoWhileLoop
+          || statement instanceof JCForLoop || statement instanceof JCEnhancedForLoop || statement instanceof JCTry
+          || statement instanceof JCSwitch || statement instanceof JCLabeledStatement)) {
+        return refuse(statement, "in a method of Control a $ is not rewritten in a loop, a try or a switch — the"
+            + " plugin would have to write the answer types of a part: a method of its own, that calls itself");
+      }
       if (statement instanceof JCVariableDecl declared) {
         Hoist hoist = new Hoist(statement);
         JCExpression init = hoist.translate(declared.init);
@@ -522,7 +548,21 @@ public final class Plugin implements com.sun.source.util.Plugin {
         // there twice, a name a branch declares is not in force in it, and it is given what the branch made of the
         // variables that change.
         ListBuffer<JCStatement> out = new ListBuffer<>();
-        if (completes(yes) != completes(no) && meets(completes(yes) ? yes : no, rest) == null) {
+        if (control && (completes(yes) || completes(no))) {
+          // what follows, in each branch that goes on to it: no join, whose type would say the answer types
+          for (List<JCStatement> goes : completes(yes) && completes(no) ? List.of(yes, no)
+              : List.of(completes(yes) ? yes : no)) {
+            Name met = meets(goes, rest);
+            if (met != null) return refuse(statement, "a branch of this if declares " + met + ", a name used after"
+                + " the if: in a method of Control what follows is written in the branch, so rename it");
+          }
+          boolean first = true;
+          if (completes(yes)) {
+            yes = yes.appendList(rest);
+            first = false;
+          }
+          if (completes(no)) no = no.appendList(first ? rest : copied(rest));
+        } else if (completes(yes) != completes(no) && meets(completes(yes) ? yes : no, rest) == null) {
           if (completes(yes)) yes = yes.appendList(rest);
           else no = no.appendList(rest);
         } else if (completes(yes) || completes(no)) {
@@ -743,6 +783,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
         for (JCExpression argument : arguments) placed(argument, pos);
       }
       JCExpression next = closure(at, lambdaPos, List.of(as), then);
+      if (control) return call(pos, "okay.tiny.Control.bind", first, next);
       if (said) {
         make.at(pos);
         return make.Apply(arguments, name("okay.tiny.direct.Do.bindIn"),
@@ -1454,6 +1495,12 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
       private void acted(JCTree tree) { if (acted == null) acted = tree; }
 
+      private JCExpression inControl(JCExpression whole) {
+        refused = refuse(whole, "in a method of Control a $ in a branch of ?:, &&, || or a switch expression is not"
+            + " rewritten — the plugin would have to write the answer types of a part: use an if") == null;
+        return whole;
+      }
+
       @Override public void visitLambda(JCLambda lambda) {
         inside(lambda, "a lambda: it is not a step of this method");
       }
@@ -1468,6 +1515,10 @@ public final class Plugin implements com.sun.source.util.Plugin {
       @Override public void visitSwitchExpression(JCSwitchExpression chosen) {
         if (!asks(chosen)) {
           super.visitSwitchExpression(chosen);
+          return;
+        }
+        if (control) {
+          result = inControl(chosen);
           return;
         }
         if (acted != null) {
@@ -1520,6 +1571,10 @@ public final class Plugin implements com.sun.source.util.Plugin {
           super.visitConditional(chosen);
           return;
         }
+        if (control) {
+          result = inControl(chosen);
+          return;
+        }
         result = either(chosen, chosen.cond, chosen.truepart, chosen.falsepart);
       }
 
@@ -1527,6 +1582,10 @@ public final class Plugin implements com.sun.source.util.Plugin {
         boolean and = binary.hasTag(JCTree.Tag.AND);
         if (!(and || binary.hasTag(JCTree.Tag.OR)) || !asks(binary.rhs)) {
           super.visitBinary(binary);
+          return;
+        }
+        if (control) {
+          result = inControl(binary);
           return;
         }
         make.at(binary.pos);                     // a && b: a ? b : false;  a || b: a ? true : b
@@ -1907,7 +1966,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
     }
 
     private JCExpression pureNull() {
-      return make.Apply(List.nil(), name("okay.tiny.Fx.pure"),
+      return make.Apply(List.nil(), name(control ? "okay.tiny.Control.pure" : "okay.tiny.Fx.pure"),
           List.of(make.Literal(TypeTag.BOT, null)));
     }
 
@@ -1926,7 +1985,17 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     private Name fresh() { return names.fromString("$" + ++fresh); }
 
+    /** A copy of statements, in scope as they are: what follows an if, written in its second branch too. */
+    private List<JCStatement> copied(List<JCStatement> statements) {
+      List<JCStatement> copy = new TreeCopier<Void>(make).copy(statements);
+      if (statements.nonEmpty()) scopes(copy, visible.getOrDefault(statements.head, Set.of()));
+      return copy;
+    }
+
+    private int refusals;                      // said so far: a method of Control refused in part is not compiled
+
     private List<JCStatement> refuse(JCTree at, String what) {
+      refusals++;
       trees.printMessage(Diagnostic.Kind.ERROR, "@Direct: " + what, at, unit);
       return null;
     }

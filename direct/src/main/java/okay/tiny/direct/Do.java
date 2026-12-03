@@ -97,6 +97,12 @@ public final class Do {
    */
   public static <A> A $(okay.tiny.Monads.Monadic<A> monadic) { throw notRewritten(); }
 
+  /**
+   * In a {@link Direct} method that gives a {@code Control}: the value the part gives its rest. The method is a
+   * chain of {@code Control.bind}, so javac checks the answer types as written.
+   */
+  public static <A> A $(okay.tiny.Control<A, ?, ?, ?> part) { throw notRewritten(); }
+
   private static IllegalStateException notRewritten() {
     return new IllegalStateException("$ was called: its method was compiled without -Xplugin:OkayDirect");
   }

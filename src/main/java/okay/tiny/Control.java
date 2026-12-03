@@ -49,6 +49,12 @@ public final class Control<A, I, O, R> {
     return new Control<>(k -> with(a -> next.apply(a).with(k)));
   }
 
+  /** {@code part.flatMap(next)} as a static method: the protocol direct style writes a {@code $} with. */
+  public static <A, I, O, R, B, J> Control<B, J, O, R> bind(Control<A, I, O, R> part,
+                                                            Function<? super A, Control<B, J, I, R>> next) {
+    return part.flatMap(next);
+  }
+
   public <B> Control<B, I, O, R> map(Function<? super A, ? extends B> f) {
     return new Control<>(k -> with(a -> k.apply(f.apply(a))));
   }

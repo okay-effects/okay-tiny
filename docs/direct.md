@@ -103,6 +103,28 @@ other program.
     return pure(x * 10);
   }));                                         // 30
   ```
+- **Answer types that change, checked by javac**: a `@Direct` method may give a `Control<A, I, O, R>` (a part
+  whose shift changes the type of its delimiter's answer, `Control.java`). Its `$` are of `Control`s, and it is
+  written as a chain of `Control.bind` with no type said, so javac infers the answer types and checks them as
+  written: a hole is a `$`, and the method's type says what holes there are (`ControlDirectTest`):
+
+  ```java
+  @Direct
+  static <R> Control<String, String, Function<Integer, Comp<Function<String, Comp<String, R>>, R>>, R> format() {
+    String n = $(anInt());                     // a hole of an int: the answer becomes a function of it
+    String s = $(aString());                   // then of a string
+    return Control.pure(n + " is " + s);
+  }
+  // Control.reset(format()), then f.apply(42), then g.apply("the answer"): "42 is the answer"
+  ```
+
+  Locals change across a `$` as elsewhere, each way of a rest gone on with twice with its own; an `if` may have a
+  `$` in its branches — what follows it is written in each branch that goes on to it, so javac checks each way's
+  answer types (two branches that change them unalike are its error at the `return` of one). Because the plugin
+  does not know the answer types, it writes no method of a part: a `$` in a loop, a `try`, a `switch`, or a
+  branch of `?:`, `&&`, `||` is refused — a method of its own, that calls itself, instead. A shift whose `k` the
+  lambda uses may need its types said, `Control.<A, I, O, R>shift(k -> ..)`: javac does not infer them from an
+  implicit lambda.
 - **Checked exceptions are Java's**: javac checks them of the method as written — an `IOException` not caught or
   said in `throws` is its error at its line, as is a `catch` of one the `try` never throws. The rewritten method
   lets every exception through its lambdas as it is (`try { .. } catch (Throwable t) { throw Do.sneaky(t); }`,
@@ -157,6 +179,7 @@ that line (`direct/src/test/negative`, checked by `RefusedTest`).
 | a `break` or `continue` of a loop or `switch` with a `$`, inside a `try` or a `synchronized` | it is made a call of what follows the loop, which would run inside them | leave the `try` first, by a flag |
 | a `try` with a `$` whose `finally` reads a local the `try` changes, or a `catch` that reads it before giving it a value | each is a function of its own, given the value from before the `try` | change it after the `try`; in the catch, `x = ..` first |
 | a local declared in one `case` and used in a later one | each case is a branch of its own | declare it before the `switch` |
+| in a loop, a `try`, a `switch`, or a branch of `?:`, `&&`, `||`, in a method that gives a `Control` | its parts would be methods whose types say the answer types, which only javac knows | a method of its own, that calls itself; an `if` |
 | `this`, `super` or a method of Object in a loop, or after a join, of an anonymous class's method | moved into a class made here, it would be that class's; an anonymous class has no name to say | give the class a name |
 | with a variable declared with `var`, that a loop or a join with a `$` changes, whose type cannot be written (an intersection, a capture, an anonymous class) | these are made methods of what changes, whose parameters say their types | write a type it may have |
 

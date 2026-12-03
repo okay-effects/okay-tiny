@@ -145,3 +145,11 @@ written so that someone with no context can do it.
     `AnswerTypesTest` (7): printf of an int then a string, the rest twice into a string, a body that leaves with a
     list, a state of the row inside handled outside, 200k binds left-nested and a 200k loop on 256k of stack, the
     monad laws on 300 random cases; `AnswerTypeHoleOfAnotherType` refused by javac. README, AGENTS.md, reference.
+
+- [x] **control-direct** — `$` of a `Control` in a `@Direct` method (the user asked, 2026-12-03).
+  - Done: a method that gives a `Control` is a chain of `Control.bind` (static, added) with no type said, so javac
+    infers and checks the answer types; `Do.$(Control)`; Typing names the mode `control`. An `if` with a `$`:
+    what follows written in each branch (no join — its type would say the answer types). Refused, as the only
+    error: a `$` in a loop, `try`, `switch`, `?:`, `&&`, `||`. `ControlDirectTest` (printf, an if with a `$` in
+    each branch, a guard and a rest gone on with twice, a changing local and a state); three negative programs,
+    one javac's (branches that change the answer types unalike). docs/direct.md, AGENTS.md.
