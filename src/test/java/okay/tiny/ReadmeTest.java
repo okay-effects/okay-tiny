@@ -38,26 +38,26 @@ class ReadmeTest {
   }
 
   @SuppressWarnings("unchecked")
-  static <P, M extends P, X, A, B> Has<M, ? extends Stock, X, B> putStock(Has<P, M, A, B> in,
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Stock, X, B> putStock(Has<R, P, M, A, B> in,
                                                                           Handler<Stock, X, A, M> h) {
-    return (Has<M, ? extends Stock, X, B>) Has.put(in, h);
+    return (Has<R, M, ? extends Stock, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
-  static <P, M extends P, X, A, B> Has<M, ? extends Refusal, X, B> putRefusal(Has<P, M, A, B> in,
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Refusal, X, B> putRefusal(Has<R, P, M, A, B> in,
                                                                               Handler<Refusal, X, A, M> h) {
-    return (Has<M, ? extends Refusal, X, B>) Has.put(in, h);
+    return (Has<R, M, ? extends Refusal, X, B>) Has.put(in, h);
   }
 
   @Test
   void theExampleByHas() {
     var left = Map.of("tea", 5);
     Cart tea = new Cart("tea", 2), pot = new Cart("pot", 1);
-    Optional<Order> o = Has.<Optional<Order>>top().then(p -> putRefusal(p, trying()))
-        .then(p -> putStock(p, stock(left))).run(place(tea));
+    Optional<Order> o = run(Has.<Optional<Order>>top().then(p -> putRefusal(p, trying()))
+        .then(p -> putStock(p, stock(left))).handle(place(tea)));
     assertEquals(Optional.of(new Order(tea)), o);
-    assertEquals(Optional.empty(), Has.<Optional<Order>>top().then(p -> putRefusal(p, trying()))
-        .then(p -> putStock(p, stock(left))).run(place(pot)));
+    assertEquals(Optional.empty(), run(Has.<Optional<Order>>top().then(p -> putRefusal(p, trying()))
+        .then(p -> putStock(p, stock(left))).handle(place(pot))));
   }
 
   @Test

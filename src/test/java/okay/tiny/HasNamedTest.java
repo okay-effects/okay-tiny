@@ -24,24 +24,24 @@ class HasNamedTest {
   // ---- one function an effect, apart from it
   @SuppressWarnings("unchecked")
   static final class Puts {
-    static <P, M extends P, X, A, B> Has<M, ? extends Stock, X, B> stock(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Stock, X, B> stock(Has<R, P, M, A, B> in,
                                                                          Handler<Stock, X, A, M> h) {
-      return (Has<M, ? extends Stock, X, B>) Has.put(in, h);
+      return (Has<R, M, ? extends Stock, X, B>) Has.put(in, h);
     }
 
-    static <P, M extends P, X, A, B> Has<M, ? extends Clock, X, B> clock(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Clock, X, B> clock(Has<R, P, M, A, B> in,
                                                                          Handler<Clock, X, A, M> h) {
-      return (Has<M, ? extends Clock, X, B>) Has.put(in, h);
+      return (Has<R, M, ? extends Clock, X, B>) Has.put(in, h);
     }
 
-    static <P, M extends P, X, A, B> Has<M, ? extends Refusal, X, B> refusal(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Refusal, X, B> refusal(Has<R, P, M, A, B> in,
                                                                              Handler<Refusal, X, A, M> h) {
-      return (Has<M, ? extends Refusal, X, B>) Has.put(in, h);
+      return (Has<R, M, ? extends Refusal, X, B>) Has.put(in, h);
     }
 
-    static <P, M extends P, X, A, B> Has<M, ? extends Counter, X, B> counter(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Counter, X, B> counter(Has<R, P, M, A, B> in,
                                                                              Handler<Counter, X, A, M> h) {
-      return (Has<M, ? extends Counter, X, B>) Has.put(in, h);
+      return (Has<R, M, ? extends Counter, X, B>) Has.put(in, h);
     }
   }
 

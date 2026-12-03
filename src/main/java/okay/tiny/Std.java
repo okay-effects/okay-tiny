@@ -313,9 +313,9 @@ public final class Std {
   /** Every way: what the part gives for each option, in their order. */
   /** A handler of Choice put among those of a Has ({@code Std.choice(p, all())}): then javac knows it is answered. */
   @SuppressWarnings("unchecked")
-  public static <P, M extends P, X, A, B> Has<M, ? extends Choice, X, B> choice(Has<P, M, A, B> in,
-                                                                               Handler<Choice, X, A, M> handler) {
-    return (Has<M, ? extends Choice, X, B>) Has.put(in, handler);
+  public static <R, P, M extends P, X, A, B> Has<R, M, ? extends Choice, X, B> choice(Has<R, P, M, A, B> in,
+                                                                                     Handler<Choice, X, A, M> handler) {
+    return (Has<R, M, ? extends Choice, X, B>) Has.put(in, handler);
   }
 
   public static <A, R> Handler<Choice, A, List<A>, R> all() {

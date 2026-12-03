@@ -1,4 +1,4 @@
-// javac: HasNamedSaidByHand.java:17: error: method as in class Has<P#2,Z#2,A#2,B> cannot be applied to given types;
+// javac: HasNamedSaidByHand.java:17: error: method as in class Has<R#1,P#2,Z#2,A#2,B> cannot be applied to given t
 package okay.tiny;
 
 import static okay.tiny.Fx.*;

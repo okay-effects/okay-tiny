@@ -15,17 +15,17 @@ class HasClockInsideMail {
   sealed interface Clock { record Now() implements Clock, Op<Long, Clock> {} }
   sealed interface Mail { record Send(String to) implements Mail, Op<Void, Mail> {} }
 
-  static <P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in,
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
                                                                          Handler<Count, X, A, M> h) {
-    return (Has<M, ? extends Count, X, B>) Has.put(in, h);
+    return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
   }
-  static <P, M extends P, X, A, B> Has<M, ? extends Mail, X, B> mail(Has<P, M, A, B> in,
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Mail, X, B> mail(Has<R, P, M, A, B> in,
                                                                        Handler<Mail, X, A, M> h) {
-    return (Has<M, ? extends Mail, X, B>) Has.put(in, h);
+    return (Has<R, M, ? extends Mail, X, B>) Has.put(in, h);
   }
-  static <P, M extends P, X, A, B> Has<M, ? extends Clock, X, B> clock(Has<P, M, A, B> in,
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Clock, X, B> clock(Has<R, P, M, A, B> in,
                                                                          Handler<Clock, X, A, M> h) {
-    return (Has<M, ? extends Clock, X, B>) Has.put(in, h);
+    return (Has<R, M, ? extends Clock, X, B>) Has.put(in, h);
   }
 
   static <B, R> Handler<Clock, B, B, R> clockAt(long now) {
@@ -46,7 +46,7 @@ class HasClockInsideMail {
   }
 
   static <R extends Count & Log> Integer ran(List<String> sent) {
-    return Has.<Integer>top().then(p -> count(p, Count.state.local(3))).then(p -> mail(p, mailer(sent)))
-        .then(p -> clock(p, clockAt(1))).run(mailed());
+    return run(Has.<Integer>top().then(p -> count(p, Count.state.local(3))).then(p -> mail(p, mailer(sent)))
+        .then(p -> clock(p, clockAt(1))).handle(mailed()));
   }
 }

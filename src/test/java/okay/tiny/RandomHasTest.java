@@ -84,8 +84,8 @@ class RandomHasTest {
         "import okay.tiny.Has;", "", "@SuppressWarnings(\"unchecked\")", "class Cases {"));
     for (int e = 0; e < EFFECTS; e++) {
       head.add("  sealed interface E" + e + " { record Do() implements E" + e + ", Op<Integer, E" + e + "> {} }");
-      head.add("  static <P, M extends P, X, A, B> Has<M, ? extends E" + e + ", X, B> put" + e
-          + "(Has<P, M, A, B> in, Handler<E" + e + ", X, A, M> h) { return (Has<M, ? extends E" + e
+      head.add("  static <R, P, M extends P, X, A, B> Has<R, M, ? extends E" + e + ", X, B> put" + e
+          + "(Has<R, P, M, A, B> in, Handler<E" + e + ", X, A, M> h) { return (Has<R, M, ? extends E" + e
           + ", X, B>) Has.put(in, h); }");
     }
     Set<String> handlers = new TreeSet<>(), programs = new TreeSet<>(), names = new TreeSet<>();
@@ -119,7 +119,7 @@ class RandomHasTest {
       }
       String body;
       if (c.named() == null) {
-        body = "    return " + chain + "\n        .run(p_" + name(c.program()) + "());\n";
+        body = "    return run(" + chain + "\n        .handle(p_" + name(c.program()) + "()));\n";
       } else {
         String n = "N_" + name(c.named());
         body = "    " + n + "<?> kept = " + chain + "\n        .then(p -> Has.as(p, " + n + "::new));\n"

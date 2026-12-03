@@ -11,23 +11,25 @@ import okay.tiny.Fx.Op;
 
 /**
  * Handlers put around a program, the outermost first, so that javac alone checks that every effect it asks is
- * answered — with no tool, and with no type argument that could say more than is put.
+ * answered — with no tool, and with no type argument that could say more than is put. The one way handlers are put.
  *
- * <p>{@code Has<P, Z, A, B>}: inside the handlers a part gives {@code A}, and the whole gives {@code B}; {@code Z} is
- * what they answer. It is never written: it is the capture of a wildcard, a type of no name. For each effect, one
- * function apart from it puts any handler of it, and says the effect in its own signature: the capture of
- * {@code Has<M, ? extends Count, X, B>} is below {@code M & Count} — what was answered around, and the effect. The
- * handler's clauses ask {@code M}, what is around it: a handler generic in its row ({@code <B, R extends Clock>}) is
- * put only where a clock is. A program, whose row is an intersection as ever ({@code <R extends Count & Log>}), is
- * run only where its row is above {@code Z}: where each of its effects is answered.
+ * <p>{@code Has<R, P, Z, A, B>}: what stays outside the handlers is {@code R}; inside them a part gives {@code A},
+ * and the whole gives {@code B}; {@code Z} is what they answer, with {@code R}. {@code Z} is never written: it is the
+ * capture of a wildcard, a type of no name. For each effect, one function apart from it puts any handler of it and
+ * says the effect in its own signature: the capture of {@code Has<R, M, ? extends Count, X, B>} is below
+ * {@code M & Count} — what was answered around, and the effect. The handler's clauses ask {@code M}, what is around
+ * it: a handler generic in its row ({@code <B, R extends Clock>}) is put only where a clock is. A part, whose row is
+ * an intersection as ever ({@code <R extends Count & Log>}), is handled only where its row is above {@code Z}.
  *
  * <pre>{@code
  * @SuppressWarnings("unchecked")
- * static <P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in, Handler<Count, X, A, M> h) {
- *   return (Has<M, ? extends Count, X, B>) Has.put(in, h);
+ * static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
+ *                                                                        Handler<Count, X, A, M> h) {
+ *   return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
  * }
- * int n = Has.<Integer>top().then(p -> log(p, Log.emit.to(sink))).then(p -> count(p, Count.state.local(3)))
- *     .run(counted());
+ * int n = run(Has.<Integer>top().then(p -> log(p, Log.emit.to(sink))).then(p -> count(p, Count.state.local(3)))
+ *     .handle(counted()));                                             // at the top: R is Object, run takes it
+ * Comp<Integer, R> part = Has.<R, Integer>row().then(p -> count(p, Count.state.local(3))).handle(inner());
  * }</pre>
  *
  * <p>An application keeps its handlers named — {@code Has.as(p, Shop::new)}, a class of its own whose type parameter
@@ -41,7 +43,7 @@ import okay.tiny.Fx.Op;
  * a null handler does not compile, its clauses' row being a capture.
  */
 @SuppressWarnings({"unchecked", "rawtypes"})
-public final class Has<P, Z extends P, A, B> {
+public final class Has<R, P, Z extends P, A, B> {
   private final Fx.Handlers handlers;
   private Has from;                                 // what this was put on, and the step that put it: done again
   private Function by;                              // for each run of what an application keeps (as)
@@ -51,7 +53,7 @@ public final class Has<P, Z extends P, A, B> {
 
   /**
    * The same handlers made anew, of whatever type of result: each step done again on what is made anew before it.
-   * {@code later}: the step that waits (Async.blocking) left out.
+   * {@code later}: the step that waits (Async.blocking) left out. Only of what is kept: at the top.
    */
   private Has again(boolean later) {
     if (from == null) return new Has<>(Fx.top());
@@ -64,11 +66,17 @@ public final class Has<P, Z extends P, A, B> {
     return made;
   }
 
-  /** No handler yet: what is answered is nothing, and the whole gives what the part does, {@code B}. */
-  public static <B> Has<Object, ?, B, B> top() { return new Has<>(Fx.<B>top()); }
+  /** No handler yet, at the top: nothing stays outside, and the whole gives what the part does, {@code B}. */
+  public static <B> Has<Object, Object, ?, B, B> top() { return new Has<>(Fx.<B>top()); }
 
-  /** The next step of the chain: {@code then(p -> Handlers.counter(p, 3))}. */
-  public <S> S then(Function<? super Has<P, Z, A, B>, S> step) {
+  /**
+   * No handler yet, around a part of a program: {@code R} stays outside — the program the part is in asks it of the
+   * handlers around that — and what is answered begins with it.
+   */
+  public static <R, B> Has<R, R, ?, B, B> row() { return new Has<>(Fx.<R, B>row()); }
+
+  /** The next step of the chain: {@code then(p -> count(p, Count.state.local(3)))}. */
+  public <S> S then(Function<? super Has<R, P, Z, A, B>, S> step) {
     S made = step.apply(this);
     if (made instanceof Has has && has != this) {   // kept: what an application keeps does it again, each run
       has.from = this;
@@ -77,30 +85,30 @@ public final class Has<P, Z extends P, A, B> {
     return made;
   }
 
-  /** Runs a program whose every effect a handler put here answers: its row is above Z. */
-  public B run(Comp<A, ? super Z> program) {
-    return (B) Fx.run(handlers.handle((Comp) Objects.requireNonNull(program, "the program")));
-  }
-
-  /** The same, under an observer (Fx.run(program, see)). */
-  public B run(Comp<A, ? super Z> program, Consumer<? super Op<?, ?>> see) {
-    return (B) Fx.run(handlers.handle((Comp) Objects.requireNonNull(program, "the program")), see);
+  /**
+   * The part with these handlers around it: a program that asks what stays, R. Only a part whose row is above Z —
+   * each of its effects answered here, or by what stays. At the top R is Object, and {@code run} takes it.
+   */
+  public Comp<B, R> handle(Comp<A, ? super Z> part) {
+    return (Comp<B, R>) handlers.handle((Comp) Objects.requireNonNull(part, "the part"));
   }
 
   /**
    * For the function of an effect: the handler, put inside those of {@code in}. What it answers is said there:
-   * {@code (Has<M, ? extends TheEffect, X, B>) Has.put(in, handler)}, with the handler of {@code Handler<TheEffect, X,
-   * A, M>} — the one cast, unchecked ({@code @SuppressWarnings("unchecked")}). Unsaid, it answers nothing more than
-   * {@code in} does.
+   * {@code (Has<R, M, ? extends TheEffect, X, B>) Has.put(in, handler)}, with the handler of
+   * {@code Handler<TheEffect, X, A, M>} — the one cast, unchecked ({@code @SuppressWarnings("unchecked")}).
+   * Unsaid, it answers nothing more than {@code in} does.
    */
-  public static <P, M extends P, X, A, B> Has<M, ?, X, B> put(Has<P, M, A, B> in, Handler<?, X, A, ?> handler) {
+  public static <R, P, M extends P, X, A, B> Has<R, M, ?, X, B> put(Has<R, P, M, A, B> in,
+                                                                    Handler<?, X, A, ?> handler) {
     Objects.requireNonNull(in, "the handlers put so far");
     return new Has<>(in.handlers.handler((Handler) Objects.requireNonNull(handler, "a handler")));
   }
 
   /** The handler of Async that waits on this thread, put as a step that later and future leave out. */
-  static <P, M extends P, A, B> Has<M, ? extends Async, A, B> waiting(Has<P, M, A, B> in, Handler<Async, A, A, M> h) {
-    Has<M, ? extends Async, A, B> made = (Has<M, ? extends Async, A, B>) put(in, h);
+  static <R, P, M extends P, A, B> Has<R, M, ? extends Async, A, B> waiting(Has<R, P, M, A, B> in,
+                                                                           Handler<Async, A, A, M> h) {
+    Has<R, M, ? extends Async, A, B> made = (Has<R, M, ? extends Async, A, B>) put(in, h);
     made.waits = true;
     return made;
   }
@@ -109,18 +117,18 @@ public final class Has<P, Z extends P, A, B> {
    * What an application keeps, named: {@code Has.top().then(..).then(p -> Has.as(p, Shop::new))}, where
    * {@code final class Shop<V extends Stock & Clock> extends Has.Named<V>} — its type parameter bounded by the
    * effects its use cases ask. javac makes V what these handlers answer, and refuses a bound that names an effect none
-   * of them answers. Their handlers keep the type of what they are around (A, A): each run makes them anew, of its
-   * program's type.
+   * of them answers. At the top (R is Object), and of handlers that keep the type of what they are around (A, A):
+   * each run makes them anew, of its program's type.
    */
-  public static <P, Z extends P, A, S> S as(Has<P, Z, A, A> handlers, Function<? super Fixed<Z>, S> named) {
+  public static <P, Z extends P, A, S> S as(Has<Object, P, Z, A, A> handlers, Function<? super Fixed<Z>, S> named) {
     return named.apply(new Fixed<>(Objects.requireNonNull(handlers, "the handlers")));
   }
 
   /** The handlers of {@code as}, settled: what it gives, and nothing else makes. */
   public static final class Fixed<V> {
-    private final Has<?, ?, ?, ?> has;
+    private final Has<?, ?, ?, ?, ?> has;
 
-    private Fixed(Has<?, ?, ?, ?> has) { this.has = has; }
+    private Fixed(Has<?, ?, ?, ?, ?> has) { this.has = has; }
   }
 
   /**
@@ -128,7 +136,7 @@ public final class Has<P, Z extends P, A, B> {
    * the bound of V, and is held as {@code Shop<?>}. Each run makes the handlers anew, of its program's type.
    */
   public abstract static class Named<V> {
-    private final Has<?, ?, ?, ?> has;
+    private final Has<?, ?, ?, ?, ?> has;
 
     protected Named(Fixed<? extends V> handlers) { this.has = Objects.requireNonNull(handlers, "the handlers").has; }
 

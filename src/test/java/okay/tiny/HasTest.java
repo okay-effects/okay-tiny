@@ -32,24 +32,24 @@ class HasTest {
   // ---- one function an effect, apart from it: puts any handler of it, its clauses asking what is around (M)
   @SuppressWarnings("unchecked")
   static final class Puts {
-    static <P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
                                                                          Handler<Count, X, A, M> handler) {
-      return (Has<M, ? extends Count, X, B>) Has.put(in, handler);
+      return (Has<R, M, ? extends Count, X, B>) Has.put(in, handler);
     }
 
-    static <P, M extends P, X, A, B> Has<M, ? extends Log, X, B> log(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Log, X, B> log(Has<R, P, M, A, B> in,
                                                                      Handler<Log, X, A, M> handler) {
-      return (Has<M, ? extends Log, X, B>) Has.put(in, handler);
+      return (Has<R, M, ? extends Log, X, B>) Has.put(in, handler);
     }
 
-    static <P, M extends P, X, A, B> Has<M, ? extends Clock, X, B> clock(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Clock, X, B> clock(Has<R, P, M, A, B> in,
                                                                          Handler<Clock, X, A, M> handler) {
-      return (Has<M, ? extends Clock, X, B>) Has.put(in, handler);
+      return (Has<R, M, ? extends Clock, X, B>) Has.put(in, handler);
     }
 
-    static <P, M extends P, X, A, B> Has<M, ? extends Mail, X, B> mail(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Mail, X, B> mail(Has<R, P, M, A, B> in,
                                                                        Handler<Mail, X, A, M> handler) {
-      return (Has<M, ? extends Mail, X, B>) Has.put(in, handler);
+      return (Has<R, M, ? extends Mail, X, B>) Has.put(in, handler);
     }
   }
 
@@ -85,27 +85,27 @@ class HasTest {
   @Test
   void eachEffectAnsweredRuns() {
     List<String> log = new ArrayList<>();
-    int n = Has.<Integer>top().then(p -> Puts.log(p, Log.emit.to(log::add)))
-        .then(p -> Puts.count(p, Count.state.local(3))).run(counted());
+    int n = run(Has.<Integer>top().then(p -> Puts.log(p, Log.emit.to(log::add)))
+        .then(p -> Puts.count(p, Count.state.local(3))).handle(counted()));
     assertEquals(30, n);
     assertEquals(List.of("saw 3"), log);
-    int other = Has.<Integer>top().then(p -> Puts.count(p, Count.state.local(4)))
-        .then(p -> Puts.log(p, Log.emit.to(log::add))).run(counted());
+    int other = run(Has.<Integer>top().then(p -> Puts.count(p, Count.state.local(4)))
+        .then(p -> Puts.log(p, Log.emit.to(log::add))).handle(counted()));
     assertEquals(40, other);
   }
 
   @Test
   void aHandlerThatGivesATypeOfItsOwn() {
-    Final<Integer, Integer> both = Has.<Final<Integer, Integer>>top().then(p -> Puts.log(p, Log.emit.to(x -> {})))
-        .then(p -> Puts.count(p, Count.state.from(4))).run(counted());
+    Final<Integer, Integer> both = run(Has.<Final<Integer, Integer>>top().then(p -> Puts.log(p, Log.emit.to(x -> {})))
+        .then(p -> Puts.count(p, Count.state.from(4))).handle(counted()));
     assertEquals(new Final<>(4, 40), both);
   }
 
   @Test
   void aHandlerThatAsksAnotherEffectOfThoseAround() {
     List<String> sent = new ArrayList<>();
-    int n = Has.<Integer>top().then(p -> Puts.clock(p, clockAt(99))).then(p -> Puts.mail(p, mailer(sent)))
-        .then(p -> Puts.count(p, Count.state.local(5))).run(mailed());
+    int n = run(Has.<Integer>top().then(p -> Puts.clock(p, clockAt(99))).then(p -> Puts.mail(p, mailer(sent)))
+        .then(p -> Puts.count(p, Count.state.local(5))).handle(mailed()));
     assertEquals(5, n);
     assertEquals(List.of("bob@99"), sent);
   }
@@ -113,8 +113,8 @@ class HasTest {
   @Test
   void underAnObserver() {
     List<Object> seen = new ArrayList<>();
-    Has.<Integer>top().then(p -> Puts.log(p, Log.emit.to(x -> {}))).then(p -> Puts.count(p, Count.state.local(1)))
-        .run(counted(), seen::add);
+    run(Has.<Integer>top().then(p -> Puts.log(p, Log.emit.to(x -> {}))).then(p -> Puts.count(p, Count.state.local(1)))
+        .handle(counted()), seen::add);
     assertEquals(2, seen.size());                         // get and tell
   }
 
@@ -133,13 +133,13 @@ class HasTest {
   interface NullRow extends Count, Log {}
 
   static <R extends Count & Log> Integer nullPut() {
-    return Has.<Integer>top().then(p -> Puts.count((Has<Object, R, Integer, Integer>) null, Count.state.local(3)))
-        .run(counted());
+    return run(Has.<Integer>top().then(p -> Puts.count((Has<Object, Object, R, Integer, Integer>) null, Count.state.local(3)))
+        .handle(counted()));
   }
 
   static <R extends Count & Log> Integer nullStep() {
-    return Has.<Integer>top().then(p -> Puts.count(p, Count.state.local(3)))
-        .<Has<Object, R, Integer, Integer>>then(p -> null).run(counted());
+    return run(Has.<Integer>top().then(p -> Puts.count(p, Count.state.local(3)))
+        .<Has<Object, Object, R, Integer, Integer>>then(p -> null).handle(counted()));
   }
 
   /** The library's own effects come with their function: Std.choice, Monads.maybe, Async.put. */
@@ -151,14 +151,27 @@ class HasTest {
 
   @Test
   void theLibrarysEffectsComeWithTheirFunction() {
-    java.util.Optional<List<String>> all = Has.<java.util.Optional<List<String>>>top()
+    java.util.Optional<List<String>> all = run(Has.<java.util.Optional<List<String>>>top()
         .then(p -> Monads.maybe(p, Monads.maybe())).then(p -> Std.choice(p, Std.all()))
-        .then(p -> Puts.count(p, Count.state.local(7))).run(picked());
+        .then(p -> Puts.count(p, Count.state.local(7))).handle(picked()));
     assertEquals(java.util.Optional.empty(), all);                // 2 is empty, and Maybe is outside the choice
-    List<java.util.Optional<String>> each = Has.<List<java.util.Optional<String>>>top()
+    List<java.util.Optional<String>> each = run(Has.<List<java.util.Optional<String>>>top()
         .then(p -> Std.choice(p, Std.all())).then(p -> Monads.maybe(p, Monads.maybe()))
-        .then(p -> Puts.count(p, Count.state.local(7))).run(picked());
+        .then(p -> Puts.count(p, Count.state.local(7))).handle(picked()));
     assertEquals(List.of(java.util.Optional.of("1:7"), java.util.Optional.empty(), java.util.Optional.of("3:7")),
         each);
+  }
+
+  /** Around a part, inside a program: Log stays outside (R), Count is answered here; the part is a program of R. */
+  static <R extends Log> Comp<Integer, R> countedInside() {
+    return Has.<R, Integer>row().then(p -> Puts.count(p, Count.state.local(5))).handle(counted());
+  }
+
+  @Test
+  void aroundAPartInsideAProgram() {
+    List<String> log = new ArrayList<>();
+    int n = run(Has.<Integer>top().then(p -> Puts.log(p, Log.emit.to(log::add))).handle(countedInside()));
+    assertEquals(50, n);
+    assertEquals(List.of("saw 5"), log);
   }
 }

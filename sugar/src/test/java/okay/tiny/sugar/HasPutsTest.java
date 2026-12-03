@@ -40,14 +40,14 @@ class HasPutsTest {
   @Test
   void eachEffectPutByItsOwnFunction() {
     List<String> log = new ArrayList<>();
-    String said = Has.<String>top().then(p -> ClockOps.put(p, ClockOps.answeredBy(() -> 7L)))
+    String said = run(Has.<String>top().then(p -> ClockOps.put(p, ClockOps.answeredBy(() -> 7L)))
         .then(p -> LogOps.put(p, Log.emit.to(log::add))).then(p -> CountOps.put(p, Count.state.local(3)))
-        .run(stamped());
+        .handle(stamped()));
     assertEquals("3@7", said);
     assertEquals(List.of("at 7"), log);
-    Final<Integer, String> both = Has.<Final<Integer, String>>top()
+    Final<Integer, String> both = run(Has.<Final<Integer, String>>top()
         .then(p -> ClockOps.put(p, ClockOps.answeredBy(() -> 8L))).then(p -> LogOps.put(p, Log.emit.to(x -> {})))
-        .then(p -> CountOps.put(p, Count.state.from(4))).run(stamped());
+        .then(p -> CountOps.put(p, Count.state.from(4))).handle(stamped()));
     assertEquals(new Final<>(4, "4@8"), both);
   }
 
@@ -63,7 +63,7 @@ class HasPutsTest {
         + "    return Count.state.<R>get().flatMap(n -> Log.emit.<R>tell(\"x\").map(x -> n));\n"
         + "  }\n"
         + "  static Integer ran() {\n"
-        + "    return Has.<Integer>top().then(p -> CountOps.put(p, Count.state.local(3))).run(counted());\n"
+        + "    return run(Has.<Integer>top().then(p -> CountOps.put(p, Count.state.local(3))).handle(counted()));\n"
         + "  }\n"
         + "}\n";
     var compiler = ToolProvider.getSystemJavaCompiler();

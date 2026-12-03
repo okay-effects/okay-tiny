@@ -57,24 +57,24 @@ public class Boundaries {
   /** One function an effect, apart from it: puts any handler of it among those of a Has. */
   @SuppressWarnings("unchecked")
   static final class Puts {
-    static <P, M extends P, X, A, B> Has<M, ? extends Accounts, X, B> accounts(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Accounts, X, B> accounts(Has<R, P, M, A, B> in,
                                                                                Handler<Accounts, X, A, M> h) {
-      return (Has<M, ? extends Accounts, X, B>) Has.put(in, h);
+      return (Has<R, M, ? extends Accounts, X, B>) Has.put(in, h);
     }
 
-    static <P, M extends P, X, A, B> Has<M, ? extends Clock, X, B> clock(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Clock, X, B> clock(Has<R, P, M, A, B> in,
                                                                          Handler<Clock, X, A, M> h) {
-      return (Has<M, ? extends Clock, X, B>) Has.put(in, h);
+      return (Has<R, M, ? extends Clock, X, B>) Has.put(in, h);
     }
 
-    static <P, M extends P, X, A, B> Has<M, ? extends Refuse, X, B> refuse(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Refuse, X, B> refuse(Has<R, P, M, A, B> in,
                                                                            Handler<Refuse, X, A, M> h) {
-      return (Has<M, ? extends Refuse, X, B>) Has.put(in, h);
+      return (Has<R, M, ? extends Refuse, X, B>) Has.put(in, h);
     }
 
-    static <P, M extends P, X, A, B> Has<M, ? extends Who, X, B> who(Has<P, M, A, B> in,
+    static <R, P, M extends P, X, A, B> Has<R, M, ? extends Who, X, B> who(Has<R, P, M, A, B> in,
                                                                      Handler<Who, X, A, M> h) {
-      return (Has<M, ? extends Who, X, B>) Has.put(in, h);
+      return (Has<R, M, ? extends Who, X, B>) Has.put(in, h);
     }
   }
 }

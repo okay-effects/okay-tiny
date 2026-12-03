@@ -107,9 +107,9 @@ class ReactiveTest {
   }
 
   @SuppressWarnings("unchecked")
-  static <P, M extends P, X, A, B> Has<M, ? extends Prices, X, B> prices(Has<P, M, A, B> in,
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Prices, X, B> prices(Has<R, P, M, A, B> in,
                                                                          Handler<Prices, X, A, M> h) {
-    return (Has<M, ? extends Prices, X, B>) Has.put(in, h);
+    return (Has<R, M, ? extends Prices, X, B>) Has.put(in, h);
   }
 
   static <R extends Prices & Async> Comp<Integer, R> discounted(String sku, Mono<Integer> percent) {

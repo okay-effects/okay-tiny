@@ -29,13 +29,13 @@ public class HasBench {
   interface Count { Std.State<Integer, Count> state = Std.State.of(Count.class); }
   interface Log { Emit<String, Log> emit = Emit.of(Log.class); }
 
-  static <P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in,
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
                                                                        Handler<Count, X, A, M> h) {
-    return (Has<M, ? extends Count, X, B>) Has.put(in, h);
+    return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
   }
 
-  static <P, M extends P, X, A, B> Has<M, ? extends Log, X, B> log(Has<P, M, A, B> in, Handler<Log, X, A, M> h) {
-    return (Has<M, ? extends Log, X, B>) Has.put(in, h);
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Log, X, B> log(Has<R, P, M, A, B> in, Handler<Log, X, A, M> h) {
+    return (Has<R, M, ? extends Log, X, B>) Has.put(in, h);
   }
 
   static final class Kept<V extends Count & Log> extends Has.Named<V> {
@@ -54,7 +54,7 @@ public class HasBench {
 
   static java.util.function.Supplier<Integer> madeOnce() {
     var has = Has.<Integer>top().then(p -> log(p, Log.emit.to(s -> {}))).then(p -> count(p, Count.state.local(3)));
-    return () -> has.run(program());
+    return () -> run(has.handle(program()));
   }
 
   @Benchmark

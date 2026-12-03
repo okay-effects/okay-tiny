@@ -297,14 +297,14 @@ class GuideTest {
   interface Log { Std.Emit<String, Log> emit = Std.Emit.of(Log.class); }
 
   @SuppressWarnings("unchecked")
-  static <P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in,
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
                                                                        Handler<Count, X, A, M> h) {
-    return (Has<M, ? extends Count, X, B>) Has.put(in, h);
+    return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
-  static <P, M extends P, X, A, B> Has<M, ? extends Log, X, B> log(Has<P, M, A, B> in, Handler<Log, X, A, M> h) {
-    return (Has<M, ? extends Log, X, B>) Has.put(in, h);
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Log, X, B> log(Has<R, P, M, A, B> in, Handler<Log, X, A, M> h) {
+    return (Has<R, M, ? extends Log, X, B>) Has.put(in, h);
   }
 
   static <R extends Count & Log> Comp<Integer, R> counted() {
@@ -315,8 +315,8 @@ class GuideTest {
   void handlersPutByHas() {
     List<String> log = new ArrayList<>();
     java.util.function.Consumer<String> sink = log::add;
-    int n = Has.<Integer>top().then(p -> log(p, Log.emit.to(sink))).then(p -> count(p, Count.state.local(3)))
-        .run(counted());
+    int n = run(Has.<Integer>top().then(p -> log(p, Log.emit.to(sink))).then(p -> count(p, Count.state.local(3)))
+        .handle(counted()));
     assertEquals(30, n);
     assertEquals(List.of("saw 3"), log);
   }

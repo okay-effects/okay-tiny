@@ -176,10 +176,10 @@ public final class SugarProcessor extends AbstractProcessor {
     s.append(" inside those of {@code in}: then javac knows it is ");
     s.append("answered. */\n");
     s.append("  @SuppressWarnings(\"unchecked\")\n");
-    s.append("  ").append(access).append("static <P, M extends P, X, A, B> Has<M, ? extends ").append(effect);
-    s.append(", X, B> ").append(put).append("(\n      Has<P, M, A, B> in, Fx.Handler<").append(effect);
+    s.append("  ").append(access).append("static <R, P, M extends P, X, A, B> Has<R, M, ? extends ").append(effect);
+    s.append(", X, B> ").append(put).append("(\n      Has<R, P, M, A, B> in, Fx.Handler<").append(effect);
     s.append(", X, A, M> handler) {\n");
-    s.append("    return (Has<M, ? extends ").append(effect).append(", X, B>) Has.put(in, handler);\n  }\n");
+    s.append("    return (Has<R, M, ? extends ").append(effect).append(", X, B>) Has.put(in, handler);\n  }\n");
   }
 
   /** The operations of an effect: the records among its subtypes, each an {@code Op<A, F>} of that effect. */

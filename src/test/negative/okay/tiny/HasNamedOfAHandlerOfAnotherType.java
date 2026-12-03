@@ -1,4 +1,4 @@
-// javac: HasNamedOfAHandlerOfAnotherType.java:28: error: method as in class Has<P#2,Z#2,A#2,B> cannot be applied to giv
+// javac: HasNamedOfAHandlerOfAnotherType.java:28: error: method as in class Has<R,P#2,Z#2,A#2,B> cannot be applied
 package okay.tiny;
 
 import static okay.tiny.Fx.*;
@@ -12,9 +12,9 @@ import okay.tiny.Std.State;
 class HasNamedOfAHandlerOfAnotherType {
   interface Count { State<Integer, Count> state = State.of(Count.class); }
 
-  static <P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in,
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
                                                                        Handler<Count, X, A, M> h) {
-    return (Has<M, ? extends Count, X, B>) Has.put(in, h);
+    return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
   }
 
   static final class Orders<V extends Stock & Refusal & Clock & Count> extends Has.Named<V> {

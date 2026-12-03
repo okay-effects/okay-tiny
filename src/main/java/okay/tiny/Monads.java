@@ -56,9 +56,9 @@ public final class Monads {
   /** A handler of Maybe put among those of a Has ({@code Monads.maybe(p, maybe())}): then javac knows it is
    * answered. */
   @SuppressWarnings("unchecked")
-  public static <P, M extends P, X, A, B> Has<M, ? extends Maybe, X, B> maybe(Has<P, M, A, B> in,
-                                                                             Handler<Maybe, X, A, M> handler) {
-    return (Has<M, ? extends Maybe, X, B>) Has.put(in, handler);
+  public static <R, P, M extends P, X, A, B> Has<R, M, ? extends Maybe, X, B> maybe(Has<R, P, M, A, B> in,
+                                                                                   Handler<Maybe, X, A, M> handler) {
+    return (Has<R, M, ? extends Maybe, X, B>) Has.put(in, handler);
   }
 
   public static <A, R> Handler<Maybe, A, Optional<A>, R> maybe() {

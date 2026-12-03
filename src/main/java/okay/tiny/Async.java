@@ -219,8 +219,8 @@ public sealed interface Async {
    * `blocking()` as a step of a `Has`: {@code Has.top().then(Async::blocking).then(..)}. Under a `Has.Named`'s `run`
    * the thread waits; under its `future` and `later` this one step is left out, and no thread does.
    */
-  static <P, M extends P, A, B> Has<M, ? extends Async, A, B> blocking(Has<P, M, A, B> in) {
-    return Has.<P, M, A, B>waiting(in, Async.<A, M>blocking());
+  static <R, P, M extends P, A, B> Has<R, M, ? extends Async, A, B> blocking(Has<R, P, M, A, B> in) {
+    return Has.<R, P, M, A, B>waiting(in, Async.<A, M>blocking());
   }
 
   /**
@@ -228,9 +228,9 @@ public sealed interface Async {
    * is answered. (The one that waits on the thread is {@code Async::blocking}, a step future and later leave out.)
    */
   @SuppressWarnings("unchecked")
-  static <P, M extends P, X, A, B> Has<M, ? extends Async, X, B> put(Has<P, M, A, B> in,
-                                                                     Handler<Async, X, A, M> handler) {
-    return (Has<M, ? extends Async, X, B>) Has.put(in, handler);
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Async, X, B> put(Has<R, P, M, A, B> in,
+                                                                           Handler<Async, X, A, M> handler) {
+    return (Has<R, M, ? extends Async, X, B>) Has.put(in, handler);
   }
 
   public static <B, R> Handler<Async, B, B, R> blocking() {
