@@ -17,9 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * The check, as a user's build has it: javac given the processor's path alone. Each program of src/test/negative
- * must be refused for the reason its first line names; the same programs with the type arguments left to javac,
- * and a program that runs, compile.
+ * The check, as a user's build has it: javac given the processor's path alone. Each program of src/test/plain is
+ * refused by javac, and the check says plainly why, as its first line names; a program that runs compiles.
  */
 class RowsProcessorTest {
   /** javac on these files with the processor: what it said, and whether it compiled. */
@@ -38,24 +37,6 @@ class RowsProcessorTest {
 
   record Said(boolean compiled, String words) {}
 
-  @TestFactory
-  Stream<DynamicTest> refused() throws IOException {
-    Path programs = Path.of(System.getProperty("negative"));
-    try (Stream<Path> files = Files.list(programs)) {
-      List<Path> all = files.filter(f -> f.toString().endsWith(".java")).sorted().toList();
-      assertFalse(all.isEmpty());
-      return all.stream().map(f -> DynamicTest.dynamicTest(f.getFileName().toString(), () -> {
-        String expected = Files.readAllLines(f).get(0).substring("// javac: ".length());
-        Said said = javac(f);
-        assertFalse(said.compiled(), f.getFileName() + " compiles, and must not");
-        assertTrue(said.words().contains(expected), f.getFileName() + " is refused, not for that:\n" + said.words());
-        for (String line : said.words().split("\n")) {        // the check's alone: javac finds nothing wrong here
-          assertTrue(!line.contains(" error: ") || line.contains("okay-tiny: "), "not the check's:\n" + said.words());
-        }
-      }));
-    }
-  }
-
   /** An effect left unhandled: javac refuses it in its own words, and the check says which effect, plainly. */
   @TestFactory
   Stream<DynamicTest> plainWords() throws IOException {
@@ -71,41 +52,12 @@ class RowsProcessorTest {
     }
   }
 
-  /** The same programs with javac inferring the set: refused by javac itself, for Log left without a handler. */
-  @TestFactory
-  Stream<DynamicTest> inferredIsJavacsOwnRefusal() throws IOException {
-    Path programs = Path.of(System.getProperty("negative"));
-    Path dir = Files.createTempDirectory("inferred");
-    try (Stream<Path> files = Files.list(programs)) {
-      return files.filter(f -> f.toString().endsWith(".java")).filter(RowsProcessorTest::writesTypes).sorted()
-          .toList().stream()
-          .map(f -> DynamicTest.dynamicTest(f.getFileName().toString(), () -> {
-            String source = Files.readString(f).replace(".<R, Integer>handler(", ".handler(")
-                .replace(".<R>handler(", ".handler(");
-            Path copy = Files.writeString(dir.resolve(f.getFileName()), source);
-            Said said = javac(copy);
-            assertFalse(said.compiled(), "inferred, Log is still not handled:\n" + said.words());
-            assertTrue(said.words().lines().anyMatch(line -> line.contains(" error: ") && !line.contains("okay-tiny: ")),
-                "javac's own words:\n" + said.words());
-            assertFalse(said.words().contains("type arguments written"), "none written:\n" + said.words());
-          }));
-    }
-  }
-
   /** The library's own files, copied into a code base as it offers, pass the check. */
   @Test
   void theLibrarysFilesPass() throws IOException {
     try (Stream<Path> files = Files.list(Path.of(System.getProperty("library")))) {
       Said said = javac(files.filter(f -> f.toString().endsWith(".java")).toArray(Path[]::new));
       assertTrue(said.compiled(), said.words());
-    }
-  }
-
-  static boolean writesTypes(Path file) {
-    try {
-      return Files.readString(file).contains(">handler(");
-    } catch (IOException unread) {
-      throw new java.io.UncheckedIOException(unread);
     }
   }
 
@@ -118,7 +70,7 @@ class RowsProcessorTest {
 
         import static okay.tiny.Fx.*;
 
-        import okay.tiny.Fx;
+        import okay.tiny.Has;
         import okay.tiny.Std.Emit;
         import okay.tiny.Std.State;
 
@@ -130,9 +82,35 @@ class RowsProcessorTest {
             return Count.state.<R>get().flatMap(n -> Log.emit.<R>tell("saw " + n).map(x -> n));
           }
 
+          @SuppressWarnings("unchecked")
+          static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
+              Handler<Count, X, A, ? super M> h) {
+            return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
+          }
+
+          @SuppressWarnings("unchecked")
+          static <R, P, M extends P, X, A, B> Has<R, M, ? extends Log, X, B> log(Has<R, P, M, A, B> in,
+              Handler<Log, X, A, ? super M> h) {
+            return (Has<R, M, ? extends Log, X, B>) Has.put(in, h);
+          }
+
+          static final class Counted<V extends Count & Log> extends Has.Named<V> {
+            Counted(Has.Fixed<? extends V> handlers) { super(handlers); }
+          }
+
           static Integer ran() {
-            return run(Fx.<Integer>top().handler(Log.emit.to(System.out::println)).handler(Count.state.local(3))
-                .handle(counted()));
+            return run(Has.<Integer>top().then(p -> log(p, Log.emit.to(System.out::println)))
+                .then(p -> count(p, Count.state.local(3))).handle(counted()));
+          }
+
+          static <R extends Log> Comp<Integer, R> part() {
+            return Has.<R, Integer>row().then(p -> count(p, Count.state.local(3))).handle(counted());
+          }
+
+          static Integer kept() {
+            Counted<?> counted = Has.top().then(p -> log(p, Log.emit.to(System.out::println)))
+                .then(p -> count(p, Count.state.local(3))).then(p -> Has.as(p, Counted::new));
+            return counted.run(counted()) + counted.run(Count.state.get());
           }
 
           static Integer one() { return run(Count.state.<Count>get(), Count.state.local(3)); }

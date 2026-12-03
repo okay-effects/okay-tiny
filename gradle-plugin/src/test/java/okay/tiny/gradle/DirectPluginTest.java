@@ -74,7 +74,7 @@ class DirectPluginTest {
           }
 
           public static void main(String[] args) {
-            System.out.println("sum " + run(Fx.<Integer>top().handler(Count.state.local(0)).handle(sum(4))));
+            System.out.println("sum " + run(sum(4), Count.state.local(0)));
             System.out.println("half " + half(Optional.of(42)).orElse(-1));
           }
         }
@@ -85,9 +85,9 @@ class DirectPluginTest {
     assertTrue(result.getOutput().contains("half 21"), result.getOutput());
   }
 
-  /** The check comes with it: a handler put with its type arguments written is refused, in any file. */
+  /** The check comes with it: where javac refuses an effect left, it says which, plainly, in any file. */
   @Test
-  void aHandlerWithItsTypesWrittenIsRefused() throws IOException {
+  void anEffectLeftIsSaidPlainly() throws IOException {
     build(Path.of(System.getProperty("repository")).toUri().toString());
     Path source = project.resolve("src/main/java/demo/Demo.java");
     Files.createDirectories(source.getParent());
@@ -96,7 +96,7 @@ class DirectPluginTest {
 
         import static okay.tiny.Fx.*;
 
-        import okay.tiny.Fx;
+        import okay.tiny.Has;
         import okay.tiny.Std.Emit;
         import okay.tiny.Std.State;
 
@@ -108,8 +108,14 @@ class DirectPluginTest {
             return Count.state.<R>get().flatMap(n -> Log.emit.<R>tell("saw " + n).map(x -> n));
           }
 
-          static <R extends Count & Log> Integer sneaky() {
-            return run(Fx.<Integer>top().<R, Integer>handler(Count.state.local(3)).handle(Demo.<R>counted()));
+          @SuppressWarnings("unchecked")
+          static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
+              Handler<Count, X, A, ? super M> h) {
+            return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
+          }
+
+          static Integer forgotten() {
+            return run(Has.<Integer>top().then(p -> count(p, Count.state.local(3))).handle(counted()));
           }
 
           public static void main(String[] args) {}
@@ -117,7 +123,7 @@ class DirectPluginTest {
         """);
     BuildResult result = GradleRunner.create().withProjectDir(project.toFile()).withArguments("compileJava", "-q")
         .forwardOutput().buildAndFail();
-    assertTrue(result.getOutput().contains("okay-tiny: a handler is put with its type arguments written"),
+    assertTrue(result.getOutput().contains("okay-tiny: counted() asks Log, which no handler put answers"),
         result.getOutput());
   }
 }

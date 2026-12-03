@@ -38,12 +38,10 @@ tasks.compileTestJava {
 
 tasks.test {
     useJUnitPlatform()
-    systemProperty("negative", file("src/test/negative").path)
     systemProperty("plain", file("src/test/plain").path)
     inputs.dir("src/test/plain")
     systemProperty("processor", sourceSets.main.get().output.asPath)
     systemProperty("library", rootProject.file("src/main/java/okay/tiny").path)
-    inputs.dir("src/test/negative")
 }
 
 publishing {
@@ -53,8 +51,8 @@ publishing {
             from(components["java"])
             pom {
                 name = "okay-tiny-check"
-                description = "The check of okay-tiny at compile time: an annotation processor that refuses a handler " +
-                    "put with its type arguments written, so that a program with an unhandled effect does not compile."
+                description = "The words of okay-tiny at compile time: an annotation processor that says plainly, " +
+                    "beside javac's, which effect is left unhandled and where."
                 url = "https://github.com/okay-effects/okay-tiny"
                 licenses {
                     license {
