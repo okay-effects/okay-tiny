@@ -1,14 +1,13 @@
-// javac: HasMailWithNoClock.java:44: error: method mail in class HasMailWithNoClock cannot be applied to given types
+// javac: HasMailWithNoClock.java:49: error: method mail in class HasMailWithNoClock cannot be applied to given types
 package okay.tiny;
 
 import static okay.tiny.Fx.*;
 
-import java.util.ArrayList;
 import java.util.List;
 import okay.tiny.Std.Emit;
 import okay.tiny.Std.State;
 
-/** The mail handler's clauses ask the clock, and none is put around it. */
+/** The mailer's clauses ask the clock, and none is put around it. */
 @SuppressWarnings("unchecked")
 class HasMailWithNoClock {
   interface Count { State<Integer, Count> state = State.of(Count.class); }
@@ -16,21 +15,27 @@ class HasMailWithNoClock {
   sealed interface Clock { record Now() implements Clock, Op<Long, Clock> {} }
   sealed interface Mail { record Send(String to) implements Mail, Op<Void, Mail> {} }
 
-  static <P, M extends P, A, B> Has<M, ? extends Count, A, B> counter(Has<P, M, A, B> in, int initial) {
-    return (Has<M, ? extends Count, A, B>) Has.put(in, Count.state.<A, Object>local(initial));
+  static <P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in,
+                                                                         Handler<Count, X, A, M> h) {
+    return (Has<M, ? extends Count, X, B>) Has.put(in, h);
   }
-  static <P, M extends P, A, B> Has<M, ? extends Log, A, B> logged(Has<P, M, A, B> in) {
-    return (Has<M, ? extends Log, A, B>) Has.put(in, Log.emit.<A, Object>to(x -> {}));
+  static <P, M extends P, X, A, B> Has<M, ? extends Mail, X, B> mail(Has<P, M, A, B> in,
+                                                                       Handler<Mail, X, A, M> h) {
+    return (Has<M, ? extends Mail, X, B>) Has.put(in, h);
   }
-  static <P, M extends P, A, B> Has<M, ? extends Clock, A, B> clock(Has<P, M, A, B> in) {
-    return (Has<M, ? extends Clock, A, B>) Has.put(in,
-        Fx.<Clock, A, Object>handling(Clock.class, op -> switch (op) { case Clock.Now n -> answer(n, 1L); }));
+  static <P, M extends P, X, A, B> Has<M, ? extends Clock, X, B> clock(Has<P, M, A, B> in,
+                                                                         Handler<Clock, X, A, M> h) {
+    return (Has<M, ? extends Clock, X, B>) Has.put(in, h);
   }
-  static <P, M extends P, A, B> Has<M, ? extends Mail, A, B> mail(Has<P, M, A, B> in, Class<? super M> needs) {
-    return (Has<M, ? extends Mail, A, B>) Has.put(in, Fx.<Mail, A, Clock>handling(Mail.class, op -> switch (op) {
+
+  static <B, R> Handler<Clock, B, B, R> clockAt(long now) {
+    return handling(Clock.class, op -> switch (op) { case Clock.Now n -> answer(n, now); });
+  }
+  static <B, R extends Clock> Handler<Mail, B, B, R> mailer(List<String> sent) {
+    return handling(Mail.class, op -> switch (op) {
       case Mail.Send s -> on(s, (none, k) ->
-          Fx.<Long, Clock, Clock>perform(new Clock.Now()).flatMap(t -> k.apply(null, none)));
-    }));
+          Fx.<Long, Clock, R>perform(new Clock.Now()).flatMap(t -> k.apply(null, none)));
+    });
   }
 
   static <R extends Count & Log> Comp<Integer, R> counted() {
@@ -40,7 +45,7 @@ class HasMailWithNoClock {
     return Fx.<Void, Mail, R>perform(new Mail.Send("bob")).flatMap(x -> Count.state.<R>get());
   }
 
-  static <R extends Count & Log> Integer ran() {
-    return Has.<Integer>top().then(p -> mail(p, Clock.class)).then(p -> counter(p, 3)).run(mailed());
+  static <R extends Count & Log> Integer ran(List<String> sent) {
+    return Has.<Integer>top().then(p -> mail(p, mailer(sent))).then(p -> count(p, Count.state.local(3))).run(mailed());
   }
 }

@@ -182,22 +182,24 @@ That is the check that replaces a container failing at start-up.
 
 It holds as long as javac infers what the handlers answer. Written by hand — `top().<R, A>handler(h)` — the type
 may say more than is put, and `okay-tiny-check` is what refuses that. `Has` puts handlers so that javac alone holds
-it: what they answer is a capture, a type of no name, and no type argument can say it. Each handler, apart from its
-effect, says that effect in its own signature, with one cast that is its word; a program is as ever:
+it: what they answer is a capture, a type of no name, and no type argument can say it. For each effect one function,
+apart from it, puts any handler of it — its signature says the effect, with one cast; the handlers and the program
+are as ever:
 
 ```java
 @SuppressWarnings("unchecked")
-static <P, M extends P, A, B> Has<M, ? extends Count, A, B> counter(Has<P, M, A, B> in, int initial) {
-  return (Has<M, ? extends Count, A, B>) Has.put(in, Count.state.<A, Object>local(initial));
+static <P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in, Handler<Count, X, A, M> h) {
+  return (Has<M, ? extends Count, X, B>) Has.put(in, h);
 }
 
-int n = Has.<Integer>top().then(p -> logged(p, log::add)).then(p -> counter(p, 3)).run(counted());   // 30
+int n = Has.<Integer>top().then(p -> log(p, Log.emit.to(sink))).then(p -> count(p, Count.state.local(3)))
+    .run(counted());                                                   // 30
 ```
 
-Leave out `logged` and javac refuses the run: `counted` asks `Log`. A handler whose clauses ask another effect is
-given that effect's class, `mail(p, Clock.class, sent)` (`Class<? super M>`), and javac needs a clock among the
-handlers put around it (`HasTest`). What Java does not allow is one `put` for any effect, so a handler of a template
-of `Std` is a function of three lines for each effect said of it.
+Leave out `log` and javac refuses the run: `counted` asks `Log`. The clauses of a handler put so ask what is around
+it, `M`: a handler generic in its row, `<B, R extends Clock> Handler<Mail, B, B, R> mailer(..)`, is put only where a
+clock is put around it (`HasTest`). What Java does not allow is one `put` for any effect: it is a function of three
+lines a effect, which `okay-tiny-sugar` writes for an effect marked `@Effect`.
 
 ## 5. A handler in full: a fold
 
