@@ -216,4 +216,7 @@ written so that someone with no context can do it.
   - Done: in section 11, after delimited control (the numbers of the sections kept): holes and printf by
     `Control.bind`, a shift that changes the answer type with a state of the row lifted and handled outside;
     `GuideTest.printfOfHoles`, `aShiftThatChangesTheAnswerType`.
-- [ ] **book-repin-2** — effects-book 3j to the okay-tiny of then: Control, run(program, handler), loops of Control.
+- [x] **book-repin-2** — effects-book 3j to the okay-tiny of then: Control, run(program, handler), loops of Control.
+  - Done (effects-book, 3j and 5.2a at `3d3d335`): 535 lines, Control in 3j.10 (an indexed continuation over
+    the programs, direct style with loops that keep the answer type), in 3j.11 the set inside the handlers exact
+    only where javac infers it and the plugin's check of type arguments written; 197 + 90 + 32 tests.
