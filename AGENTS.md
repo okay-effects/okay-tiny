@@ -220,7 +220,8 @@ With `.then(Async::blocking)` among the steps a program that waits is run both w
   values` — an operation without a clause; `no suitable method found for run` — an effect still in the row. In a
   `@Direct` method the plugin says the first plainly, at the `$`: `this $ asks Log, which the row R of place() has
   not (R extends Stock & Refusal)`. With `okay-tiny-check`, in any code, after javac's words: `okay-tiny: counted()
-  asks Log, which no handler around it answers`.
+  asks Log, which no handler around it answers`; of `Has` too: `mailer() asks Clock, which no handler put around it
+  answers`, `Orders names Clock, which no handler put answers`, a kept handler that changes the type of the part.
 
 ### Pointers
 

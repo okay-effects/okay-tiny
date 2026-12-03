@@ -1,4 +1,4 @@
-// javac and the check: AnEffectLeftUnhandled.java:20: error: okay-tiny: counted() asks Log, which no handler around it answers
+// javac and the check: AnEffectLeftUnhandled.java:20: error: okay-tiny: counted() asks Log, which no handler
 package check;
 
 import static okay.tiny.Fx.*;

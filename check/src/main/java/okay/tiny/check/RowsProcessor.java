@@ -3,6 +3,7 @@ package okay.tiny.check;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.ExpressionTree;
 import com.sun.source.tree.IdentifierTree;
+import com.sun.source.tree.MemberReferenceTree;
 import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.MethodInvocationTree;
@@ -101,7 +102,93 @@ public final class RowsProcessor extends AbstractProcessor {
           }
         }
         if (call.getArguments().size() == 1) handled(call);
+        has(call);
         return super.visitMethodInvocation(call, none);
+      }
+
+      /**
+       * Has, said plainly where javac refuses it: a step whose handler's clauses ask what no handler put around it
+       * answers; Has.as of a class that names an effect no handler put answers, or of handlers one of which changes
+       * the type of the part; a run, of a Has or of what one keeps, of a program that asks more.
+       */
+      private void has(MethodInvocationTree call) {
+        List<? extends ExpressionTree> args = call.getArguments();
+        String name = call.getMethodSelect() instanceof MemberSelectTree select ? select.getIdentifier().toString()
+            : call.getMethodSelect() instanceof IdentifierTree named ? named.getName().toString() : "";
+        if (args.size() == 2 && named(type(args.get(0)), "okay.tiny.Has") instanceof DeclaredType in) {
+          List<TypeMirror> answered = effects(in.getTypeArguments().get(1));
+          if (name.equals("as") && args.get(1) instanceof MemberReferenceTree made
+              && trees.getElement(new TreePath(getCurrentPath(), made.getQualifierExpression())) instanceof TypeElement
+                  kept && !kept.getTypeParameters().isEmpty()) {
+            List<TypeMirror> missing = missing(answered, effects(kept.getTypeParameters().get(0).asType()));
+            if (!missing.isEmpty()) {
+              said(args.get(1), kept.getSimpleName() + " names " + names(missing) + ", which no handler put answers: "
+                  + "put " + (missing.size() == 1 ? "its handler" : "theirs"));
+            }
+            TypeMirror inside = in.getTypeArguments().get(2), whole = in.getTypeArguments().get(3);
+            if (!types.isSameType(inside, whole)) {
+              said(args.get(1), "a handler put changes the type of the part (" + shortly(inside) + " to "
+                  + shortly(whole) + "): what is kept is run for programs of every type, so its handlers keep it");
+            }
+            return;
+          }
+          if (args.get(1) instanceof MethodInvocationTree made
+              && trees.getElement(new TreePath(getCurrentPath(), made)) instanceof ExecutableElement maker
+              && maker.getReturnType() instanceof DeclaredType handler && handler.getTypeArguments().size() == 4
+              && handler.getTypeArguments().get(3) instanceof TypeVariable row
+              && maker.getTypeParameters().stream().anyMatch(p -> p.asType().equals(row))) {
+            List<TypeMirror> missing = missing(answered, effects(row));
+            if (!missing.isEmpty()) {
+              said(args.get(1), made + " asks " + names(missing) + ", which no handler put around it answers: put "
+                  + (missing.size() == 1 ? "its handler" : "theirs") + " before it");
+            }
+          }
+          return;
+        }
+        if (args.size() >= 1 && name.equals("run") && call.getMethodSelect() instanceof MemberSelectTree select) {
+          TypeMirror on = type(select.getExpression());
+          List<TypeMirror> answered;
+          if (named(on, "okay.tiny.Has") instanceof DeclaredType has) {
+            answered = effects(has.getTypeArguments().get(1));
+          } else if (named(on, "okay.tiny.Has.Named") instanceof DeclaredType kept) {
+            answered = effects(kept.getTypeArguments().get(0));
+          } else {
+            return;
+          }
+          List<TypeMirror> missing = missing(answered, asked(args.get(0)));
+          if (!missing.isEmpty()) {
+            said(args.get(0), args.get(0) + " asks " + names(missing) + ", which no handler put answers: put "
+                + (missing.size() == 1 ? "its handler" : "theirs"));
+          }
+        }
+      }
+
+      /** The type, or its supertype, that is of this class: null where none is. */
+      private DeclaredType named(TypeMirror type, String name) {
+        if (!(type instanceof DeclaredType declared)) return null;
+        if (((TypeElement) declared.asElement()).getQualifiedName().contentEquals(name)) return declared;
+        for (TypeMirror above : types.directSupertypes(type)) {
+          DeclaredType found = named(above, name);
+          if (found != null) return found;
+        }
+        return null;
+      }
+
+      /** A type without the names of its packages. */
+      private String shortly(TypeMirror type) { return type.toString().replaceAll("\\b[a-z][\\w]*\\.", ""); }
+
+      private List<TypeMirror> missing(List<TypeMirror> answered, List<TypeMirror> asked) {
+        List<TypeMirror> out = new ArrayList<>();
+        for (TypeMirror one : asked) if (!answers(answered, one)) out.add(one);
+        return out;
+      }
+
+      private String names(List<TypeMirror> effects) {
+        StringBuilder out = new StringBuilder();
+        for (TypeMirror one : effects) {
+          out.append(out.length() == 0 ? "" : ", ").append(types.asElement(one).getSimpleName());
+        }
+        return out.toString();
       }
 
       /**
@@ -125,7 +212,8 @@ public final class RowsProcessor extends AbstractProcessor {
               || !chain(select.getExpression(), answered)) {
             return;
           }
-        } else if (!(name.equals("run") && (owner == null ? program(part) : owner.equals("okay.tiny.Fx")))) {
+        } else if (!(name.equals("run")
+            && (owner == null ? program(part) && ofFx(call) : owner.equals("okay.tiny.Fx")))) {
           return;
         }
         List<TypeMirror> missing = new ArrayList<>();
@@ -137,6 +225,13 @@ public final class RowsProcessor extends AbstractProcessor {
         }
         said(part, part + " asks " + names + ", which no handler " + (answered.isEmpty() ? "" : "around it ")
             + "answers: put " + (missing.size() == 1 ? "its handler" : "theirs"));
+      }
+
+      /** Fx's run: run(..) imported, or Fx.run(..) — not a run of a Has, whose words are has(..)'s. */
+      private boolean ofFx(MethodInvocationTree call) {
+        return call.getMethodSelect() instanceof IdentifierTree
+            || call.getMethodSelect() instanceof MemberSelectTree select
+                && select.getExpression().toString().replaceAll(".*\\.", "").equals("Fx");
       }
 
       /** A program of okay-tiny: a Comp. */

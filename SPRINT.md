@@ -331,8 +331,12 @@ written so that someone with no context can do it.
     case judged by the errors at its lines. Seeds 0-10 agree with the sets; with the rule of a handler's asked
     effects taken out of the sets, 30 cases disagree (the test can fail). javac says some errors again with no
     place: not counted. `-PfuzzSeed` reaches the core's tests now; in the nightly fuzz.
-- [ ] **has-words** — the check says plainly why a `Has` step or `Has.as` is refused: "mailer asks Clock, which is
+- [x] **has-words** — the check says plainly why a `Has` step or `Has.as` is refused: "mailer asks Clock, which is
   not put around it"; "Orders names Clock, and no handler of it is put".
+  - Done: `RowsProcessor.has`: a step whose handler's row (its maker's type variable, as declared) is not answered
+    by the capture of what is put; `Has.as` of a class whose bound names an effect not put, or of handlers that
+    change the part's type; `run` of a Has or a Has.Named of a program that asks more. The run of Fx alone for
+    `handled` (it had spoken of a Has's run too). `check/src/test/plain/Has*` (4).
 - [ ] **readme-has** — README and AGENTS.md: `Has` the way shown first; `top().handler(..)` where it is still the way
   (a handler around a part of a program).
 - [ ] **named-cost** — JMH: a run of `Has.Named` (the steps done again) against the chain put by hand.
