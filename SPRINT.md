@@ -160,3 +160,17 @@ written so that someone with no context can do it.
     in a @Direct method of Control a `$` of a program of the row is lifted by the plugin (`$(Count.state.get())`),
     and `shift`/`hole` need no type said (javac infers them from the value's type the plugin writes); tests run
     with `run(Control.reset(..))`, no `top()`. `ControlDirectTest` (5), `AnswerTypesTest.printfOfHoles`.
+
+- [~] **control-loops** — a `$` in a loop of a @Direct method of Control (the user asked, 2026-12-03).
+  - Why: refused today — the loop's methods would say the answer types, which only javac knows.
+  - How: the loop is a generic method `<X> Control<S, X, X, R> loop(vars)` of a local class: it keeps the answer
+    type over a turn (a loop whose turns add holes has no static type — javac's error, rightly), gives the values
+    of what the loop changes (`S`) when it ends, and the rest of the method is bound after it in the chain, its
+    answer types inferred as ever. `X` is inferred where the loop is called.
+  - Done when: while/for/for-each/do with `$`, break/continue, a state of the row in the loop, a shift inside;
+    a loop that adds a hole a turn is javac's error (negative program).
+
+- [~] **run-with** — run a program with handlers that leave its type as it is, in one call:
+  `run(program, Count.state.local(0), Log.emit.to(list::add))` for `Fx.<A>top().handler(..).handler(..).handle(..)`.
+  - Why: `top()` names the type the whole gives because javac cannot infer it through handlers that change it;
+    for those that do not (`local`, `orElse`, `orThrow`, `to`, `handling`), it can.
