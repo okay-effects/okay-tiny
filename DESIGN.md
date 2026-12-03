@@ -475,6 +475,11 @@ for a chain nested to the left, one for a loop that calls itself — with either
 (`AnswerTypesTest.longChainsTakeNoStack`). On a prompt of `Std` the binds are cheaper and the shifts dearer
 (section 4).
 
+**Handlers kept by `Has.Named` cost about 20 ns a run more than one `Has` made once** (`HasBench`, a program of
+three operations under two handlers, ns a run, one round): kept 110, one `Has` 89, the chain written for each run
+94. Each run does the steps again — the handlers made, a `Has` a step — so that a handler with a state begins anew
+and a program of any type is run; the steps laid out flat once, not walked back each run, gave 109, and were left.
+
 ## 6. What is not here
 
 - **Direct style, in the kernel.** Without threads or a transformation there is none in Java. It is beside the

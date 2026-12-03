@@ -341,4 +341,6 @@ written so that someone with no context can do it.
   (a handler around a part of a program).
   - Done: the first example of both ends with `putStock`/`putRefusal` and `Has.<..>top().then(..).run(..)`;
     `ReadmeTest.theExampleByHas`; `Fx.row()` named where it is still the way.
-- [ ] **named-cost** — JMH: a run of `Has.Named` (the steps done again) against the chain put by hand.
+- [x] **named-cost** — JMH: a run of `Has.Named` (the steps done again) against the chain put by hand.
+  - Done: `HasBench`: kept 110 ns, one Has made once 89, the chain written each run 94 — about 20 ns a run for
+    the steps done again. Steps laid out flat (no walk back): 109, within the noise — left. DESIGN.md section 5.
