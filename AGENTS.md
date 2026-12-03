@@ -154,6 +154,12 @@ key), `Seen.timed(registry, Accounts.class)` (each operation's time), `Seen.obse
 `Events.emit.to(publisher::publishEvent)`; a listener or a `@Scheduled` method is an entry point like a
 service's.
 
+Handlers checked by javac alone, with no tool: `Has` (guide 4). A handler is a function of its own that says its
+effect, `<P, M extends P, A, B> Has<M, ? extends Count, A, B> counter(Has<P, M, A, B> in, int s)` returning
+`(Has<M, ? extends Count, A, B>) Has.put(in, Count.state.<A, Object>local(s))` (with `@SuppressWarnings("unchecked")`);
+put by `Has.<B>top().then(p -> counter(p, 3)).then(..).run(program)`. A handler whose clauses ask another effect
+takes `Class<? super M>` of it. A forgotten handler, or one put inside what it needs, is javac's error.
+
 An application with many entry points puts its handlers once (`okay.tiny.Boundary`, guide 12):
 
 ```java

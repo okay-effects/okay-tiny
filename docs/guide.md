@@ -180,6 +180,25 @@ Order order = run(Fx.<Order>top()
 Leave out `.handler(clockAt(1700))` and it does not compile: `place` asks `Clock`, and no handler of it is put.
 That is the check that replaces a container failing at start-up.
 
+It holds as long as javac infers what the handlers answer. Written by hand — `top().<R, A>handler(h)` — the type
+may say more than is put, and `okay-tiny-check` is what refuses that. `Has` puts handlers so that javac alone holds
+it: what they answer is a capture, a type of no name, and no type argument can say it. Each handler, apart from its
+effect, says that effect in its own signature, with one cast that is its word; a program is as ever:
+
+```java
+@SuppressWarnings("unchecked")
+static <P, M extends P, A, B> Has<M, ? extends Count, A, B> counter(Has<P, M, A, B> in, int initial) {
+  return (Has<M, ? extends Count, A, B>) Has.put(in, Count.state.<A, Object>local(initial));
+}
+
+int n = Has.<Integer>top().then(p -> logged(p, log::add)).then(p -> counter(p, 3)).run(counted());   // 30
+```
+
+Leave out `logged` and javac refuses the run: `counted` asks `Log`. A handler whose clauses ask another effect is
+given that effect's class, `mail(p, Clock.class, sent)` (`Class<? super M>`), and javac needs a clock among the
+handlers put around it (`HasTest`). What Java does not allow is one `put` for any effect, so a handler of a template
+of `Std` is a function of three lines for each effect said of it.
+
 ## 5. A handler in full: a fold
 
 `handling` and `answer` are short forms. In full, a handler is a **fold of the part of the program it is

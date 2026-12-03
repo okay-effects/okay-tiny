@@ -292,4 +292,30 @@ class GuideTest {
   void aShiftThatChangesTheAnswerType() {
     assertEquals("5,41", run(Control.reset(both()), Count.state.local(4)));
   }
+
+  // ---- 4. handlers put by Has: javac alone checks the rows
+  interface Log { Std.Emit<String, Log> emit = Std.Emit.of(Log.class); }
+
+  @SuppressWarnings("unchecked")
+  static <P, M extends P, A, B> Has<M, ? extends Count, A, B> counter(Has<P, M, A, B> in, int initial) {
+    return (Has<M, ? extends Count, A, B>) Has.put(in, Count.state.<A, Object>local(initial));
+  }
+
+  @SuppressWarnings("unchecked")
+  static <P, M extends P, A, B> Has<M, ? extends Log, A, B> logged(Has<P, M, A, B> in,
+                                                                  java.util.function.Consumer<String> to) {
+    return (Has<M, ? extends Log, A, B>) Has.put(in, Log.emit.<A, Object>to(to));
+  }
+
+  static <R extends Count & Log> Comp<Integer, R> counted() {
+    return Count.state.<R>get().flatMap(n -> Log.emit.<R>tell("saw " + n).map(x -> n * 10));
+  }
+
+  @Test
+  void handlersPutByHas() {
+    List<String> log = new ArrayList<>();
+    int n = Has.<Integer>top().then(p -> logged(p, log::add)).then(p -> counter(p, 3)).run(counted());
+    assertEquals(30, n);
+    assertEquals(List.of("saw 3"), log);
+  }
 }

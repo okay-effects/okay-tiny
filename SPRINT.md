@@ -276,7 +276,7 @@ written so that someone with no context can do it.
 - [x] **prompt-test** — ControlTest (of Prompt) named PromptTest.
   - Done: `PromptTest`; guide.md and the book (3j, the classes run) say so.
 
-- [~] **has** — handlers put so that javac alone checks the rows, with no processor: `okay.tiny.Has<P, Z, A, B>`
+- [x] **has** — handlers put so that javac alone checks the rows, with no processor: `okay.tiny.Has<P, Z, A, B>`
   (the user named it, and its start `Has.top()`), 2026-12-03.
   - Why: rows as intersections are exact only where javac infers them; a capture is a type of no name, so no
     type argument written can say it. The capture of `Has<M, ? extends Count, A, B>` is below `M & Count`.
@@ -290,3 +290,8 @@ written so that someone with no context can do it.
   - Done when: HasTest (values, Final, a handler that asks, an observer, the three nulls fail before the program
     runs), negative programs (forgotten effect, mail with no clock, the clock inside, type arguments written),
     docs (reference, AGENTS, guide 4, DESIGN), the check's library test passes with Has.java.
+  - Done: `okay.tiny.Has` (top, then, run, run with an observer, put); `HasTest` 5 (each effect answered, a
+    handler of a type of its own, one whose clauses ask the clock, an observer, three nulls fail before the
+    program runs); negative programs `HasEffectForgotten`, `HasMailWithNoClock`, `HasClockInsideMail`,
+    `HasTypesWritten`; guide 4 (`GuideTest.handlersPutByHas`), reference, AGENTS.md, DESIGN.md section 4. A
+    handler's cast is unchecked: `@SuppressWarnings("unchecked")` on it, its word.
