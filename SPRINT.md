@@ -303,3 +303,11 @@ written so that someone with no context can do it.
   - okay-tiny-sugar writes it: `NameOps.put` for every `@Effect` (`putHandler` where an operation is `put`), and
     an effect said of a template (an interface with no method) may be marked, given `put` alone. `HasPutsTest`:
     runs, and a forgotten handler is javac's refusal. docs/sugar.md.
+
+- [~] **drop-run-several** — `run(p, h1, h2, ..)` out of Fx, and the processor's check of it: `Has` does the same
+  with no tool. `run(p, h)` stays (sound alone). Docs, negative programs, RunTest, the book's 3j.11 sentence.
+- [ ] **has-boundary** — `Has` in place of `Boundary`, prototype first: (a) kept in a field — a class of the
+  application whose type parameter is bounded by the intersection, `class Shop<V extends Stock & Clock>`, made of
+  a `Has` (as Boundary.Named) — and that it cannot be forged; (b) handlers made anew for each run (the steps kept
+  and done again); (c) `future(program, executor)` and `later(program)` as Boundary has. If (a)-(c) hold, Boundary
+  goes (its tests moved), and the check's `Boundary.handler` with it.
