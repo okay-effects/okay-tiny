@@ -1,6 +1,5 @@
 package okay.tiny.check;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,8 +49,25 @@ class RowsProcessorTest {
         Said said = javac(f);
         assertFalse(said.compiled(), f.getFileName() + " compiles, and must not");
         assertTrue(said.words().contains(expected), f.getFileName() + " is refused, not for that:\n" + said.words());
-        assertEquals(1, said.words().split(" error: ").length - 1, "one error, the check's:\n" + said.words());
+        for (String line : said.words().split("\n")) {        // the check's alone: javac finds nothing wrong here
+          assertTrue(!line.contains(" error: ") || line.contains("okay-tiny: "), "not the check's:\n" + said.words());
+        }
       }));
+    }
+  }
+
+  /** An effect left unhandled: javac refuses it in its own words, and the check says which effect, plainly. */
+  @TestFactory
+  Stream<DynamicTest> plainWords() throws IOException {
+    try (Stream<Path> files = Files.list(Path.of(System.getProperty("plain")))) {
+      return files.filter(f -> f.toString().endsWith(".java")).sorted().toList().stream()
+          .map(f -> DynamicTest.dynamicTest(f.getFileName().toString(), () -> {
+            String expected = Files.readAllLines(f).get(0).substring("// javac and the check: ".length());
+            Said said = javac(f);
+            assertFalse(said.compiled(), f.getFileName() + " compiles, and must not");
+            assertTrue(said.words().contains(expected), "not said:\n" + said.words());
+            assertTrue(said.words().split(" error: ").length - 1 >= 2, "javac's own words too:\n" + said.words());
+          }));
     }
   }
 
@@ -69,7 +85,9 @@ class RowsProcessorTest {
             Path copy = Files.writeString(dir.resolve(f.getFileName()), source);
             Said said = javac(copy);
             assertFalse(said.compiled(), "inferred, Log is still not handled:\n" + said.words());
-            assertFalse(said.words().contains("okay-tiny:"), "not the check's: javac's own\n" + said.words());
+            assertTrue(said.words().lines().anyMatch(line -> line.contains(" error: ") && !line.contains("okay-tiny: ")),
+                "javac's own words:\n" + said.words());
+            assertFalse(said.words().contains("type arguments written"), "none written:\n" + said.words());
           }));
     }
   }

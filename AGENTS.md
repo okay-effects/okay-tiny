@@ -211,7 +211,8 @@ With `.handler(Async.waits)` among them a program that waits is run both ways by
   not have, or an effect left without a handler; `the switch expression does not cover all possible input
   values` — an operation without a clause; `no suitable method found for run` — an effect still in the row. In a
   `@Direct` method the plugin says the first plainly, at the `$`: `this $ asks Log, which the row R of place() has
-  not (R extends Stock & Refusal)`.
+  not (R extends Stock & Refusal)`. With `okay-tiny-check`, in any code, after javac's words: `okay-tiny: counted()
+  asks Log, which no handler around it answers`.
 
 ### Pointers
 

@@ -256,8 +256,13 @@ written so that someone with no context can do it.
     The two negative programs compile without the check, and are refused with it; `RunTest.severalHandlers`.
     Calls inside `okay.tiny.Fx` itself are not checked for written types (its runs write them; each run is
     checked where it is called).
-- [ ] **row-errors** — plain words in monadic code: "counted() asks Log, which no handler answers", from the
+- [x] **row-errors** — plain words in monadic code: "counted() asks Log, which no handler answers", from the
   processor, before javac's `inference variable R has incompatible bounds` (if it sees erroneous calls).
+  - Done: `RowsProcessor.handled` — at `top()/row().handler(..)..handle(part)` and `run(part)`: what the part
+    asks (its method's row, as declared) less what the chain written there answers. ANALYZE comes for a class
+    whose attribution failed, but the erroneous call is of no method: known by its name, guarded (a chain of
+    handlers down to top()/row(); a Comp given to run). Said after javac's words (the public API cannot go
+    before them). `plainWords` (2 programs); no word where the chain is not written there.
 - [ ] **control-cost** — JMH of Control (a chain, a loop, printf), and defer only where a chain can be long.
 - [ ] **fuzz-jdk26** — the nightly fuzz on JDK 26's javac too.
 - [ ] **loops-shared** — the loops of Comp and of Control in the plugin, one way of writing them.

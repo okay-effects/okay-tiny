@@ -39,6 +39,8 @@ tasks.compileTestJava {
 tasks.test {
     useJUnitPlatform()
     systemProperty("negative", file("src/test/negative").path)
+    systemProperty("plain", file("src/test/plain").path)
+    inputs.dir("src/test/plain")
     systemProperty("processor", sourceSets.main.get().output.asPath)
     systemProperty("library", rootProject.file("src/main/java/okay/tiny").path)
     inputs.dir("src/test/negative")

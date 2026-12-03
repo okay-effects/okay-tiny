@@ -1,6 +1,9 @@
 package okay.tiny.check;
 
 import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.ExpressionTree;
+import com.sun.source.tree.IdentifierTree;
+import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.tree.Tree;
@@ -22,6 +25,7 @@ import javax.annotation.processing.SupportedAnnotationTypes;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
+import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.IntersectionType;
@@ -102,7 +106,93 @@ public final class RowsProcessor extends AbstractProcessor {
           }
         }
         if (call.getArguments().size() >= 3) several(call);
+        if (call.getArguments().size() == 1) handled(call);
         return super.visitMethodInvocation(call, none);
+      }
+
+      /**
+       * Fx.<B>top().handler(h1)..handle(part), and Fx.run(part): what the part asks that no handler of the chain
+       * answers, said plainly — javac's own words are of inference variables. What it asks: the bounds of the row
+       * of the method that made it, as declared; what is answered: the effects of the handlers written in the chain,
+       * and the row a row() says stays. Where the chain is not written there (held in a variable), nothing is said.
+       */
+      private void handled(MethodInvocationTree call) {
+        // The call is javac's error where the part asks more: then it is of no method, and is known by its name —
+        // a handle of a chain of handlers written down to top() or row(), or a run of a program
+        Element method = trees.getElement(getCurrentPath());
+        String name = call.getMethodSelect() instanceof MemberSelectTree select ? select.getIdentifier().toString()
+            : call.getMethodSelect() instanceof IdentifierTree named ? named.getName().toString() : "";
+        String owner = method instanceof ExecutableElement called
+            && called.getEnclosingElement() instanceof TypeElement of ? of.getQualifiedName().toString() : null;
+        ExpressionTree part = call.getArguments().get(0);
+        List<TypeMirror> answered = new ArrayList<>();
+        if (name.equals("handle") && (owner == null || owner.equals("okay.tiny.Fx.Handlers"))) {
+          if (!(call.getMethodSelect() instanceof MemberSelectTree select)
+              || !chain(select.getExpression(), answered)) {
+            return;
+          }
+        } else if (!(name.equals("run") && (owner == null ? program(part) : owner.equals("okay.tiny.Fx")))) {
+          return;
+        }
+        List<TypeMirror> missing = new ArrayList<>();
+        for (TypeMirror asked : asked(part)) if (!answers(answered, asked)) missing.add(asked);
+        if (missing.isEmpty()) return;
+        StringBuilder names = new StringBuilder();
+        for (TypeMirror one : missing) {
+          names.append(names.length() == 0 ? "" : ", ").append(types.asElement(one).getSimpleName());
+        }
+        said(part, part + " asks " + names + ", which no handler " + (answered.isEmpty() ? "" : "around it ")
+            + "answers: put " + (missing.size() == 1 ? "its handler" : "theirs"));
+      }
+
+      /** A program of okay-tiny: a Comp. */
+      private boolean program(ExpressionTree part) {
+        return type(part) instanceof DeclaredType made
+            && ((TypeElement) made.asElement()).getQualifiedName().contentEquals("okay.tiny.Fx.Comp");
+      }
+
+      /** The handlers of a chain written down to top() or row(): their effects, and row()'s; false if not so. */
+      private boolean chain(ExpressionTree handlers, List<TypeMirror> answered) {
+        while (handlers instanceof MethodInvocationTree step) {
+          Element made = trees.getElement(new TreePath(getCurrentPath(), step));
+          if (!(made instanceof ExecutableElement method)
+              || !(method.getEnclosingElement() instanceof TypeElement of)) {
+            return false;
+          }
+          String name = method.getSimpleName().toString(), owner = of.getQualifiedName().toString();
+          if (owner.equals("okay.tiny.Fx") && name.equals("top")) return true;
+          if (owner.equals("okay.tiny.Fx") && name.equals("row")) {
+            if (step.getTypeArguments().isEmpty()) return false;
+            TreePath stays = new TreePath(getCurrentPath(), step.getTypeArguments().get(0));
+            answered.addAll(effects(trees.getTypeMirror(stays)));
+            return true;
+          }
+          if (!(owner.equals("okay.tiny.Fx.Handlers") && name.equals("handler")) || step.getArguments().size() != 1
+              || !(type(step.getArguments().get(0)) instanceof DeclaredType handler)
+              || handler.getTypeArguments().isEmpty()) {
+            return false;
+          }
+          answered.add(handler.getTypeArguments().get(0));
+          if (!(step.getMethodSelect() instanceof MemberSelectTree select)) return false;
+          handlers = select.getExpression();
+        }
+        return false;
+      }
+
+      /** What a program asks: of a call of a method generic in its row, its bounds as declared; else its type's. */
+      private List<TypeMirror> asked(ExpressionTree part) {
+        if (part instanceof MethodInvocationTree made
+            && trees.getElement(new TreePath(getCurrentPath(), made)) instanceof ExecutableElement method
+            && method.getReturnType() instanceof DeclaredType gives && gives.getTypeArguments().size() == 2
+            && gives.getTypeArguments().get(1) instanceof TypeVariable row
+            && method.getTypeParameters().stream().anyMatch(p -> p.asType().equals(row))) {
+          return effects(row);
+        }
+        TypeMirror type = type(part);
+        if (type instanceof DeclaredType program && program.getTypeArguments().size() == 2) {
+          return effects(program.getTypeArguments().get(1));
+        }
+        return List.of();
       }
 
       /**
