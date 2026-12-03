@@ -295,3 +295,11 @@ written so that someone with no context can do it.
     program runs); negative programs `HasEffectForgotten`, `HasMailWithNoClock`, `HasClockInsideMail`,
     `HasTypesWritten`; guide 4 (`GuideTest.handlersPutByHas`), reference, AGENTS.md, DESIGN.md section 4. A
     handler's cast is unchecked: `@SuppressWarnings("unchecked")` on it, its word.
+
+- [x] **has-put-per-effect** — one function an effect (not a handler) puts any handler of it in a Has.
+  - Done: `Puts.count(p, Count.state.local(3))`, `mail(p, mailer(sent))`: the handler's clauses ask `M`, what is
+    around, so `<B, R extends Clock>` is checked by its own bound — no `Class<? super M>`; template handlers as
+    they are. HasTest, the four negative programs, guide, reference, AGENTS.md. A null handler does not compile.
+  - okay-tiny-sugar writes it: `NameOps.put` for every `@Effect` (`putHandler` where an operation is `put`), and
+    an effect said of a template (an interface with no method) may be marked, given `put` alone. `HasPutsTest`:
+    runs, and a forgotten handler is javac's refusal. docs/sugar.md.

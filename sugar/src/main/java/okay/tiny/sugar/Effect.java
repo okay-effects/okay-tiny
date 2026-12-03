@@ -23,8 +23,13 @@ import java.lang.annotation.Target;
  * program of any row that has the effect;
  * <li>the port, {@code BankOps.Port}: a plain interface with a method for each operation, its value the answer
  * ({@code long balance(String account)}, {@code void move(..)});
- * <li>{@code BankOps.answeredBy(port)}: the handler that only answers, each operation by the port's method.
+ * <li>{@code BankOps.answeredBy(port)}: the handler that only answers, each operation by the port's method;
+ * <li>{@code BankOps.put(has, handler)}: any handler of it among those of an {@code okay.tiny.Has}, so that javac
+ * alone checks that a program's effects are answered.
  * </ul>
+ *
+ * An effect said of a template of {@code Std} — {@code interface Count { State<Integer, Count> state = ..; }}, no
+ * method — may be marked too, and is given {@code put} alone.
  *
  * It is optional, effect by effect: an effect that is not marked is used as it always was, and a marked one may
  * still be asked with {@code perform} and handled with {@code handling} or {@code folding}. Nothing of it is there

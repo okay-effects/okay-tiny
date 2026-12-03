@@ -104,12 +104,32 @@ static <R> Handler<Refuse, Receipt, Receipt, R> refusedAsAReceipt() {
 So is every handler that needs the rest of the program, a state or its own result: `answeredBy` is the one
 handler generated, the one that only answers.
 
+## Put so that javac alone checks the rows
+
+Each marked effect is given `put` too: any handler of it, put among those of a `Has` (guide 4), so that javac
+alone — no `okay-tiny-check` — refuses a run whose program asks what no handler answers. An effect said of a
+template of `Std` has no records, and may be marked as well: it is given `put` alone (`HasPutsTest`):
+
+```java
+@Effect interface Count { State<Integer, Count> state = State.of(Count.class); }
+@Effect interface Log { Emit<String, Log> emit = Emit.of(Log.class); }
+@Effect sealed interface Clock { record Now() implements Clock, Op<Long, Clock> {} }
+
+String said = Has.<String>top().then(p -> ClockOps.put(p, ClockOps.answeredBy(() -> 7L)))
+    .then(p -> LogOps.put(p, Log.emit.to(log::add))).then(p -> CountOps.put(p, Count.state.local(3)))
+    .run(stamped());                                       // "3@7"; leave out a put, and javac refuses the run
+```
+
+The handler's clauses ask what is put around it: a handler generic in its row, `<B, R extends Clock>`, is put only
+inside a clock. Where an operation is named `put`, the function is `putHandler`.
+
 ## What it does not do
 
 - It does not change what an effect is, nor any word of `Fx`: the generated functions call `perform`, the
   generated handler `handling` and `answer`.
 - An effect with type parameters is refused: a template of effects is said as `Std`'s are, with its own words.
-- It refuses, each with its reason: what is not a sealed interface, an effect with no record that is its
-  operation, a record that says it is an operation of another effect.
+- It refuses, each with its reason: what is neither a sealed interface nor an interface with no method (an effect
+  said of a template), an effect with no record that is its operation, a record that says it is an operation of
+  another effect.
 - The name of a function is the record's, its first letter small (`Balance` → `balance`); a name that is a word of
   Java gets `_` (`New` → `new_`).
