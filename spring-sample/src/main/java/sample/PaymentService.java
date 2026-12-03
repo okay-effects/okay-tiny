@@ -5,6 +5,7 @@ import static okay.tiny.Fx.run;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import okay.tiny.Has;
 import okay.tiny.Async;
 import okay.tiny.Async.Work;
 import okay.tiny.Fx;
@@ -66,16 +67,16 @@ public class PaymentService {
    * transaction is rolled back; the other stays. No @Transactional here.
    */
   public String payBoth(String from, String to, long first, long second) {
-    return run(Fx.<String>top().handler(handlers.clock()).handler(handlers.accounts())
+    return run(Has.<String>top().then(at -> Boundaries.Puts.clock(at, handlers.clock())).then(at -> Boundaries.Puts.accounts(at, handlers.accounts()))
         .handle(both(handlers, transactions, from, to, first, second)));
   }
 
   static <R extends Accounts & Clock> Comp<String, R> both(Handlers handlers, Transactions transactions,
                                                            String from, String to, long first, long second) {
     Comp<Optional<Receipt>, R> one =
-        Fx.<R, Optional<Receipt>>row().handler(handlers.optional())
+        Has.<R, Optional<Receipt>>row().then(at -> Boundaries.Puts.refuse(at, handlers.optional()))
             .handle(transactions.transactional(Payments.pay(from, to, first)));
-    Comp<Optional<Receipt>, R> other = Fx.<R, Optional<Receipt>>row().handler(handlers.optional())
+    Comp<Optional<Receipt>, R> other = Has.<R, Optional<Receipt>>row().then(at -> Boundaries.Puts.refuse(at, handlers.optional()))
         .handle(transactions.transactional(Payments.payToClosed(from, to, second)));
     return one.flatMap(a -> other.map(b -> said(a) + ", " + said(b)));
   }
@@ -125,8 +126,8 @@ public class PaymentService {
    */
   @Transactional
   public Receipt payAndTell(String from, String to, long amount, boolean fails) {
-    return run(Fx.<Receipt>top().handler(handlers.refusing()).handler(handlers.clock()).handler(handlers.accounts())
-        .handler(Events.emit.to(events::publishEvent))
+    return run(Has.<Receipt>top().then(at -> Boundaries.Puts.refuse(at, handlers.refusing())).then(at -> Boundaries.Puts.clock(at, handlers.clock())).then(at -> Boundaries.Puts.accounts(at, handlers.accounts()))
+        .then(at -> Boundaries.Puts.events(at, Events.emit.to(events::publishEvent)))
         .handle(fails ? Payments.tellAndFail(from, to, amount) : Payments.payAndTell(from, to, amount)));
   }
 

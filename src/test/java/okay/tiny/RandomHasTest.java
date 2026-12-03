@@ -31,8 +31,10 @@ class RandomHasTest {
   static final int EFFECTS = 5;
   static final int CASES = 300;
 
-  /** A handler: its effect, and what its clauses ask. */
-  record Put(int effect, Set<Integer> asks) {}
+  /** A handler: its effect, and what its clauses ask; or, asking none, of the row Object, a type and no variable. */
+  record Put(int effect, Set<Integer> asks, boolean object) {
+    String handler() { return "h" + effect + "_" + (object ? "object" : name(asks)); }
+  }
 
   /** A case: the handlers, the outermost first; the program's effects; the effects named, or none (run at the top). */
   record Case(List<Put> puts, Set<Integer> program, Set<Integer> named) {
@@ -62,7 +64,8 @@ class RandomHasTest {
     int n = random.nextInt(EFFECTS + 1);
     for (int i = 0; i < n; i++) {
       int effect = random.nextInt(EFFECTS);
-      puts.add(new Put(effect, random.nextInt(3) == 0 ? some(random, 2, Set.of(effect)) : Set.of()));
+      Set<Integer> asks = random.nextInt(3) == 0 ? some(random, 2, Set.of(effect)) : Set.of();
+      puts.add(new Put(effect, asks, asks.isEmpty() && random.nextInt(3) == 0));
     }
     Set<Integer> program = some(random, 3, Set.of());
     Set<Integer> named = random.nextBoolean() ? null : some(random, 4, Set.of());
@@ -85,15 +88,17 @@ class RandomHasTest {
     for (int e = 0; e < EFFECTS; e++) {
       head.add("  sealed interface E" + e + " { record Do() implements E" + e + ", Op<Integer, E" + e + "> {} }");
       head.add("  static <R, P, M extends P, X, A, B> Has<R, M, ? extends E" + e + ", X, B> put" + e
-          + "(Has<R, P, M, A, B> in, Handler<E" + e + ", X, A, M> h) { return (Has<R, M, ? extends E" + e
+          + "(Has<R, P, M, A, B> in, Handler<E" + e + ", X, A, ? super M> h) { return (Has<R, M, ? extends E" + e
           + ", X, B>) Has.put(in, h); }");
     }
     Set<String> handlers = new TreeSet<>(), programs = new TreeSet<>(), names = new TreeSet<>();
     for (Case c : cases) {
       for (Put p : c.puts()) {
-        String h = "h" + p.effect() + "_" + name(p.asks());
+        String h = p.handler();
         if (handlers.add(h)) {
-          head.add("  static <B, R" + bound(p.asks()) + "> Handler<E" + p.effect() + ", B, B, R> " + h
+          String row = p.object() ? "Object" : "R";
+          head.add("  static <B" + (p.object() ? "" : ", R" + bound(p.asks())) + "> Handler<E" + p.effect()
+              + ", B, B, " + row + "> " + h
               + "() { return handling(E" + p.effect() + ".class, op -> switch (op) { case E" + p.effect()
               + ".Do o -> answer(o, 1); }); }");
         }
@@ -114,8 +119,7 @@ class RandomHasTest {
       Case c = cases.get(i);
       StringBuilder chain = new StringBuilder(c.named() == null ? "Has.<Integer>top()" : "Has.top()");
       for (Put p : c.puts()) {
-        chain.append("\n        .then(p -> put").append(p.effect()).append("(p, h").append(p.effect()).append('_')
-            .append(name(p.asks())).append("()))");
+        chain.append("\n        .then(p -> put").append(p.effect()).append("(p, ").append(p.handler()).append("()))");
       }
       String body;
       if (c.named() == null) {

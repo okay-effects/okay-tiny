@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import okay.tiny.Has;
 import okay.tiny.Async;
 import okay.tiny.Async.Work;
 import okay.tiny.Fx;
@@ -70,14 +71,14 @@ class TransactionsTest {
 
   @Test
   void aPartThatEndsWithAValueIsCommitted() {
-    assertEquals("a", run(Fx.<String>top().handler(notes()).handle(transactions.transactional(write("a")))));
+    assertEquals("a", run(Has.<String>top().then(at -> putNotes(at, notes())).handle(transactions.transactional(write("a")))));
     assertEquals(List.of("a"), written());
   }
 
   /** Left with a value of its handler's — no exception anywhere — the part is rolled back; the one before stays. */
   @Test
   void aPartThatIsLeftIsRolledBack() {
-    Optional<String> none = run(Fx.<Optional<String>>top().handler(notes()).handler(Wrong.fail.option())
+    Optional<String> none = run(Has.<Optional<String>>top().then(at -> putNotes(at, notes())).then(at -> putWrong(at, Wrong.fail.option()))
         .handle(transactions.transactional(TransactionsTest.<Notes>write("kept"))
             .flatMap(kept -> transactions.transactional(writeAndFail("lost")))));
     assertEquals(Optional.empty(), none);
@@ -87,7 +88,7 @@ class TransactionsTest {
   @Test
   void aPartThatFailsIsRolledBackAndTheExceptionIsThrownAsItIs() {
     IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
-        () -> run(Fx.<String>top().handler(notes()).handle(transactions.transactional(
+        () -> run(Has.<String>top().then(at -> putNotes(at, notes())).handle(transactions.transactional(
             write("lost").map(note -> { throw new IllegalArgumentException("no"); })))));
     assertEquals("no", thrown.getMessage());
     assertEquals(List.of(), written());
@@ -96,7 +97,7 @@ class TransactionsTest {
   /** A part in a transaction of its own stays when the one around it is rolled back. */
   @Test
   void aPartInANewTransactionIsCommittedAlone() {
-    assertThrows(IllegalStateException.class, () -> run(Fx.<String>top().handler(notes()).handle(
+    assertThrows(IllegalStateException.class, () -> run(Has.<String>top().then(at -> putNotes(at, notes())).handle(
         transactions.transactional(TransactionsTest.<Notes>write("outer")
             .flatMap(outer -> transactions.inNew(TransactionsTest.<Notes>write("audit")))
             .map(audit -> { throw new IllegalStateException("the outer fails"); })))));
@@ -107,9 +108,9 @@ class TransactionsTest {
   @Test
   void aWaitInsideThePartUnderBlockingIsFine() {
     Work<String> elsewhere = done -> new Thread(() -> done.value("b")).start();
-    Comp<String, Async> part = Fx.<Async, String>row().handler(notes())
+    Comp<String, Async> part = Has.<Async, String>row().then(at -> putNotes(at, notes()))
         .handle(transactions.transactional(await(elsewhere).flatMap(TransactionsTest::write)));
-    assertEquals("b", run(Fx.<String>top().handler(blocking()).handle(part)));
+    assertEquals("b", run(Has.<String>top().then(Async::blocking).handle(part)));
     assertEquals(List.of("b"), written());
   }
 
@@ -127,8 +128,8 @@ class TransactionsTest {
     List<String> sent = new ArrayList<>();
     for (boolean fails : new boolean[] {false, true}) {
       List<String> duringThePart = new ArrayList<>();
-      run(Fx.<Optional<String>>top().handler(notes()).handler(Wrong.fail.option())
-          .handler(Mail.emit.to(mail -> Transactions.afterCommit(() -> sent.add(mail))))
+      run(Has.<Optional<String>>top().then(at -> putNotes(at, notes())).then(at -> putWrong(at, Wrong.fail.option()))
+          .then(at -> putMail(at, Mail.emit.to(mail -> Transactions.afterCommit(() -> sent.add(mail)))))
           .handle(transactions.transactional(writeAndMail(fails ? "lost" : "kept", fails)
               .map(note -> { duringThePart.addAll(sent); return note; }))));
       if (!fails) assertEquals(List.of(), duringThePart);          // told inside the part, sent only after it
@@ -157,7 +158,7 @@ class TransactionsTest {
       }
     });
     // the first database's transaction is committed, the second's — around it — rolled back by the failure
-    assertThrows(IllegalStateException.class, () -> run(Fx.<String>top().handler(both).handle(
+    assertThrows(IllegalStateException.class, () -> run(Has.<String>top().then(at -> putNotes(at, both)).handle(
         others.transactional(transactions.transactional(TransactionsTest.<Notes>write("a"))
             .map(note -> { throw new IllegalStateException("after the first has been committed"); })))));
     assertEquals(List.of("a"), written());
@@ -207,7 +208,7 @@ class TransactionsTest {
     Recorded recorded = new Recorded();
     Transactions recording = new Transactions(recorded);
     IllegalStateException refused = assertThrows(IllegalStateException.class,
-        () -> run(Fx.<List<Integer>>top().handler(all())
+        () -> run(Has.<List<Integer>>top().then(at -> choice(at, all()))
             .handle(recording.transactional(choose(List.of(1, 2))))));
     assertTrue(refused.getMessage().startsWith("the part in transactional(..) has ended a second time"),
         refused.getMessage());
@@ -216,7 +217,7 @@ class TransactionsTest {
     // the handler of the choice inside the part: one end, one commit
     recorded.did.clear();
     assertEquals(List.of(1, 2), run(recording.transactional(
-        Fx.<Object, List<Integer>>row().handler(all()).handle(choose(List.of(1, 2))))));
+        Has.<Object, List<Integer>>row().then(at -> choice(at, all())).handle(choose(List.of(1, 2))))));
     assertEquals(List.of("begin", "commit"), recorded.did);
   }
 
@@ -235,5 +236,23 @@ class TransactionsTest {
     assertEquals(2, run(recording.inNew(pure(2))));
     assertTrue(asked.get(0).isReadOnly());
     assertEquals(TransactionDefinition.PROPAGATION_REQUIRES_NEW, asked.get(1).getPropagationBehavior());
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Notes, X, B> putNotes(Has<R, P, M, A, B> in,
+      Handler<Notes, X, A, ? super M> h) {
+    return (Has<R, M, ? extends Notes, X, B>) Has.put(in, h);
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Wrong, X, B> putWrong(Has<R, P, M, A, B> in,
+      Handler<Wrong, X, A, ? super M> h) {
+    return (Has<R, M, ? extends Wrong, X, B>) Has.put(in, h);
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Mail, X, B> putMail(Has<R, P, M, A, B> in,
+      Handler<Mail, X, A, ? super M> h) {
+    return (Has<R, M, ? extends Mail, X, B>) Has.put(in, h);
   }
 }

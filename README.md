@@ -42,7 +42,7 @@ static <A, R> Handler<Refusal, A, Optional<A>, R> trying() {
 // one function an effect, apart from it, puts any handler of it (okay-tiny-sugar writes it for an @Effect)
 @SuppressWarnings("unchecked")
 static <P, M extends P, X, A, B> Has<M, ? extends Stock, X, B> putStock(Has<P, M, A, B> in,
-                                                                        Handler<Stock, X, A, M> h) {
+                                                                        Handler<Stock, X, A, ? super M> h) {
   return (Has<M, ? extends Stock, X, B>) Has.put(in, h);
 }
 // .. and putRefusal, the same

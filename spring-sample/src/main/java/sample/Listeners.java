@@ -6,6 +6,7 @@ import static okay.tiny.Fx.run;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
+import okay.tiny.Has;
 import okay.tiny.Fx;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -49,7 +50,7 @@ public class Listeners {
   /** A schedule as an entry point: Spring calls it on its scheduler, and it runs a program there. */
   @Scheduled(fixedDelay = 50)
   void tick() {
-    long now = run(Fx.<Long>top().handler(handlers.clock()).handle(perform(new Clock.Now())));
+    long now = run(Has.<Long>top().then(at -> Boundaries.Puts.clock(at, handlers.clock())).handle(perform(new Clock.Now())));
     if (now > 0) ticks.incrementAndGet();
   }
 

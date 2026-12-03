@@ -13,6 +13,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
+import okay.tiny.Has;
 import okay.tiny.Fx;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -51,7 +52,7 @@ class SeenTest {
     log.addAppender(lines);
     SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
-    assertEquals(70L, run(Fx.<Long>top().handler(accounts()).handler(Count.state.local(0)).handle(pay()),
+    assertEquals(70L, run(Has.<Long>top().then(at -> putAccounts(at, accounts())).then(at -> putCount(at, Count.state.local(0))).handle(pay()),
         Seen.logged(log).andThen(Seen.counted(registry))));
 
     assertEquals(List.of("Balance[account=ann]", "Move[from=ann, to=bob, amount=30]", "Balance[account=ann]"),
@@ -86,5 +87,17 @@ class SeenTest {
     Transactions own = new Transactions(new TransactionsTest.Recorded());
     application.withBean("own", Transactions.class, () -> own)
         .run(context -> assertSame(own, context.getBean(Transactions.class)));
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Accounts, X, B> putAccounts(Has<R, P, M, A, B> in,
+      Handler<Accounts, X, A, ? super M> h) {
+    return (Has<R, M, ? extends Accounts, X, B>) Has.put(in, h);
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> putCount(Has<R, P, M, A, B> in,
+      Handler<Count, X, A, ? super M> h) {
+    return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
   }
 }

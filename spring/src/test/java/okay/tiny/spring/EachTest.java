@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import okay.tiny.Has;
 import okay.tiny.Fx;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.Cache;
@@ -58,8 +59,8 @@ class EachTest {
   void aReadAskedAgainIsAnsweredFromTheCacheAndAWriteClearsIt() {
     Bank bank = new Bank();
     Cache cache = new ConcurrentMapCache("accounts");
-    List<Long> balances = run(Fx.<List<Long>>top().handler(bank.accounts())
-        .handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance))
+    List<Long> balances = run(Has.<List<Long>>top().then(at -> putAccounts(at, bank.accounts()))
+        .then(at -> putAccounts(at, Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance)))
         .handle(twiceThenMoveThenAgain()));
     assertEquals(List.of(100L, 100L, 70L), balances);
     // the second balance was not asked of the bank; the one after the move was
@@ -68,8 +69,8 @@ class EachTest {
 
     // the cache is Spring's, and outlives a run: the next use case is answered from it
     bank.asked.clear();
-    assertEquals(70L, run(Fx.<Long>top().handler(bank.accounts())
-        .handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance))
+    assertEquals(70L, run(Has.<Long>top().then(at -> putAccounts(at, bank.accounts()))
+        .then(at -> putAccounts(at, Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance)))
         .handle(perform(new Accounts.Balance("ann")))));
     assertEquals(List.of(), bank.asked);
   }
@@ -81,8 +82,8 @@ class EachTest {
     Cache cache = new ConcurrentMapCache("accounts");
     Comp<String, Accounts> twice = perform(new Accounts.Closed("ann"))
         .flatMap(first -> perform(new Accounts.Closed("ann")));
-    assertEquals(null, run(Fx.<String>top().handler(bank.accounts())
-        .handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Closed)).handle(twice)));
+    assertEquals(null, run(Has.<String>top().then(at -> putAccounts(at, bank.accounts()))
+        .then(at -> putAccounts(at, Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Closed))).handle(twice)));
     assertEquals(1, bank.asked.size());
   }
 
@@ -90,14 +91,14 @@ class EachTest {
   void everyOperationOfAnEffectIsTimed() {
     Bank bank = new Bank();
     SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    run(Fx.<List<Long>>top().handler(bank.accounts()).handler(Seen.timed(registry, Accounts.class))
+    run(Has.<List<Long>>top().then(at -> putAccounts(at, bank.accounts())).then(at -> putAccounts(at, Seen.timed(registry, Accounts.class)))
         .handle(twiceThenMoveThenAgain()));
     assertEquals(3, registry.timer("okay.tiny.operation", "effect", "Accounts", "operation", "Balance").count());
     assertEquals(1, registry.timer("okay.tiny.operation", "effect", "Accounts", "operation", "Move").count());
 
     // an operation whose handler throws is timed too, and the exception is thrown as it is
-    assertThrows(IllegalArgumentException.class, () -> run(Fx.<Void>top().handler(bank.accounts())
-        .handler(Seen.timed(registry, Accounts.class)).handle(perform(new Accounts.Move("ann", "bob", -1)))));
+    assertThrows(IllegalArgumentException.class, () -> run(Has.<Void>top().then(at -> putAccounts(at, bank.accounts()))
+        .then(at -> putAccounts(at, Seen.timed(registry, Accounts.class))).handle(perform(new Accounts.Move("ann", "bob", -1)))));
     assertEquals(2, registry.timer("okay.tiny.operation", "effect", "Accounts", "operation", "Move").count());
   }
 
@@ -114,14 +115,14 @@ class EachTest {
         stopped.add(context.getContextualName() + " " + context.getLowCardinalityKeyValue("outcome").getValue());
       }
     });
-    run(Fx.<List<Long>>top().handler(bank.accounts()).handler(Seen.observed(registry, Accounts.class))
+    run(Has.<List<Long>>top().then(at -> putAccounts(at, bank.accounts())).then(at -> putAccounts(at, Seen.observed(registry, Accounts.class)))
         .handle(twiceThenMoveThenAgain()));
     assertEquals(List.of("Accounts.Balance answered", "Accounts.Balance answered", "Accounts.Move answered",
         "Accounts.Balance answered"), stopped);
 
     stopped.clear();
-    assertThrows(IllegalArgumentException.class, () -> run(Fx.<Void>top().handler(bank.accounts())
-        .handler(Seen.observed(registry, Accounts.class)).handle(perform(new Accounts.Move("ann", "bob", -1)))));
+    assertThrows(IllegalArgumentException.class, () -> run(Has.<Void>top().then(at -> putAccounts(at, bank.accounts()))
+        .then(at -> putAccounts(at, Seen.observed(registry, Accounts.class))).handle(perform(new Accounts.Move("ann", "bob", -1)))));
     assertEquals(List.of("Accounts.Move not answered"), stopped);
   }
 
@@ -130,12 +131,18 @@ class EachTest {
   void aWriteThatFailsHasClearedTheCache() {
     Bank bank = new Bank();
     Cache cache = new ConcurrentMapCache("accounts");
-    assertEquals(100L, run(Fx.<Long>top().handler(bank.accounts())
-        .handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance))
+    assertEquals(100L, run(Has.<Long>top().then(at -> putAccounts(at, bank.accounts()))
+        .then(at -> putAccounts(at, Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance)))
         .handle(perform(new Accounts.Balance("ann")))));
-    assertThrows(IllegalArgumentException.class, () -> run(Fx.<Void>top().handler(bank.accounts())
-        .handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance))
+    assertThrows(IllegalArgumentException.class, () -> run(Has.<Void>top().then(at -> putAccounts(at, bank.accounts()))
+        .then(at -> putAccounts(at, Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance)))
         .handle(perform(new Accounts.Move("ann", "bob", -1)))));
     assertEquals(null, cache.get(new Accounts.Balance("ann")));
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Accounts, X, B> putAccounts(Has<R, P, M, A, B> in,
+      Handler<Accounts, X, A, ? super M> h) {
+    return (Has<R, M, ? extends Accounts, X, B>) Has.put(in, h);
   }
 }

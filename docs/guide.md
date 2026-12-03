@@ -188,7 +188,7 @@ are as ever:
 
 ```java
 @SuppressWarnings("unchecked")
-static <P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in, Handler<Count, X, A, M> h) {
+static <P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in, Handler<Count, X, A, ? super M> h) {
   return (Has<M, ? extends Count, X, B>) Has.put(in, h);
 }
 

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import okay.tiny.Has;
 import okay.tiny.Fx;
 import org.junit.jupiter.api.Test;
 
@@ -73,10 +74,10 @@ class PaymentsTest {
   };
 
   static Receipt paid(Accounts accounts, String from, String to, long amount) {
-    return run(Fx.<Receipt>top()
-        .handler(BankOps.answeredBy(accounts))
-        .handler(TimeOps.answeredBy(() -> 1700L))                 // a port of one method is a lambda
-        .handler(RefuseOps.answeredBy(THROWING))
+    return run(Has.<Receipt>top()
+        .then(at -> BankOps.put(at, BankOps.answeredBy(accounts)))
+        .then(at -> TimeOps.put(at, TimeOps.answeredBy(() -> 1700L)))    // a port of one method is a lambda
+        .then(at -> RefuseOps.put(at, RefuseOps.answeredBy(THROWING)))
         .handle(pay(from, to, amount)));
   }
 
@@ -105,10 +106,10 @@ class PaymentsTest {
 
   @Test
   void aMarkedEffectIsStillAskedAndHandledByHand() {
-    Comp<Receipt, Object> program = Fx.<Receipt>top()
-        .handler(refusedAsAReceipt())
-        .handler(BankOps.answeredBy(new Accounts()))
-        .handler(handling(Time.class, op -> switch (op) { case Time.Now now -> answer(now, 5L); }))
+    Comp<Receipt, Object> program = Has.<Receipt>top()
+        .then(at -> RefuseOps.put(at, refusedAsAReceipt()))
+        .then(at -> BankOps.put(at, BankOps.answeredBy(new Accounts())))
+        .then(at -> TimeOps.put(at, handling(Time.class, op -> switch (op) { case Time.Now now -> answer(now, 5L); })))
         .handle(Fx.<Long, Bank, Bank>perform(new Bank.Balance("ann"))
             .flatMap(balance -> pay("ann", "bob", balance + 1)));
     assertEquals(new Receipt("refused: insufficient funds", "", 0, -1), run(program));

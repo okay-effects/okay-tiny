@@ -32,9 +32,9 @@ class ReactiveTest {
   @Test
   void aMonoIsAWork() {
     // ended as it is subscribed to, and later on a thread of Reactor's: under both meanings of waiting
-    assertEquals(8, run(Fx.<Integer>top().handler(blocking()).handle(twice(Mono.just(4)))));
+    assertEquals(8, run(Has.<Integer>top().then(Async::blocking).handle(twice(Mono.just(4)))));
     Mono<Integer> later = Mono.delay(Duration.ofMillis(20)).map(tick -> 5);
-    assertEquals(10, run(Fx.<Integer>top().handler(blocking()).handle(twice(later))));
+    assertEquals(10, run(Has.<Integer>top().then(Async::blocking).handle(twice(later))));
     assertEquals(10, mono(twice(later)).block(Duration.ofSeconds(5)));
 
     // subscribed when the work is started, each time it is: nothing when the program is made
@@ -45,9 +45,9 @@ class ReactiveTest {
     assertEquals(4, mono(program).block());
 
     // an empty one gives null; an error is thrown in the program, as it was
-    assertNull(run(Fx.<Object>top().handler(blocking()).handle(await(work(Mono.empty())))));
-    IllegalStateException down = assertThrows(IllegalStateException.class, () -> run(Fx.<Integer>top()
-        .handler(blocking()).handle(twice(Mono.error(new IllegalStateException("down"))))));
+    assertNull(run(Has.<Object>top().then(Async::blocking).handle(await(work(Mono.empty())))));
+    IllegalStateException down = assertThrows(IllegalStateException.class, () -> run(Has.<Integer>top()
+        .then(Async::blocking).handle(twice(Mono.error(new IllegalStateException("down"))))));
     assertEquals("down", down.getMessage());
   }
 
@@ -108,7 +108,7 @@ class ReactiveTest {
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Prices, X, B> prices(Has<R, P, M, A, B> in,
-                                                                         Handler<Prices, X, A, M> h) {
+                                                                         Handler<Prices, X, A, ? super M> h) {
     return (Has<R, M, ? extends Prices, X, B>) Has.put(in, h);
   }
 

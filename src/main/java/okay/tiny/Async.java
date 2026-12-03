@@ -227,7 +227,7 @@ public sealed interface Async {
    */
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Async, X, B> put(Has<R, P, M, A, B> in,
-                                                                           Handler<Async, X, A, M> handler) {
+                                                                           Handler<Async, X, A, ? super M> handler) {
     return (Has<R, M, ? extends Async, X, B>) Has.put(in, handler);
   }
 

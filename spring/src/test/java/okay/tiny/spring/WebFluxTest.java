@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import okay.tiny.Has;
 import okay.tiny.Async;
 import okay.tiny.Fx;
 import org.junit.jupiter.api.Test;
@@ -88,7 +89,7 @@ class WebFluxTest {
     @GetMapping("/who")
     Mono<String> who() {
       Mono<Integer> later = Mono.delay(Duration.ofMillis(20)).map(tick -> 1);
-      return mono(Fx.<Async, String>row().handler(WebFluxTest.who()).handle(
+      return mono(Has.<Async, String>row().then(at -> putWho(at, WebFluxTest.who())).handle(
           await(work(later)).flatMap(waited -> perform(new Who.Current())).map(name -> "for " + name)));
     }
 
@@ -96,12 +97,12 @@ class WebFluxTest {
     Mono<String> quote(@PathVariable("sku") String sku) {
       // a reactive client: the rate comes later, on a thread of Reactor's
       Mono<Integer> rate = Mono.delay(Duration.ofMillis(20)).map(tick -> 50);
-      Comp<String, Async> program = Fx.<Async, String>row().handler(handling(Prices.class, op -> switch (op) {
+      Comp<String, Async> program = Has.<Async, String>row().then(at -> putPrices(at, handling(Prices.class, op -> switch (op) {
         case Prices.Of of -> {
           if (of.sku().equals("none")) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such thing");
           yield answer(of, 200);
         }
-      })).handle(WebFluxTest.quote(sku, work(rate)).map(said -> {
+      }))).handle(WebFluxTest.quote(sku, work(rate)).map(said -> {
         wentOnOn = Thread.currentThread().getName();
         return said;
       }));
@@ -141,5 +142,17 @@ class WebFluxTest {
     HttpResponse<String> answered = get("/who", "tess");
     assertEquals(200, answered.statusCode());
     assertEquals("for tess", answered.body());
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Who, X, B> putWho(Has<R, P, M, A, B> in,
+      Handler<Who, X, A, ? super M> h) {
+    return (Has<R, M, ? extends Who, X, B>) Has.put(in, h);
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Prices, X, B> putPrices(Has<R, P, M, A, B> in,
+      Handler<Prices, X, A, ? super M> h) {
+    return (Has<R, M, ? extends Prices, X, B>) Has.put(in, h);
   }
 }

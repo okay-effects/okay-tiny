@@ -4,6 +4,7 @@ import static okay.tiny.Fx.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import okay.tiny.Has;
 import okay.tiny.Fx;
 import java.util.Set;
 import org.hibernate.LazyInitializationException;
@@ -64,8 +65,8 @@ class JpaPaymentServiceTest {
    */
   @Test
   void withNoTransactionChangedEntitiesAreNotWritten() {
-    Receipt receipt = run(Fx.<Receipt>top().handler(handlers.refusing()).handler(handlers.clock())
-        .handler(jpa.accounts()).handle(Payments.pay("ann", "bob", 30)));
+    Receipt receipt = run(Has.<Receipt>top().then(at -> Boundaries.Puts.refuse(at, handlers.refusing())).then(at -> Boundaries.Puts.clock(at, handlers.clock()))
+        .then(at -> Boundaries.Puts.accounts(at, jpa.accounts())).handle(Payments.pay("ann", "bob", 30)));
     assertEquals(30, receipt.amount());
     assertEquals(100, balance("ann"));
     assertEquals(0, balance("bob"));

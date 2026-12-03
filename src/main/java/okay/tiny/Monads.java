@@ -57,7 +57,7 @@ public final class Monads {
    * answered. */
   @SuppressWarnings("unchecked")
   public static <R, P, M extends P, X, A, B> Has<R, M, ? extends Maybe, X, B> maybe(Has<R, P, M, A, B> in,
-                                                                                   Handler<Maybe, X, A, M> handler) {
+                                                                                   Handler<Maybe, X, A, ? super M> handler) {
     return (Has<R, M, ? extends Maybe, X, B>) Has.put(in, handler);
   }
 

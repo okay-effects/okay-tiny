@@ -33,22 +33,22 @@ class HasTest {
   @SuppressWarnings("unchecked")
   static final class Puts {
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
-                                                                         Handler<Count, X, A, M> handler) {
+                                                                         Handler<Count, X, A, ? super M> handler) {
       return (Has<R, M, ? extends Count, X, B>) Has.put(in, handler);
     }
 
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Log, X, B> log(Has<R, P, M, A, B> in,
-                                                                     Handler<Log, X, A, M> handler) {
+                                                                     Handler<Log, X, A, ? super M> handler) {
       return (Has<R, M, ? extends Log, X, B>) Has.put(in, handler);
     }
 
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Clock, X, B> clock(Has<R, P, M, A, B> in,
-                                                                         Handler<Clock, X, A, M> handler) {
+                                                                         Handler<Clock, X, A, ? super M> handler) {
       return (Has<R, M, ? extends Clock, X, B>) Has.put(in, handler);
     }
 
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Mail, X, B> mail(Has<R, P, M, A, B> in,
-                                                                       Handler<Mail, X, A, M> handler) {
+                                                                       Handler<Mail, X, A, ? super M> handler) {
       return (Has<R, M, ? extends Mail, X, B>) Has.put(in, handler);
     }
   }

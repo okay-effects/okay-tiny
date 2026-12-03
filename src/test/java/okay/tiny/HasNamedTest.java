@@ -25,22 +25,22 @@ class HasNamedTest {
   @SuppressWarnings("unchecked")
   static final class Puts {
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Stock, X, B> stock(Has<R, P, M, A, B> in,
-                                                                         Handler<Stock, X, A, M> h) {
+                                                                         Handler<Stock, X, A, ? super M> h) {
       return (Has<R, M, ? extends Stock, X, B>) Has.put(in, h);
     }
 
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Clock, X, B> clock(Has<R, P, M, A, B> in,
-                                                                         Handler<Clock, X, A, M> h) {
+                                                                         Handler<Clock, X, A, ? super M> h) {
       return (Has<R, M, ? extends Clock, X, B>) Has.put(in, h);
     }
 
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Refusal, X, B> refusal(Has<R, P, M, A, B> in,
-                                                                             Handler<Refusal, X, A, M> h) {
+                                                                             Handler<Refusal, X, A, ? super M> h) {
       return (Has<R, M, ? extends Refusal, X, B>) Has.put(in, h);
     }
 
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Counter, X, B> counter(Has<R, P, M, A, B> in,
-                                                                             Handler<Counter, X, A, M> h) {
+                                                                             Handler<Counter, X, A, ? super M> h) {
       return (Has<R, M, ? extends Counter, X, B>) Has.put(in, h);
     }
   }

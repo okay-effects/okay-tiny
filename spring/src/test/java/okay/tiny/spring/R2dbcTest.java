@@ -12,6 +12,7 @@ import io.r2dbc.spi.ConnectionFactories;
 import io.r2dbc.spi.ConnectionFactory;
 import java.util.List;
 import java.util.Optional;
+import okay.tiny.Has;
 import okay.tiny.Async;
 import okay.tiny.Fx;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,10 +68,10 @@ class R2dbcTest {
   /** The whole program in a transaction of a TransactionalOperator: what it wrote is rolled back by its failure. */
   @Test
   void aProgramAsAMonoIsInTheTransactionAroundIt() {
-    Comp<String, Async> kept = Fx.<Async, String>row().handler(notes()).handle(write("kept"));
+    Comp<String, Async> kept = Has.<Async, String>row().then(at -> putNotes(at, notes())).handle(write("kept"));
     assertEquals("kept", transaction.transactional(mono(kept)).block());
 
-    Comp<String, Async> lost = Fx.<Async, String>row().handler(notes())
+    Comp<String, Async> lost = Has.<Async, String>row().then(at -> putNotes(at, notes()))
         .handle(R2dbcTest.<Notes>write("lost").map(note -> { throw new IllegalStateException("after the write"); }));
     assertThrows(IllegalStateException.class, () -> transaction.transactional(mono(lost)).block());
 
@@ -81,13 +82,25 @@ class R2dbcTest {
   /** A transaction around a part: of two parts the one that fails is rolled back, the other stays. */
   @Test
   void aPartInAReactiveTransaction() {
-    Comp<String, Async> first = Fx.<Async, String>row().handler(notes()).handle(write("first"));
-    Comp<Optional<String>, Async> second = Fx.<Async, Optional<String>>row().handler(notes())
-        .handler(Wrong.fail.orThrow(IllegalStateException::new))
+    Comp<String, Async> first = Has.<Async, String>row().then(at -> putNotes(at, notes())).handle(write("first"));
+    Comp<Optional<String>, Async> second = Has.<Async, Optional<String>>row().then(at -> putNotes(at, notes()))
+        .then(at -> putWrong(at, Wrong.fail.orThrow(IllegalStateException::new)))
         .handle(writeAndFail("second").map(Optional::of));
     Comp<String, Async> both = Reactive.<String, Async>transactional(transaction, first).flatMap(one ->
         Reactive.<Optional<String>, Async>transactional(transaction, second).map(two -> one));
     assertThrows(IllegalStateException.class, () -> mono(both).block());
     assertEquals(List.of("first"), written());
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Notes, X, B> putNotes(Has<R, P, M, A, B> in,
+      Handler<Notes, X, A, ? super M> h) {
+    return (Has<R, M, ? extends Notes, X, B>) Has.put(in, h);
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Wrong, X, B> putWrong(Has<R, P, M, A, B> in,
+      Handler<Wrong, X, A, ? super M> h) {
+    return (Has<R, M, ? extends Wrong, X, B>) Has.put(in, h);
   }
 }

@@ -125,7 +125,6 @@ public final class SugarProcessor extends AbstractProcessor {
       s.append(o.declared()).append(") {\n    return Fx.perform(new ").append(record);
       s.append(o.typeParams.isEmpty() ? "" : "<>").append("(").append(o.passed()).append("));\n  }\n");
     }
-    s.append("\n  /** The port: a method for each operation, its value the answer. */\n");
     if (template) {
       put(s, access, effect, Set.of());
       s.append("}\n");
@@ -134,6 +133,7 @@ public final class SugarProcessor extends AbstractProcessor {
       write(packageOf(type) + "." + name, source, type);
       return;
     }
+    s.append("\n  /** The port: a method for each operation, its value the answer. */\n");
     s.append("  ").append(access).append("interface Port {\n");
     for (Operation o : operations) {
       s.append("    ").append(o.generics(null)).append(o.returned()).append(" ").append(o.name).append("(");
@@ -178,7 +178,7 @@ public final class SugarProcessor extends AbstractProcessor {
     s.append("  @SuppressWarnings(\"unchecked\")\n");
     s.append("  ").append(access).append("static <R, P, M extends P, X, A, B> Has<R, M, ? extends ").append(effect);
     s.append(", X, B> ").append(put).append("(\n      Has<R, P, M, A, B> in, Fx.Handler<").append(effect);
-    s.append(", X, A, M> handler) {\n");
+    s.append(", X, A, ? super M> handler) {\n");
     s.append("    return (Has<R, M, ? extends ").append(effect).append(", X, B>) Has.put(in, handler);\n  }\n");
   }
 
