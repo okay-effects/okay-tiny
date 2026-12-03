@@ -344,3 +344,18 @@ written so that someone with no context can do it.
 - [x] **named-cost** — JMH: a run of `Has.Named` (the steps done again) against the chain put by hand.
   - Done: `HasBench`: kept 110 ns, one Has made once 89, the chain written each run 94 — about 20 ns a run for
     the steps done again. Steps laid out flat (no walk back): 109, within the noise — left. DESIGN.md section 5.
+
+- [~] **has-only** — `Has` the one public way to put handlers; the chain of `Fx.top()/row().handler(..)` internal
+  (package-private: the kernel's tests and Std/Async/Monads/Control still use it). The user's "yes", 2026-12-03,
+  with "simplify everything and optimize to the most".
+  - Has gets R, what stays outside: `Has<R, P, Z extends P, A, B>`. `Has.<B>top()`: R = Object; `Has.<R, B>row()`:
+    what the handlers are inside, Z starts below R. A function of an effect:
+    `<R, P, M extends P, X, A, B> Has<R, M, ? extends F, X, B> f(Has<R, P, M, A, B> in, Handler<F, X, A, M> h)`.
+    The end is `handle(program)`: a `Comp<B, R>` — at the top `run(has.handle(p))`, run takes only R = Object, so
+    no instance `run` can be called where something stays. `Has.as` only of R = Object. Named keeps its runs.
+  - Steps (each committed): (1) Has with R + its tests and negatives; (2) Fx's top/row/Handlers package-private,
+    `Fx.run(part, handler)` stays; (3) okay-tiny-check: the type-argument check and the chain's words go (nothing
+    public left to check), Fx.run and Has words stay, indices for R; (4) sugar's put with R; (5) outside the
+    package: direct's tests, spring's tests, spring-sample, sugar's tests on Has; (6) docs: guide (4, 7, 8, 12 ..),
+    reference, README, AGENTS, spring, async, sugar, direct; (7) PetClinic; (8) JMH: Has's own cost, what can go;
+    (9) release, the book.
