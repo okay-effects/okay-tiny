@@ -163,6 +163,7 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
 
 | Tried | Why it was left |
 |---|---|
+| `Control` as a program of a prompt of its own (`Std.Prompt`): its binds `Comp`'s, `shift` the prompt's, `reset` its delimiter, the answer types phantoms of the wrapper | binds cheaper — 11.7 ns against 16.6 (`ControlBench`, a chain of a thousand) — but a shift through the prompt's handler 2.2 times dearer: printf of two holes 189 ns against 85, and holes and shifts are what `Control` is for; an observer would see the prompt's operations, and casts unchecked more. Kept a continuation of its own |
 | a row said by type arguments written, `top().<R, A>handler(h)` | the same hole by hand: `R` may say more than the handlers answer. Java cannot say "exactly what they answer" in a signature, so the check is outside the kernel — `okay-tiny-check`, an annotation processor on javac's public API alone, refuses a handler put with its type arguments written, in every file, after javac has attributed it (so by the method called, not by its name); direct style brings it with it |
 | several handlers in one call by types alone, `run(part, h1, h2)` or `run(with(part).around(h1).around(h2))`, so that javac infers what each gives and `top()` need not name it | not sound by types: the row inside the handlers is a type variable bounded by their effects, and inferred together with the program it is made as large as the program asks — a program that asks `Log` ran with a handler of `Count` alone compiles. Rows are exact where each `handler(..)` is inferred alone, as in `top().handler(..)`. One handler is sound — its effect is its own, exactly. `run(part, h1, h2, ..)` is there, sound with `okay-tiny-check`: after inference it sees the program's row and each handler's (the types of the arguments) and refuses an effect no handler around answers (`ARunOfSeveralWithAnEffectUnanswered`, `ARunOfSeveralWhoseHandlerAsksOutside`, which compile without it) |
 | a handler that only answers as a kind of its own, answered in place | one kind of handler; `answer` keeps the speed without a second kind |
@@ -465,6 +466,13 @@ a closure), the methods of the loop's class (`$go`, then `$next` where there is 
 `Comp.bind`. A method of `Optional` with a loop of `$` is 8.7 against 2.3 for the same loop of `Optional.flatMap`
 (×3.8): its `$` are the program of `Maybe`, each an operation the machine finds the handler of — what buys that
 a loop of a million takes no stack, where a chain of `flatMap` of a strict monad, written as a loop, recurses.
+
+**Control, a part whose shift may change the answer type, costs twice a bind of a program** (`ControlBench`, ns a
+bind, one round; M-series Mac, JDK 21): a chain of a thousand binds 16.6 against 8.2 written as `Comp`, a loop that
+calls itself 16.7 against 8.1; printf of two holes, filled, 85 ns. A bind is two steps put off (`Fx.defer`): one
+for a chain nested to the left, one for a loop that calls itself — with either alone one of them grows the stack
+(`AnswerTypesTest.longChainsTakeNoStack`). On a prompt of `Std` the binds are cheaper and the shifts dearer
+(section 4).
 
 ## 6. What is not here
 

@@ -263,7 +263,10 @@ written so that someone with no context can do it.
     whose attribution failed, but the erroneous call is of no method: known by its name, guarded (a chain of
     handlers down to top()/row(); a Comp given to run). Said after javac's words (the public API cannot go
     before them). `plainWords` (2 programs); no word where the chain is not written there.
-- [ ] **control-cost** — JMH of Control (a chain, a loop, printf), and defer only where a chain can be long.
+- [x] **control-cost** — JMH of Control (a chain, a loop, printf), and defer only where a chain can be long.
+  - Done: `ControlBench` (src/jmh): a bind 16.6 ns against 8.2 of Comp, a turn 16.7 against 8.1, printf 85.
+    Both defers are needed (a left-nested chain, a loop: each grows the stack without its own). Tried Control
+    on a prompt of Std: binds 11.7, but printf 189 (a shift through the handler) — left (DESIGN.md 4 and 5).
 - [ ] **fuzz-jdk26** — the nightly fuzz on JDK 26's javac too.
 - [ ] **loops-shared** — the loops of Comp and of Control in the plugin, one way of writing them.
 - [ ] **prompt-test** — ControlTest (of Prompt) named PromptTest.
