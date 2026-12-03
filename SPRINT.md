@@ -153,3 +153,10 @@ written so that someone with no context can do it.
     error: a `$` in a loop, `try`, `switch`, `?:`, `&&`, `||`. `ControlDirectTest` (printf, an if with a `$` in
     each branch, a guard and a rest gone on with twice, a changing local and a state); three negative programs,
     one javac's (branches that change the answer types unalike). docs/direct.md, AGENTS.md.
+
+- [x] **control-ergonomics** — Control shorter to write (the user asked, 2026-12-03).
+  - Done: `Control.Hole<X, I, R>` (`fill(x)`) and `Control.hole(x -> shown)` — printf's type
+    `Hole<Integer, Hole<String, String, R>, R>` where it was `Function<Integer, Comp<Function<String, Comp<..>>>>`;
+    in a @Direct method of Control a `$` of a program of the row is lifted by the plugin (`$(Count.state.get())`),
+    and `shift`/`hole` need no type said (javac infers them from the value's type the plugin writes); tests run
+    with `run(Control.reset(..))`, no `top()`. `ControlDirectTest` (5), `AnswerTypesTest.printfOfHoles`.

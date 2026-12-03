@@ -38,6 +38,18 @@ class AnswerTypesTest {
     assertEquals("42 is the answer", run(Fx.<String>top().handle(said)));
   }
 
+  /** The same with Control.hole and the static bind, explicit lambdas: javac infers every answer type. */
+  static <R> Control<String, String, Control.Hole<Integer, Control.Hole<String, String, R>, R>, R> holes() {
+    return Control.bind(Control.hole((Integer n) -> "" + n), (String n) ->
+        Control.bind(Control.hole((String s) -> s), (String s) -> Control.pure(n + " is " + s)));
+  }
+
+  @Test
+  void printfOfHoles() {
+    assertEquals("42 is the answer",
+        run(Control.reset(holes()).flatMap(f -> f.fill(42)).flatMap(g -> g.fill("the answer"))));
+  }
+
   /** A part that changes no answer type is a delimited part as reset's: what it gives. */
   @Test
   void aPartWithNoShiftGivesItsValue() {

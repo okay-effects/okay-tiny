@@ -311,6 +311,10 @@ final class Typing {
 
   boolean monadic(String file, int pos) { return monadic.contains(new At(file, pos)); }
 
+  private final Set<At> lifted = new HashSet<>();          // a $ of a program in a method that gives a Control
+  /** A $ of a program of effects in a method that gives a Control: Control.lift of it. */
+  boolean lifted(String file, int pos) { return lifted.contains(new At(file, pos)); }
+
   // A @Direct method that gives a monad, not a program: the JDK's by its name (Optional), another by its class, which
   // has static pure and bind
   private final Map<At, String> monadOf = new HashMap<>();
@@ -433,6 +437,12 @@ final class Typing {
           if (program instanceof Type.ClassType part && part.getTypeArguments().size() == 4
               && part.tsym.getQualifiedName().contentEquals("okay.tiny.Control")) {
             put(values, file, (JCTree) call, part.getTypeArguments().head);     // $ of a Control: what it gives
+            return super.visitMethodInvocation(call, none);
+          }
+          if ("control".equals(own) && program instanceof Type.ClassType comp && comp.getTypeArguments().size() == 2
+              && comp.tsym.getQualifiedName().contentEquals("okay.tiny.Fx.Comp")) {
+            lifted.add(new At(file, ((JCTree) call).pos));                       // a program of the row, lifted
+            put(values, file, (JCTree) call, comp.getTypeArguments().head);
             return super.visitMethodInvocation(call, none);
           }
           if (effectful != null && program != null && types.asSuper(program, effectful) instanceof Type.ClassType is

@@ -109,22 +109,26 @@ other program.
   written: a hole is a `$`, and the method's type says what holes there are (`ControlDirectTest`):
 
   ```java
+  static <I, R> Control<String, I, Hole<Integer, I, R>, R> anInt() { return Control.hole(String::valueOf); }
+
   @Direct
-  static <R> Control<String, String, Function<Integer, Comp<Function<String, Comp<String, R>>, R>>, R> format() {
-    String n = $(anInt());                     // a hole of an int: the answer becomes a function of it
-    String s = $(aString());                   // then of a string
+  static <R> Control<String, String, Hole<Integer, Hole<String, String, R>, R>, R> format() {
+    String n = $(anInt());                     // a hole of an int: the answer becomes a Hole of it
+    String s = $(Control.hole((String x) -> x));   // then of a string, written in place
+    int seen = $(Count.state.get());           // a program of the row, asked as it is (lifted by the plugin)
     return Control.pure(n + " is " + s);
   }
-  // Control.reset(format()), then f.apply(42), then g.apply("the answer"): "42 is the answer"
+
+  String said = run(Control.reset(format()).flatMap(f -> f.fill(42)).flatMap(g -> g.fill("the answer")));
   ```
 
   Locals change across a `$` as elsewhere, each way of a rest gone on with twice with its own; an `if` may have a
   `$` in its branches — what follows it is written in each branch that goes on to it, so javac checks each way's
-  answer types (two branches that change them unalike are its error at the `return` of one). Because the plugin
-  does not know the answer types, it writes no method of a part: a `$` in a loop, a `try`, a `switch`, or a
-  branch of `?:`, `&&`, `||` is refused — a method of its own, that calls itself, instead. A shift whose `k` the
-  lambda uses may need its types said, `Control.<A, I, O, R>shift(k -> ..)`: javac does not infer them from an
-  implicit lambda.
+  answer types (two branches that change them unalike are its error at the `return` of one). A `$` of a
+  program of the method's row is `Control.lift` of it, written by the plugin; a `shift` or a `hole` needs no
+  type said — the plugin says the type of each value, and javac infers the rest from the chain. Because the
+  plugin does not know the answer types, it writes no method of a part: a `$` in a loop, a `try`, a `switch`, or
+  a branch of `?:`, `&&`, `||` is refused — a method of its own, that calls itself, instead.
 - **Checked exceptions are Java's**: javac checks them of the method as written — an `IOException` not caught or
   said in `throws` is its error at its line, as is a `catch` of one the `try` never throws. The rewritten method
   lets every exception through its lambdas as it is (`try { .. } catch (Throwable t) { throw Do.sneaky(t); }`,

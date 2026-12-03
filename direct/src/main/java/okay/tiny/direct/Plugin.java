@@ -1438,6 +1438,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
           program = reflected(program, call.pos);
         } else if (types.monadic(file, call.pos)) {   // $(optional), $(list), $(stream), $(future): an effect
           program = call(call.pos, "okay.tiny.Monads.from", program);
+        } else if (control && types.lifted(file, call.pos)) {   // a program of the row, in a method of Control
+          program = call(call.pos, "okay.tiny.Control.lift", program);
         }
         acted = null;                                                          // what the program did is in its place
         // What follows the $ takes copies of the locals made before this statement: a local the program's own

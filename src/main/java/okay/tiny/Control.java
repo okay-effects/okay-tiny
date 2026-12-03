@@ -10,13 +10,12 @@ import okay.tiny.Fx.Comp;
  *
  * <p>{@code Control<A, I, O, R>} gives {@code A} to the rest of the part; the rest, up to the delimiter, answers
  * {@code I}; the part as a whole answers {@code O}. A {@link Std.Prompt}'s shift keeps one answer type, {@code I = O};
- * here they may differ, so a shift can turn the answer into a function — printf's holes:
+ * here they may differ, so a shift can turn the answer into a function — printf's holes, {@link #hole}:
  *
  * <pre>{@code
- * static <I, R> Control<String, I, Function<Integer, Comp<I, R>>, R> anInt() {
- *   return Control.shift(k -> Fx.pure((Integer n) -> k.apply(String.valueOf(n))));
- * }
- * Comp<Function<Integer, Comp<String, R>>, R> f = Control.reset(anInt().map(s -> "n = " + s));
+ * Control<String, String, Hole<Integer, String, R>, R> said = Control.<Integer, String, String, R>hole(String::valueOf)
+ *     .map(s -> "n = " + s);
+ * String text = run(Control.reset(said).flatMap(f -> f.fill(42)));      // "n = 42"
  * }</pre>
  *
  * <p>The rest and the answers are programs of the row {@code R}: a {@code Control} asks effects ({@link #lift}),
@@ -32,6 +31,20 @@ public final class Control<A, I, O, R> {
   /** The part with the rest {@code k}: its answer, made when the machine reaches it. */
   private Comp<O, R> with(Function<? super A, ? extends Comp<I, R>> k) {
     return Fx.<O, R>defer(() -> body.apply(k));
+  }
+
+  /** An answer that is still to be given an {@code X}: what a hole makes of the answer {@code I} of the rest. */
+  @FunctionalInterface
+  public interface Hole<X, I, R> {
+    Comp<I, R> fill(X value);
+  }
+
+  /**
+   * A hole: the answer becomes a {@link Hole} that, given an {@code X}, goes on with the rest with {@code show} of
+   * it. {@code shift(k -> pure(x -> k.apply(show.apply(x))))}.
+   */
+  public static <X, A, I, R> Control<A, I, Hole<X, I, R>, R> hole(Function<? super X, ? extends A> show) {
+    return shift(k -> Fx.pure((Hole<X, I, R>) x -> k.apply(show.apply(x))));
   }
 
   /** Gives {@code value}, and changes no answer type. */
