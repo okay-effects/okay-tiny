@@ -11,7 +11,7 @@
   <artifactId>okay-tiny</artifactId>
   <version>0.1.0</version>
   <name>okay-tiny</name>
-  <description>Algebraic effects for Java 21 in one file: a free monad, handlers as folds, the row of effects in the type. No dependency.</description>
+  <description>Algebraic effects for Java 21: a free monad, handlers as folds, the row of effects in the type, every effect answered checked by javac alone. No dependency.</description>
   <url>https://github.com/okay-effects/okay-tiny</url>
   <licenses>
     <license>
