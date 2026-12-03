@@ -126,3 +126,18 @@ written so that someone with no context can do it.
   slower on varied lanes: a correction (dispatch-bench, post drafts).
   - Done: the draft is `~/work/my/dispatch-bench/post-speed/correction.txt` (2.3k chars, the table of DESIGN.md
     section 4's row); publishing it is the author's.
+
+- [~] **answer-types** — answer-type modification as an optional addition: `okay.tiny.Control<A, I, O, R>`, a part
+  of a program that may change the type of the answer of its delimiter (Danvy–Filinski's typed shift/reset).
+  - Why: `Prompt`'s shift keeps the answer type (`A` of the prompt). printf by shift, typed formatters, a part that
+    turns its answer into a function need `I` (the answer the rest gives) and `O` (the answer given out) apart.
+  - How: its own file, nothing in `Fx` changes. `Control` is an indexed continuation over `Comp`: a function from
+    the rest `A -> Comp<I, R>` to `Comp<O, R>`, each application put off by `Fx.defer` (no stack grows).
+    `pure`, `lift(Comp)` (effects of the row inside), `flatMap` (`Control<A,I,O>`, `A -> Control<B,J,I>` gives
+    `Control<B,J,O>`), `map`, `shift(k -> Comp<O, R>)`, `reset(Control<A, A, O, R>) : Comp<O, R>`.
+    Rejected: indices in `Comp` itself (`Comp<A, R, In, Out>`) — every program pays for what few use.
+  - Tests `AnswerTypesTest`: printf with two holes (the answer a function of an int, then of a string); the rest
+    gone on with twice; a state of the row inside, handled outside the reset; 200k binds on a small stack; the
+    laws of a monad on random values. A negative program: a hole given a value of the wrong type.
+  - Done when: tests pass, docs (reference.md, AGENTS.md table, README if it lists the files) say it; released
+    0.1.0 again (one version), tag moved. Direct style for it is BACKLOG.
