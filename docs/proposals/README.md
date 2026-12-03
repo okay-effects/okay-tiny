@@ -86,7 +86,7 @@ static <R extends Bank & Time> Comp<List<Receipt>, R> payAll(String from, Map<St
   second draft is a syntax of monads, not an effect system.
 - **An intersection as a type argument** — `Comp<Long, Bank & Time>` as the type of a field. A row today is a
   type variable of a method (`<R extends Bank & Time>`), and what keeps the handlers of an application is a class
-  with such a parameter (`Boundary.Named`). That is a convenience, not a need, and would be a third proposal.
+  with such a parameter (`Has.Named`). That is a convenience, not a need, and would be a third proposal.
 
 ## What these drafts were checked against
 

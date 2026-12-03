@@ -46,15 +46,16 @@ The handlers are put once, as a bean (`Boundaries`; [the guide, 12](guide.md#12-
 
 ```java
 /** What a use case of the ledger may ask. */
-public static final class Ledger<V extends Accounts & Clock & Refuse> extends Boundary.Named<V> {
-  Ledger(Boundary.Fixed<? extends V> handlers) { super(handlers); }
+public static final class Ledger<V extends Accounts & Clock & Refuse> extends Has.Named<V> {
+  Ledger(Has.Fixed<? extends V> handlers) { super(handlers); }
 }
 
 @Bean
 Ledger<?> ledger(Handlers handlers) {
-  return Boundary.top().handler(handlers::refusing).handler(handlers::clock).handler(handlers::accounts)
-      .as(Ledger::new);
+  return Has.top().then(p -> Puts.refuse(p, handlers.refusing())).then(p -> Puts.clock(p, handlers.clock()))
+      .then(p -> Puts.accounts(p, handlers.accounts())).then(p -> Has.as(p, Ledger::new));
 }
+// Puts: one function an effect, three lines each (Boundaries.Puts), or okay-tiny-sugar's for an @Effect
 ```
 
 javac refuses a `Ledger` whose row names an effect no handler was put for, and a `ledger.run(..)` of a program
@@ -131,11 +132,12 @@ public Receipt payConfirmed(String from, String to, long amount, Work<Boolean> c
 }
 ```
 
-`waiting` is a boundary with `Async.waits` among its handlers:
+`waiting` keeps handlers with `Async::blocking` among its steps:
 
 ```java
-Boundary.top().handler(Async.waits).handler(handlers::refusing).handler(handlers::clock)
-    .handler(handlers::accounts).as(WaitingLedger::new)
+Has.top().then(Async::blocking).then(p -> Puts.refuse(p, handlers.refusing()))
+    .then(p -> Puts.clock(p, handlers.clock())).then(p -> Puts.accounts(p, handlers.accounts()))
+    .then(p -> Has.as(p, WaitingLedger::new))
 ```
 
 The program is on one thread from beginning to end, the wait included, so the transaction is there after the
@@ -310,7 +312,7 @@ ended alone (`twoManagersAreTwoTransactions`).
 | `mono(program)` | a `Comp<A, Async>` as a `Mono`: what a WebFlux controller returns. Started at each subscription; the subscription cancelled, the program is, and what it had open is closed |
 
 Nothing of Reactor is in the program between them. With the handlers put once, a WebFlux controller returns
-`mono(shop.later(program))` (`aBoundarysProgramIsAMono`). `WebFluxTest` is a real WebFlux server: a controller returns
+`mono(shop.later(program))` (`aKeptProgramIsAMono`). `WebFluxTest` is a real WebFlux server: a controller returns
 `mono(program)`, the program waits for a `Mono`, goes on on the thread that ended it, and what a handler throws
 is the `Mono`'s error (a 404 as WebFlux gives any).
 
@@ -414,15 +416,16 @@ case Accounts.Move m -> {
 Two kinds, and neither has a mock.
 
 **A use case alone, with no Spring.** `Payments.pay` is a value; a test puts handlers in memory and runs it —
-no container, milliseconds ([the guide, 13](guide.md#13-tests); the library's own `BoundaryTest` is this shape —
+no container, milliseconds ([the guide, 13](guide.md#13-tests); the library's own `HasNamedTest` is this shape —
 the sample has no such test of `Payments`):
 
 ```java
-Receipt receipt = Boundary.top().handler(Test::refusing).handler(Test::clockAt1700).handler(Test::accountsInAMap)
+Receipt receipt = Has.<Receipt>top().then(p -> Puts.refuse(p, Test.refusing()))
+    .then(p -> Puts.clock(p, Test.clockAt1700())).then(p -> Puts.accounts(p, Test.accountsInAMap()))
     .run(Payments.pay("ann", "bob", 30));
 ```
 
-**The whole service, with the handlers swapped.** The controller, the service, the boundary and Spring's
+**The whole service, with the handlers swapped.** The controller, the service, the kept handlers and Spring's
 transaction are the real ones; the one bean that makes the handlers is replaced by one whose handlers answer in
 memory (`SwappedHandlersTest`):
 
@@ -445,8 +448,8 @@ class SwappedHandlersTest {
 }
 ```
 
-`@Primary` is all it takes: the boundary is made of `handlers::accounts`, a reference to a method of whichever
-bean is given, so every entry point runs on the map. The clock stands still, so a receipt is known to the
+`@Primary` is all it takes: the kept handlers call `handlers.accounts()` of whichever bean is given, at each
+run, so every entry point runs on the map. The clock stands still, so a receipt is known to the
 millisecond (`$.at` is 1700); a refusal is the program's own rule over the balance in memory (409); and the
 database is never asked — its row is as it was. No use case, no controller and no other bean knows.
 
@@ -459,8 +462,8 @@ written once, in plain Java, for all the tests.
 okay-tiny needs nothing for GraalVM's `native-image`: no reflection, no resources, no configuration. Checked
 twice, each time with what was published:
 
-- **The library alone** — a program of `Fx`, `Std`, `Async` and `Boundary`: a state, a failure, a choice, a wait
-  on another thread within a limit, a future, a boundary, a loop of a million operations. Built by `native-image`
+- **The library alone** — a program of `Fx`, `Std` and `Async`: a state, a failure, a choice, a wait
+  on another thread within a limit, a future, handlers put once, a loop of a million operations. Built by `native-image`
   of GraalVM 21, it prints what it prints on the JVM; 7 MB, built in 14 s.
 - **A Spring Boot application on `okay-tiny-spring`** — a boundary as a bean, `Transactions` by
   auto-configuration, a `@Transactional` use case refused and rolled back, a `transactional(part)` refused and

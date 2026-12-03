@@ -241,7 +241,7 @@ class GuideTest {
     }
   }
 
-  /** The row of a boundary, said once: a program of any row that has no more than these. */
+  /** The row said once, on an interface: a program of any row that has no more than these. */
   interface Priced<A> { <R extends Prices & Clock> Comp<A, R> program(); }
 
   static <A> A priced(Map<String, Long> table, Priced<A> in) {
@@ -255,7 +255,7 @@ class GuideTest {
   }
 
   @Test
-  void section12_aBoundaryWithAName() {
+  void section12_aRowSaidOnAnInterface() {
     assertEquals(table.get("pen"), priced(table, GuideTest::pen));
     assertEquals(table.get("pen") + " at 7", priced(table, GuideTest::penAt));
   }

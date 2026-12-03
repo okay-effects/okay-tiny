@@ -36,8 +36,8 @@ import javax.lang.model.util.Types;
 import javax.tools.Diagnostic;
 
 /**
- * Refuses a handler put with its type arguments written — {@code Fx.<B>top().<R, A>handler(h)}, {@code Boundary}'s
- * {@code handler} — in every file javac compiles with it.
+ * Refuses a handler put with its type arguments written — {@code Fx.<B>top().<R, A>handler(h)} — in every file
+ * javac compiles with it. ({@code Has} needs no such check: what it answers is a capture no type argument can say.)
  *
  * <p>A row is a type variable bounded by effects, and the set inside the handlers is a type variable bounded by what
  * they answer: javac infers it as exactly that, their meet. Written by hand it may be any type below it — one that
@@ -54,7 +54,7 @@ import javax.tools.Diagnostic;
 @SupportedAnnotationTypes("*")
 public final class RowsProcessor extends AbstractProcessor {
   /** The methods whose type arguments say the set inside the handlers: by the class they are of. */
-  static final Set<String> PUT = Set.of("okay.tiny.Fx.Handlers", "okay.tiny.Boundary");
+  static final Set<String> PUT = Set.of("okay.tiny.Fx.Handlers");
 
   static final String SAID = "okay-tiny: a handler is put with its type arguments written: the set of effects inside"
       + " the handlers would be what is written, not what they answer, and an effect no handler answers would"

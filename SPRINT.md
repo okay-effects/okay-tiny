@@ -308,8 +308,14 @@ written so that someone with no context can do it.
   with no tool. `run(p, h)` stays (sound alone). Docs, negative programs, RunTest, the book's 3j.11 sentence.
   - Done: Fx 4 overloads less, RowsProcessor.several and its exemption of Fx out, two negative programs and
     RunTest.severalHandlers out; reference, AGENTS.md, DESIGN.md. The book at its next pin.
-- [ ] **has-boundary** — `Has` in place of `Boundary`, prototype first: (a) kept in a field — a class of the
+- [x] **has-boundary** — `Has` in place of `Boundary`, prototype first: (a) kept in a field — a class of the
   application whose type parameter is bounded by the intersection, `class Shop<V extends Stock & Clock>`, made of
   a `Has` (as Boundary.Named) — and that it cannot be forged; (b) handlers made anew for each run (the steps kept
   and done again); (c) `future(program, executor)` and `later(program)` as Boundary has. If (a)-(c) hold, Boundary
   goes (its tests moved), and the check's `Boundary.handler` with it.
+  - Done: `Has.Named`/`Has.Fixed`/`Has.as` (a static of `Has<P, Z, A, A>`: handlers that keep the part's type),
+    the steps kept and done again each run (fresh handlers, any program type), `future`, `later`;
+    `Async.blocking(has)`, a step `future`/`later` leave out. `HasNamedTest` (6), negatives `HasNamed*` (4:
+    an effect named and not put, a program that asks more, a handler of another type, V by hand). `Boundary`
+    gone: its test, its six negatives, `Async.waits`, the check of `Boundary.handler`; spring-sample
+    (Boundaries on Has, Puts), ReactiveTest, guide 12, spring.md, async.md, reference, README, AGENTS.md.

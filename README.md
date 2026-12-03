@@ -71,8 +71,8 @@ of annotations no processor claims (JUnit's): under `-Werror`, add `-Xlint:-proc
 Java 21, no dependency, the module `okay.tiny`; it goes into a GraalVM native image as it is. Or copy `Fx.java`
 into your code base: it is one file, made to be read and owned. `Std.java` is a second, with the usual effects;
 `Async.java` a third: asynchrony, for a
-program that waits; `Boundary.java` a fourth: the handlers of an application put once, so that an entry point is
-`shop.run(place(cart))`; `Control.java` a fifth, if you want it: a shift that changes the type of its delimiter's
+program that waits; `Has.java` a fourth: handlers put so that javac alone checks every effect is answered, and
+an application's kept once, so that an entry point is `shop.run(place(cart))`; `Control.java` a fifth, if you want it: a shift that changes the type of its delimiter's
 answer (answer-type modification: printf's holes, typed formatters). Two artifacts more, each depending on this one alone:
 `okay-tiny-direct` ([direct style](docs/direct.md), a plugin of javac) and `okay-tiny-spring` ([in a Spring Boot
 service](docs/spring.md): a transaction around a part of a program, the operations in a log and the metrics;

@@ -161,18 +161,18 @@ X, A, M> h)` returning `(Has<M, ? extends Count, X, B>) Has.put(in, h)` (with `@
 `Has.<B>top().then(p -> count(p, Count.state.local(3))).then(..).run(program)`.
 A forgotten handler, or one put inside what its clauses ask (`<B, R extends Clock>`), is javac's error.
 
-An application with many entry points puts its handlers once (`okay.tiny.Boundary`, guide 12):
+An application with many entry points keeps its handlers once (`Has.Named`, guide 12):
 
 ```java
-final class Shop<V extends Stock & Refusal & Clock> extends Boundary.Named<V> {      // the row, named once
-  Shop(Boundary.Fixed<? extends V> handlers) { super(handlers); }
+final class Shop<V extends Stock & Refusal & Clock> extends Has.Named<V> {           // the effects, named once
+  Shop(Has.Fixed<? extends V> handlers) { super(handlers); }
 }
-Shop<?> shop = Boundary.top().handler(handlers::refusing).handler(handlers::clock).handler(handlers::stock)
-    .as(Shop::new);                                  // a handler: a reference to `<B, R> Handler<F, B, B, R> m()`
+Shop<?> shop = Has.top().then(p -> refusal(p, handlers.refusing())).then(p -> clock(p, handlers.clock()))
+    .then(p -> stock(p, handlers.stock())).then(p -> Has.as(p, Shop::new));   // made anew for each run
 Order order = shop.run(place(cart));                 // javac refuses a forgotten handler, and a program that asks more
 ```
 
-With `.handler(Async.waits)` among them a program that waits is run both ways by the one boundary:
+With `.then(Async::blocking)` among the steps a program that waits is run both ways by the one shop:
 `shop.run(program)` — the thread waits — and `shop.future(program, executor)` — none does;
 `shop.later(program)` is a `Comp<A, Async>` for `Async.start` or `Reactive.mono`.
 

@@ -1,7 +1,8 @@
 package sample;
 
 import okay.tiny.Async;
-import okay.tiny.Boundary;
+import okay.tiny.Fx.Handler;
+import okay.tiny.Has;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import sample.Payments.Accounts;
@@ -11,42 +12,69 @@ import sample.Payments.Who;
 
 /**
  * The handlers of the service, put once — as beans. A use case's method then runs a program in a line,
- * `ledger.run(Payments.pay(from, to, amount))`, and javac checks both ends: here, that every effect a row names
- * has its handler; at the call, that the program asks nothing the row does not name.
+ * `ledger.run(Payments.pay(from, to, amount))`, and javac alone checks both ends: here, that every effect a ledger
+ * names has its handler; at the call, that the program asks nothing the ledger does not name. Each run makes the
+ * handlers anew (Has.Named).
  */
 @Configuration
 public class Boundaries {
   /** What a use case of the ledger may ask. */
-  public static final class Ledger<V extends Accounts & Clock & Refuse> extends Boundary.Named<V> {
-    Ledger(Boundary.Fixed<? extends V> handlers) { super(handlers); }
+  public static final class Ledger<V extends Accounts & Clock & Refuse> extends Has.Named<V> {
+    Ledger(Has.Fixed<? extends V> handlers) { super(handlers); }
   }
 
   /** The same, and it may wait: under `run` the thread waits with it, under `future` none does. */
-  public static final class WaitingLedger<V extends Accounts & Clock & Refuse & Async> extends Boundary.Named<V> {
-    WaitingLedger(Boundary.Fixed<? extends V> handlers) { super(handlers); }
-  }
-
-  @Bean
-  Ledger<?> ledger(Handlers handlers) {
-    return Boundary.top().handler(handlers::refusing).handler(handlers::clock).handler(handlers::accounts)
-        .as(Ledger::new);
-  }
-
-  @Bean
-  WaitingLedger<?> waitingLedger(Handlers handlers) {
-    return Boundary.top().handler(Async.waits).handler(handlers::refusing).handler(handlers::clock)
-        .handler(handlers::accounts).as(WaitingLedger::new);
+  public static final class WaitingLedger<V extends Accounts & Clock & Refuse & Async> extends Has.Named<V> {
+    WaitingLedger(Has.Fixed<? extends V> handlers) { super(handlers); }
   }
 
   /** And it may ask who is signed in. */
   public static final class SignedLedger<V extends Accounts & Clock & Refuse & Async & Who>
-      extends Boundary.Named<V> {
-    SignedLedger(Boundary.Fixed<? extends V> handlers) { super(handlers); }
+      extends Has.Named<V> {
+    SignedLedger(Has.Fixed<? extends V> handlers) { super(handlers); }
+  }
+
+  @Bean
+  Ledger<?> ledger(Handlers handlers) {
+    return Has.top().then(p -> Puts.refuse(p, handlers.refusing())).then(p -> Puts.clock(p, handlers.clock()))
+        .then(p -> Puts.accounts(p, handlers.accounts())).then(p -> Has.as(p, Ledger::new));
+  }
+
+  @Bean
+  WaitingLedger<?> waitingLedger(Handlers handlers) {
+    return Has.top().then(Async::blocking).then(p -> Puts.refuse(p, handlers.refusing()))
+        .then(p -> Puts.clock(p, handlers.clock())).then(p -> Puts.accounts(p, handlers.accounts()))
+        .then(p -> Has.as(p, WaitingLedger::new));
   }
 
   @Bean
   SignedLedger<?> signedLedger(Handlers handlers) {
-    return Boundary.top().handler(Async.waits).handler(SignedPayments::who).handler(handlers::refusing)
-        .handler(handlers::clock).handler(handlers::accounts).as(SignedLedger::new);
+    return Has.top().then(Async::blocking).then(p -> Puts.who(p, SignedPayments.who()))
+        .then(p -> Puts.refuse(p, handlers.refusing())).then(p -> Puts.clock(p, handlers.clock()))
+        .then(p -> Puts.accounts(p, handlers.accounts())).then(p -> Has.as(p, SignedLedger::new));
+  }
+
+  /** One function an effect, apart from it: puts any handler of it among those of a Has. */
+  @SuppressWarnings("unchecked")
+  static final class Puts {
+    static <P, M extends P, X, A, B> Has<M, ? extends Accounts, X, B> accounts(Has<P, M, A, B> in,
+                                                                               Handler<Accounts, X, A, M> h) {
+      return (Has<M, ? extends Accounts, X, B>) Has.put(in, h);
+    }
+
+    static <P, M extends P, X, A, B> Has<M, ? extends Clock, X, B> clock(Has<P, M, A, B> in,
+                                                                         Handler<Clock, X, A, M> h) {
+      return (Has<M, ? extends Clock, X, B>) Has.put(in, h);
+    }
+
+    static <P, M extends P, X, A, B> Has<M, ? extends Refuse, X, B> refuse(Has<P, M, A, B> in,
+                                                                           Handler<Refuse, X, A, M> h) {
+      return (Has<M, ? extends Refuse, X, B>) Has.put(in, h);
+    }
+
+    static <P, M extends P, X, A, B> Has<M, ? extends Who, X, B> who(Has<P, M, A, B> in,
+                                                                     Handler<Who, X, A, M> h) {
+      return (Has<M, ? extends Who, X, B>) Has.put(in, h);
+    }
   }
 }

@@ -17,8 +17,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import okay.tiny.Async;
-import okay.tiny.Boundary;
 import okay.tiny.Fx;
+import okay.tiny.Has;
 import org.junit.jupiter.api.Test;
 import reactor.core.Disposable;
 import reactor.core.publisher.Mono;
@@ -102,8 +102,14 @@ class ReactiveTest {
     return handling(Prices.class, op -> switch (op) { case Prices.Of of -> answer(of, 40); });
   }
 
-  static final class Shop<V extends Prices & Async> extends Boundary.Named<V> {
-    Shop(Boundary.Fixed<? extends V> handlers) { super(handlers); }
+  static final class Shop<V extends Prices & Async> extends Has.Named<V> {
+    Shop(Has.Fixed<? extends V> handlers) { super(handlers); }
+  }
+
+  @SuppressWarnings("unchecked")
+  static <P, M extends P, X, A, B> Has<M, ? extends Prices, X, B> prices(Has<P, M, A, B> in,
+                                                                         Handler<Prices, X, A, M> h) {
+    return (Has<M, ? extends Prices, X, B>) Has.put(in, h);
   }
 
   static <R extends Prices & Async> Comp<Integer, R> discounted(String sku, Mono<Integer> percent) {
@@ -111,8 +117,9 @@ class ReactiveTest {
   }
 
   @Test
-  void aBoundarysProgramIsAMono() {
-    Shop<?> shop = Boundary.top().handler(Async.waits).handler(ReactiveTest::prices).as(Shop::new);
+  void aKeptProgramIsAMono() {
+    Shop<?> shop = Has.top().then(Async::blocking).then(p -> prices(p, ReactiveTest.prices()))
+        .then(p -> Has.as(p, Shop::new));
     Mono<Integer> half = Mono.delay(Duration.ofMillis(20)).map(tick -> 50);
     assertEquals(20, mono(shop.later(discounted("tea", half))).block(Duration.ofSeconds(5)));
     assertEquals(20, shop.run(discounted("tea", half)));                       // and the thread may wait instead

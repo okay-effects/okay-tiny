@@ -177,9 +177,9 @@ handlers. What is bound to a thread — a security context, an MDC — goes with
 it. An executor that refuses is a failure of the wait, not a wait that never ends
 (`theProgramGoesOnOnTheExecutorSaid`).
 
-**With a boundary** ([the guide, 12](guide.md#12-an-entry-point-of-an-application)) the choice between the two
-meanings is the caller's, not the handlers': `Boundary.top().handler(Async.waits).handler(..)` — then
-`boundary.run(program)` waits on the thread and `boundary.future(program, executor)` holds none.
+**With the handlers kept** ([the guide, 12](guide.md#12-an-entry-point-of-an-application)) the choice between the
+two meanings is the caller's, not the handlers': `Has.top().then(Async::blocking).then(..)`, kept as a
+`Has.Named` — then `shop.run(program)` waits on the thread and `shop.future(program, executor)` holds none.
 
 **What is at hand goes with the program.** A framework that keeps a context beside a computation — Reactor's
 `Context`, a trace — gives it to the `done` it starts a program with (`Done.carried(type)`), and a work reads it
