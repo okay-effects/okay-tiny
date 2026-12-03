@@ -34,7 +34,10 @@ import javax.tools.Diagnostic;
  * class, each call with type arguments written is resolved to the method it calls.
  *
  * <p>Only the public API of javac (com.sun.source): no {@code --add-exports}. It claims no annotation, so other
- * processors see them all; a javac that is not javac (no JavacTask) is left alone.
+ * processors see them all. Where annotations are processed at all, javac's {@code -Xlint:processing} warns of those
+ * no processor claimed (JUnit's, say) — whatever the processors are said to be of: under {@code -Werror}, add
+ * {@code -Xlint:-processing}. javac starts no processor after one that claims every annotation ("*", true). A javac
+ * that is not javac (no JavacTask) is left alone.
  */
 @SupportedAnnotationTypes("*")
 public final class RowsProcessor extends AbstractProcessor {

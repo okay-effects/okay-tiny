@@ -65,7 +65,8 @@ dependencies {
 javac checks the rows as long as it infers them. `okay-tiny-check`, an annotation processor, refuses the one way
 to say them by hand that would let an effect go unhandled — a handler put with its type arguments written,
 `top().<R, A>handler(h)` — so that a program whose effects are not all handled does not compile at all
-(DESIGN.md section 4). Direct style brings it with it.
+(DESIGN.md section 4). Direct style brings it with it. With annotation processing on, `-Xlint:processing` warns
+of annotations no processor claims (JUnit's): under `-Werror`, add `-Xlint:-processing`.
 
 Java 21, no dependency, the module `okay.tiny`; it goes into a GraalVM native image as it is. Or copy `Fx.java`
 into your code base: it is one file, made to be read and owned. `Std.java` is a second, with the usual effects;

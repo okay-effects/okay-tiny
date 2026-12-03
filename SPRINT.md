@@ -242,8 +242,13 @@ written so that someone with no context can do it.
     refuse a lie, build without it (okay-tiny-petclinic, annotationProcessorPaths). README and AGENTS.md
     say the `annotationProcessor` line.
 
-- [~] **lint-processing** — no `-Xlint:processing` warning from okay-tiny-check: it supports "*" and claims nothing.
+- [x] **lint-processing** — no `-Xlint:processing` warning from okay-tiny-check: it supports "*" and claims nothing.
   Try a processor of one annotation of its own (none uses it): is `init` called, so the TaskListener is there?
+  - Not doable, on trying (javac 21 and 26): `init` is called either way, but the warning — "No processor claimed
+    any of these annotations: org.junit.jupiter.api.Test" — is javac's wherever annotations are processed at all,
+    whatever a processor is said to be of; only java.lang's are spared. Only claiming every annotation would silence
+    it, and that hides them from other processors. Left "*"; README and the javadoc say `-Xlint:-processing` under
+    `-Werror`. Found too: a processor before it that claims "*" (returns true) keeps javac from starting it.
 - [ ] **run-several** — `run(program, h1, h2, ..)` back, sound with the check: the processor compares the set inside
   the handlers that javac inferred (the type of each `handler(..)` / `run` call) with the meet of what they answer.
 - [ ] **row-errors** — plain words in monadic code: "counted() asks Log, which no handler answers", from the
