@@ -39,9 +39,21 @@ static <A, R> Handler<Refusal, A, Optional<A>, R> trying() {
   });
 }
 
-// the handlers are put once, at the entry point
-Optional<Order> o = run(Fx.<Optional<Order>>top().handler(stock(left)).handler(trying()).handle(place(cart)));
+// one function an effect, apart from it, puts any handler of it (okay-tiny-sugar writes it for an @Effect)
+@SuppressWarnings("unchecked")
+static <P, M extends P, X, A, B> Has<M, ? extends Stock, X, B> putStock(Has<P, M, A, B> in,
+                                                                        Handler<Stock, X, A, M> h) {
+  return (Has<M, ? extends Stock, X, B>) Has.put(in, h);
+}
+// .. and putRefusal, the same
+
+// the handlers are put once, at the entry point: javac alone refuses one forgotten, and a program that asks more
+Optional<Order> o = Has.<Optional<Order>>top().then(p -> putRefusal(p, trying())).then(p -> putStock(p, stock(left)))
+    .run(place(cart));
 ```
+
+Around a part of a program, inside it, handlers are put by `Fx.<R, B>row().handler(h)..handle(part)` (guide 8);
+`okay-tiny-check` keeps the type arguments of `handler(..)` from being written there.
 
 ## Install
 

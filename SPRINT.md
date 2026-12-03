@@ -337,6 +337,8 @@ written so that someone with no context can do it.
     by the capture of what is put; `Has.as` of a class whose bound names an effect not put, or of handlers that
     change the part's type; `run` of a Has or a Has.Named of a program that asks more. The run of Fx alone for
     `handled` (it had spoken of a Has's run too). `check/src/test/plain/Has*` (4).
-- [ ] **readme-has** — README and AGENTS.md: `Has` the way shown first; `top().handler(..)` where it is still the way
+- [x] **readme-has** — README and AGENTS.md: `Has` the way shown first; `top().handler(..)` where it is still the way
   (a handler around a part of a program).
+  - Done: the first example of both ends with `putStock`/`putRefusal` and `Has.<..>top().then(..).run(..)`;
+    `ReadmeTest.theExampleByHas`; `Fx.row()` named where it is still the way.
 - [ ] **named-cost** — JMH: a run of `Has.Named` (the steps done again) against the chain put by hand.

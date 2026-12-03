@@ -50,9 +50,17 @@ static <A, R> Handler<Refusal, A, Optional<A>, R> trying() {
   });
 }
 
-// 5. the handlers are put once, at the entry point; run takes only a program with nothing left to ask
-//    (one handler: run(program, handler), what it gives inferred; several, checked by javac alone: Has)
-Optional<Order> o = run(Fx.<Optional<Order>>top().handler(stock(left)).handler(trying()).handle(place(cart)));
+// 5. one function an effect, apart from it, puts any handler of it — okay-tiny-sugar writes it for an @Effect
+@SuppressWarnings("unchecked")
+static <P, M extends P, X, A, B> Has<M, ? extends Stock, X, B> putStock(Has<P, M, A, B> in,
+                                                                        Handler<Stock, X, A, M> h) {
+  return (Has<M, ? extends Stock, X, B>) Has.put(in, h);
+}
+
+// 6. the handlers are put once, at the entry point, by Has: javac alone refuses one forgotten, or a program that
+//    asks more (around a part inside a program: Fx.<R, B>row().handler(h)..handle(part))
+Optional<Order> o = Has.<Optional<Order>>top().then(p -> putRefusal(p, trying())).then(p -> putStock(p, stock(left)))
+    .run(place(cart));
 ```
 
 | It needs | Write |
