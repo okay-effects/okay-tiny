@@ -51,8 +51,8 @@ publishing {
             from(components["java"])
             pom {
                 name = "okay-tiny"
-                description = "Algebraic effects for Java 21 in one file: a free monad, handlers as folds, " +
-                    "the row of effects in the type. No dependency."
+                description = "Algebraic effects for Java 21: a free monad, handlers as folds, the row of effects in the " +
+                    "type, every effect answered checked by javac alone. No dependency."
                 url = "https://github.com/okay-effects/okay-tiny"
                 licenses {
                     license {
