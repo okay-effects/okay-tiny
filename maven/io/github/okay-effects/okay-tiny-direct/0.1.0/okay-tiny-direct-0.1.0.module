@@ -36,11 +36,11 @@
         {
           "name": "okay-tiny-direct-0.1.0.jar",
           "url": "okay-tiny-direct-0.1.0.jar",
-          "size": 115401,
-          "sha512": "5117a148271f90c018b599bb40b493c92de74f6b536b34ec4399f330b9b18041976db8b60a18247afe49277b746d1afa42a9f3056b02206291d88705acb9dfe7",
-          "sha256": "555ff28c5eeb4d9af95352ec3e48874b46d4c1326ea71771a376300b9ea9386a",
-          "sha1": "6c206eb9a58d465c65896e8c20428d7520ed7bb3",
-          "md5": "cbc1567cc19fab378d1adab4a4fc436d"
+          "size": 116765,
+          "sha512": "ebf840ef732ec125814f649314b8603dbed3efd0ef7b6481adc1b6043372f8cde9e000640648304ff67fef8cee9e0c338084cc21bb87ce8aff91efc34c1dbcc9",
+          "sha256": "9c77db8f8977361ac21eef4276785fbb3392a544dcaaee325a4c92e4c88a45d2",
+          "sha1": "0d95d600946a63f8f7b47511b5d0a9e4c8674885",
+          "md5": "e4637c0820f2a5320ac6936a589432c1"
         }
       ]
     },
@@ -66,11 +66,11 @@
         {
           "name": "okay-tiny-direct-0.1.0.jar",
           "url": "okay-tiny-direct-0.1.0.jar",
-          "size": 115401,
-          "sha512": "5117a148271f90c018b599bb40b493c92de74f6b536b34ec4399f330b9b18041976db8b60a18247afe49277b746d1afa42a9f3056b02206291d88705acb9dfe7",
-          "sha256": "555ff28c5eeb4d9af95352ec3e48874b46d4c1326ea71771a376300b9ea9386a",
-          "sha1": "6c206eb9a58d465c65896e8c20428d7520ed7bb3",
-          "md5": "cbc1567cc19fab378d1adab4a4fc436d"
+          "size": 116765,
+          "sha512": "ebf840ef732ec125814f649314b8603dbed3efd0ef7b6481adc1b6043372f8cde9e000640648304ff67fef8cee9e0c338084cc21bb87ce8aff91efc34c1dbcc9",
+          "sha256": "9c77db8f8977361ac21eef4276785fbb3392a544dcaaee325a4c92e4c88a45d2",
+          "sha1": "0d95d600946a63f8f7b47511b5d0a9e4c8674885",
+          "md5": "e4637c0820f2a5320ac6936a589432c1"
         }
       ]
     },
@@ -86,11 +86,11 @@
         {
           "name": "okay-tiny-direct-0.1.0-sources.jar",
           "url": "okay-tiny-direct-0.1.0-sources.jar",
-          "size": 39510,
-          "sha512": "a76b128663ed9f6c90fe046c2f746cb1a1913e81c07b2a01c4bc84a1aba4f3f1021d23366e36d1de2cb95b268d92139a53105428cb343f1da7f5458b951d0d20",
-          "sha256": "2932b425ad1456d2356e47fc1a968e3b76db8d96424010916d33378be1d9dafa",
-          "sha1": "ac00f9e8f08b2cb4d9a600b20bdcce79d8918031",
-          "md5": "6df2ab3f8bffba52c59260e2f1d6f122"
+          "size": 40618,
+          "sha512": "811634172d2582331d20c125f44b8c75f53d4afd2d83804ed8debd49ea051925da1219f3f45ecc20fed63475aa4e4ea9842f3a596b5c1a0f49a638b60aa0fd2c",
+          "sha256": "b56de47fca22b16112d5f8c7780e5198e5cbb4c86f1733f3a123a2eb39c493d0",
+          "sha1": "3ae01ffbd6de84a93b7e8f9971ba1fd06b869fcc",
+          "md5": "eb92a05fa1a7d33f5871a2337c8a8a24"
         }
       ]
     },
@@ -106,11 +106,11 @@
         {
           "name": "okay-tiny-direct-0.1.0-javadoc.jar",
           "url": "okay-tiny-direct-0.1.0-javadoc.jar",
-          "size": 107609,
-          "sha512": "c2adf5e66e476c94eda08e2f080b48c85246626dee7a5f9d31c497135832d9abacdccd18b66f7430a37f4ff6d63757145dbe57b52c3aa50b6ba99a0830e8d9ee",
-          "sha256": "8c7521172ec1cdd1d5f835f11fe11fecac1c3eb2e3e4ba9946be1cb527b51011",
-          "sha1": "18b6d8d03c150b914465b153a7f05811897244cf",
-          "md5": "3ec1e57339571332864b1085309b193a"
+          "size": 107814,
+          "sha512": "cd8da8bdce1099a7b94c6a1c5f6ebaa27a1afc01838e3ab752e6dde84b5fb1b2ef8d7c4e4d9a38fda2fb644b310b3295bb43a166c73c451521f02320acb4ef8c",
+          "sha256": "59f49e08af283f5522368a447f414d0d153fef81228c03b3c1315593ce1c2306",
+          "sha1": "53d7183a44a58aee685bfc48e71e202efed47def",
+          "md5": "1f95357e1da08099badff5a9efcfec66"
         }
       ]
     }
