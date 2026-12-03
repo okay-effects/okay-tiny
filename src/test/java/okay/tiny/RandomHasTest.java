@@ -138,8 +138,8 @@ class RandomHasTest {
   static Set<Long> errors(String source) throws Exception {
     var compiler = ToolProvider.getSystemJavaCompiler();
     var seen = new DiagnosticCollector<JavaFileObject>();
-    URI at = URI.create("string:///fuzz/Cases.java");
-    JavaFileObject file = new SimpleJavaFileObject(at, JavaFileObject.Kind.SOURCE) {
+    URI cases = URI.create("string:///fuzz/Cases.java");
+    JavaFileObject file = new SimpleJavaFileObject(cases, JavaFileObject.Kind.SOURCE) {
       @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return source; }
     };
     Path out = Files.createTempDirectory("random-has");
