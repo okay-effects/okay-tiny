@@ -267,6 +267,7 @@ written so that someone with no context can do it.
   - Done: `ControlBench` (src/jmh): a bind 16.6 ns against 8.2 of Comp, a turn 16.7 against 8.1, printf 85.
     Both defers are needed (a left-nested chain, a loop: each grows the stack without its own). Tried Control
     on a prompt of Std: binds 11.7, but printf 189 (a shift through the handler) — left (DESIGN.md 4 and 5).
-- [ ] **fuzz-jdk26** — the nightly fuzz on JDK 26's javac too.
+- [x] **fuzz-jdk26** — the nightly fuzz on JDK 26's javac too.
+  - Done: `fuzz.yml` a matrix of javac 21 and 26 (fail-fast off); seed 7 on 26 passes here.
 - [ ] **loops-shared** — the loops of Comp and of Control in the plugin, one way of writing them.
 - [ ] **prompt-test** — ControlTest (of Prompt) named PromptTest.
