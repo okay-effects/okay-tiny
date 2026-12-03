@@ -320,8 +320,10 @@ written so that someone with no context can do it.
     gone: its test, its six negatives, `Async.waits`, the check of `Boundary.handler`; spring-sample
     (Boundaries on Has, Puts), ReactiveTest, guide 12, spring.md, async.md, reference, README, AGENTS.md.
 
-- [~] **lib-puts** — the library's own effects put by Has with no function to write: `Std.choice(p, all())`,
+- [x] **lib-puts** — the library's own effects put by Has with no function to write: `Std.choice(p, all())`,
   `Monads.maybe(p, maybe())`, `Async.put(p, handler)` — their effects concrete in the library's signatures.
+  - Done: the three functions; `HasTest.theLibrarysEffectsComeWithTheirFunction` (Maybe outside the choice and
+    inside it, two meanings); reference, AGENTS.md.
 - [ ] **has-fuzz** — random sets of effects, handlers in random order, handlers whose clauses ask another effect:
   javac's verdict against what the sets say (a program runs iff each of its effects is put, and each handler's
   asked effects are put around it).

@@ -223,6 +223,16 @@ public sealed interface Async {
     return Has.<P, M, A, B>waiting(in, Async.<A, M>blocking());
   }
 
+  /**
+   * Any handler of Async put among those of a Has — {@code Async.put(p, goingOn(executor))} — so that javac knows it
+   * is answered. (The one that waits on the thread is {@code Async::blocking}, a step future and later leave out.)
+   */
+  @SuppressWarnings("unchecked")
+  static <P, M extends P, X, A, B> Has<M, ? extends Async, X, B> put(Has<P, M, A, B> in,
+                                                                     Handler<Async, X, A, M> handler) {
+    return (Has<M, ? extends Async, X, B>) Has.put(in, handler);
+  }
+
   public static <B, R> Handler<Async, B, B, R> blocking() {
     return handling(Async.class, op -> switch (op) {
       case Async.Await<?> await -> waited(await);

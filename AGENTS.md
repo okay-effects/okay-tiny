@@ -157,7 +157,8 @@ service's.
 Handlers checked by javac alone, with no tool: `Has` (guide 4). For each effect one function, apart from it, puts
 any handler of it: `<P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in, Handler<Count,
 X, A, M> h)` returning `(Has<M, ? extends Count, X, B>) Has.put(in, h)` (with `@SuppressWarnings("unchecked")`; or
-`okay-tiny-sugar` writes it, `CountOps.put`, for an effect marked `@Effect`, one said of a template too); put by
+`okay-tiny-sugar` writes it, `CountOps.put`, for an effect marked `@Effect`, one said of a template too; the library's
+own have theirs: `Std.choice(p, all())`, `Monads.maybe(p, maybe())`, `Async.put(p, h)`, `Async::blocking`); put by
 `Has.<B>top().then(p -> count(p, Count.state.local(3))).then(..).run(program)`.
 A forgotten handler, or one put inside what its clauses ask (`<B, R extends Clock>`), is javac's error.
 

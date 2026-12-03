@@ -141,4 +141,24 @@ class HasTest {
     return Has.<Integer>top().then(p -> Puts.count(p, Count.state.local(3)))
         .<Has<Object, R, Integer, Integer>>then(p -> null).run(counted());
   }
+
+  /** The library's own effects come with their function: Std.choice, Monads.maybe, Async.put. */
+  static <R extends Std.Choice & Monads.Maybe & Count> Comp<String, R> picked() {
+    return Std.<Integer, R>choose(List.of(1, 2, 3)).flatMap(n -> Monads.<Integer, R>from(
+        n == 2 ? java.util.Optional.<Integer>empty() : java.util.Optional.of(n)).flatMap(m ->
+        Count.state.<R>get().map(c -> m + ":" + c)));
+  }
+
+  @Test
+  void theLibrarysEffectsComeWithTheirFunction() {
+    java.util.Optional<List<String>> all = Has.<java.util.Optional<List<String>>>top()
+        .then(p -> Monads.maybe(p, Monads.maybe())).then(p -> Std.choice(p, Std.all()))
+        .then(p -> Puts.count(p, Count.state.local(7))).run(picked());
+    assertEquals(java.util.Optional.empty(), all);                // 2 is empty, and Maybe is outside the choice
+    List<java.util.Optional<String>> each = Has.<List<java.util.Optional<String>>>top()
+        .then(p -> Std.choice(p, Std.all())).then(p -> Monads.maybe(p, Monads.maybe()))
+        .then(p -> Puts.count(p, Count.state.local(7))).run(picked());
+    assertEquals(List.of(java.util.Optional.of("1:7"), java.util.Optional.empty(), java.util.Optional.of("3:7")),
+        each);
+  }
 }
