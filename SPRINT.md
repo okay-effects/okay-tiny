@@ -220,3 +220,17 @@ written so that someone with no context can do it.
   - Done (effects-book, 3j and 5.2a at `3d3d335`): 535 lines, Control in 3j.10 (an indexed continuation over
     the programs, direct style with loops that keep the answer type), in 3j.11 the set inside the handlers exact
     only where javac infers it and the plugin's check of type arguments written; 197 + 90 + 32 tests.
+
+- [~] **check-processor** — the check of type arguments written to `handler(..)` as an annotation processor on the
+  public API, so that a program with an unhandled effect cannot be run whether or not direct style is used.
+  - Why: the user chose rows as intersections + a check at compile time (2026-12-03); the javac plugin needs
+    --add-exports and direct style, a processor needs one `annotationProcessor` line.
+  - How: module `check/`, artifact `okay-tiny-check`, `okay.tiny.check.RowsProcessor`: `@SupportedAnnotationTypes
+    ("*")`, claims nothing (returns false); in `init` a TaskListener on `JavacTask.instance(env)`; on ANALYZE,
+    scans the class's tree (`Trees.getPath(type)`), resolves each call with type arguments (`Trees.getElement`) and
+    refuses `okay.tiny.Fx.Handlers.handler` and `okay.tiny.Boundary.handler`. Direct depends on it (the Gradle
+    plugin and Maven paths bring it); `Rows.java` taken out of the javac plugin; `Fx.run(part, handler)` writes no
+    type arguments, so a copied Fx.java passes it.
+  - Gotcha: a processor of "*" that claims nothing makes `-Xlint:processing` warn of unclaimed annotations.
+  - Done when: tests in check/ (refused with written arguments; inferred compiles; Boundary; a file with no
+    annotation), the negative program moved there, PetClinic (Gradle and Maven) builds.
