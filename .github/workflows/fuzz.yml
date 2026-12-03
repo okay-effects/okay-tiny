@@ -1,8 +1,9 @@
 name: fuzz
 # The random programs of direct style on a seed of their own each night: those of a push are always the same ones.
 # Each on javac 21 and on javac 26: the plugin works on javac's own trees, which change from one release to another.
+# And the random cases of Has: what javac refuses of handlers put, against what the sets say.
 # A failure names its seed; ./gradlew :direct:test --tests '*Random*' -PfuzzSeed=<it> [-PjavacJdk=26] makes them
-# again, and shrinks.
+# again, and shrinks; ./gradlew :test --tests '*RandomHasTest*' -PfuzzSeed=<it> the cases of Has.
 on:
   schedule:
     - cron: "17 2 * * *"
@@ -26,3 +27,4 @@ jobs:
       # the dependencies cached: two jobs at once each fetching them all have met "429 Too Many Requests"
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew :direct:test --tests '*Random*' -PfuzzSeed=${{ github.run_number }} -PjavacJdk=${{ matrix.javac }}
+      - run: ./gradlew :test --tests '*RandomHasTest*' -PfuzzSeed=${{ github.run_number }}

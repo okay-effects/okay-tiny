@@ -39,6 +39,8 @@ tasks.test {
     jvmArgs("-Xss256k", "-Xmx64m")       // the machine is a loop: a long program takes neither stack nor heap
     inputs.dir("src/test/negative")
     systemProperty("negative", file("src/test/negative").path)
+    // RandomHasTest: -PfuzzSeed=n for other cases than the fixed ones
+    (findProperty("fuzzSeed") as String?)?.let { systemProperty("fuzz.seed", it) }
 }
 
 // THE RELEASE (RELEASING.md): `./gradlew publishAllPublicationsToPagesRepository` writes the library, its sources and

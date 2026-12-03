@@ -324,9 +324,13 @@ written so that someone with no context can do it.
   `Monads.maybe(p, maybe())`, `Async.put(p, handler)` — their effects concrete in the library's signatures.
   - Done: the three functions; `HasTest.theLibrarysEffectsComeWithTheirFunction` (Maybe outside the choice and
     inside it, two meanings); reference, AGENTS.md.
-- [ ] **has-fuzz** — random sets of effects, handlers in random order, handlers whose clauses ask another effect:
+- [x] **has-fuzz** — random sets of effects, handlers in random order, handlers whose clauses ask another effect:
   javac's verdict against what the sets say (a program runs iff each of its effects is put, and each handler's
   asked effects are put around it).
+  - Done: `RandomHasTest`, 300 cases a seed (at the top and kept by `Has.Named`), one file compiled once, each
+    case judged by the errors at its lines. Seeds 0-10 agree with the sets; with the rule of a handler's asked
+    effects taken out of the sets, 30 cases disagree (the test can fail). javac says some errors again with no
+    place: not counted. `-PfuzzSeed` reaches the core's tests now; in the nightly fuzz.
 - [ ] **has-words** — the check says plainly why a `Has` step or `Has.as` is refused: "mailer asks Clock, which is
   not put around it"; "Orders names Clock, and no handler of it is put".
 - [ ] **readme-has** — README and AGENTS.md: `Has` the way shown first; `top().handler(..)` where it is still the way
