@@ -3,8 +3,8 @@
 Releases are a Maven repository on GitHub Pages: the `gh-pages` branch, its `maven/` directory, served at
 https://okay-effects.github.io/okay-tiny/maven. No account and no token is needed to use it, only a repository.
 Five artifacts, each with its sources and its javadoc: `io.github.okay-effects:okay-tiny`, which has no
-dependency; `okay-tiny-check` (the annotation processor that refuses a handler put with its type arguments
-written), which has none either; `okay-tiny-direct` (the plugin of javac for direct style, and the check with it),
+dependency; `okay-tiny-check` (the annotation processor that says plainly which effect is left where javac refuses),
+which has none either; `okay-tiny-direct` (the plugin of javac for direct style, and the check with it),
 `okay-tiny-spring` (a transaction around a part of a program, observers; Spring is the application's) and
 `okay-tiny-sugar` (an annotation processor, optional sugar), which depend on the library alone. And the Gradle plugin of direct style, `io.github.okay-effects.direct`: its
 artifact `okay-tiny-gradle-plugin` and its marker `io.github.okay-effects.direct.gradle.plugin`, which Gradle finds
