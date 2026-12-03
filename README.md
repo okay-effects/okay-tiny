@@ -62,8 +62,9 @@ Java 21, no dependency, the module `okay.tiny`; it goes into a GraalVM native im
 into your code base: it is one file, made to be read and owned. `Std.java` is a second, with the usual effects;
 `Async.java` a third: asynchrony, for a
 program that waits; `Boundary.java` a fourth: the handlers of an application put once, so that an entry point is
-`shop.run(place(cart))`. Two artifacts more, each depending on this one alone: `okay-tiny-direct`
-([direct style](docs/direct.md), a plugin of javac) and `okay-tiny-spring` ([in a Spring Boot
+`shop.run(place(cart))`; `Control.java` a fifth, if you want it: a shift that changes the type of its delimiter's
+answer (answer-type modification: printf's holes, typed formatters). Two artifacts more, each depending on this one alone:
+`okay-tiny-direct` ([direct style](docs/direct.md), a plugin of javac) and `okay-tiny-spring` ([in a Spring Boot
 service](docs/spring.md): a transaction around a part of a program, the operations in a log and the metrics;
 Spring's own PetClinic on okay-tiny, its tests unchanged:
 [okay-tiny-petclinic](https://github.com/okay-effects/okay-tiny-petclinic)).

@@ -79,7 +79,10 @@ exception)`, `.to(sink)` (each item to a `Consumer`: a log, a list) — then the
 And `Choice`, used as it is (`choose(options)`; `all()`). Delimited control, a template of a delimiter:
 `interface Ctl { Prompt<Integer, Ctl> p = Prompt.of(Ctl.class); }`, then `reset(Ctl.p, part)` and
 `Ctl.p.shift(k -> ..)`, `dollar(Ctl.p, value -> program, part)` and `Ctl.p.shift0(k -> ..)` (`k.apply(x)` the
-rest up to the delimiter, under it anew; `shift0`'s body runs outside it). Every monad, by `okay.tiny.Monads`:
+rest up to the delimiter, under it anew; `shift0`'s body runs outside it). Where a shift is to change the type of
+the answer (printf's holes, the answer made a function), `okay.tiny.Control<A, I, O, R>`, an addition beside the
+kernel: `Control.shift(k -> program)` (`k: A -> Comp<I, R>`, the body a `Comp<O, R>`), `pure`, `lift(program)`,
+`flatMap`, `map`, and `Control.reset(part)`, a `Comp<O, R>` handled as any other. Every monad, by `okay.tiny.Monads`:
 `from(optional)` (the effect `Maybe`, handler `maybe()`), `from(list)` / `from(stream)` (a `Choice`), `from(stage)`
 (an `Async` wait), anywhere in the stack; any monad as the base, `reflect(monad, m)` and `reify(monad, program)`
 (`Monad.of(pure, bind)`; `OPTIONAL`, `LIST`, `STREAM`, `FUTURE`). In direct style `$(optional)` etc. ask these, and a
