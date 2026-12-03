@@ -249,8 +249,13 @@ written so that someone with no context can do it.
     whatever a processor is said to be of; only java.lang's are spared. Only claiming every annotation would silence
     it, and that hides them from other processors. Left "*"; README and the javadoc say `-Xlint:-processing` under
     `-Werror`. Found too: a processor before it that claims "*" (returns true) keeps javac from starting it.
-- [ ] **run-several** — `run(program, h1, h2, ..)` back, sound with the check: the processor compares the set inside
+- [x] **run-several** — `run(program, h1, h2, ..)` back, sound with the check: the processor compares the set inside
   the handlers that javac inferred (the type of each `handler(..)` / `run` call) with the meet of what they answer.
+  - Done: `Fx.run` of 2-4 handlers; `RowsProcessor.several`: from the arguments' types after inference, the
+    program's row and each handler's clause row (its 4th argument) must be answered by handlers (around it).
+    The two negative programs compile without the check, and are refused with it; `RunTest.severalHandlers`.
+    Calls inside `okay.tiny.Fx` itself are not checked for written types (its runs write them; each run is
+    checked where it is called).
 - [ ] **row-errors** — plain words in monadic code: "counted() asks Log, which no handler answers", from the
   processor, before javac's `inference variable R has incompatible bounds` (if it sees erroneous calls).
 - [ ] **control-cost** — JMH of Control (a chain, a loop, printf), and defer only where a chain can be long.

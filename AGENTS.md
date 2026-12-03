@@ -51,7 +51,7 @@ static <A, R> Handler<Refusal, A, Optional<A>, R> trying() {
 }
 
 // 5. the handlers are put once, at the entry point; run takes only a program with nothing left to ask
-//    (one handler: run(program, handler), what it gives inferred)
+//    (run(program, h1, h2, ..), the outermost first: what they give inferred — with okay-tiny-check)
 Optional<Order> o = run(Fx.<Optional<Order>>top().handler(stock(left)).handler(trying()).handle(place(cart)));
 ```
 
@@ -89,7 +89,8 @@ kernel: `Control.hole(x -> shown)` (the answer becomes a `Control.Hole<X, I, R>`
 `Control.shift(k -> program)` (`k: A -> Comp<I, R>`, the body a `Comp<O, R>`), `pure`, `lift(program)`, `bind`,
 `flatMap`, `map`, and `Control.reset(part)`, a `Comp<O, R>` handled as any other (`run(..)` where it asks nothing);
 a `@Direct` method may give a `Control`: its `$` the holes, a `$` of a program of its row lifted, its answer types
-checked by javac — loops with `$` keep the answer type over a turn (no `$` in a `try` or `switch` there). Every monad, by `okay.tiny.Monads`:
+checked by javac — loops with `$` keep the answer type over a turn (no `$` in a `try` or `switch` there).
+Every monad, by `okay.tiny.Monads`:
 `from(optional)` (the effect `Maybe`, handler `maybe()`), `from(list)` / `from(stream)` (a `Choice`), `from(stage)`
 (an `Async` wait), anywhere in the stack; any monad as the base, `reflect(monad, m)` and `reify(monad, program)`
 (`Monad.of(pure, bind)`; `OPTIONAL`, `LIST`, `STREAM`, `FUTURE`). In direct style `$(optional)` etc. ask these, and a

@@ -10,8 +10,10 @@ import com.sun.source.util.TaskListener;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.Trees;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.ProcessingEnvironment;
@@ -21,6 +23,12 @@ import javax.lang.model.SourceVersion;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.IntersectionType;
+import javax.lang.model.type.TypeKind;
+import javax.lang.model.type.TypeMirror;
+import javax.lang.model.type.TypeVariable;
+import javax.lang.model.util.Types;
 import javax.tools.Diagnostic;
 
 /**
@@ -59,18 +67,24 @@ public final class RowsProcessor extends AbstractProcessor {
       return;
     }
     Trees trees = Trees.instance(env);
+    Types types = env.getTypeUtils();
     Set<Tree> seen = Collections.newSetFromMap(new IdentityHashMap<>());
     task.addTaskListener(new TaskListener() {
       @Override public void finished(TaskEvent event) {
         if (event.getKind() != TaskEvent.Kind.ANALYZE || event.getTypeElement() == null) return;
         TreePath type = trees.getPath(event.getTypeElement());
         if (type == null || !seen.add(type.getLeaf())) return;
-        check(trees, type, event.getCompilationUnit(), seen);
+        check(trees, types, type, event.getCompilationUnit(), seen);
       }
     });
   }
 
-  private static void check(Trees trees, TreePath type, CompilationUnitTree unit, Set<Tree> seen) {
+  private static void check(Trees trees, Types types, TreePath type, CompilationUnitTree unit, Set<Tree> seen) {
+    // the library's own: its run of several handlers writes their arguments, and each such run is checked below
+    if (trees.getElement(type) instanceof TypeElement of
+        && of.getQualifiedName().contentEquals("okay.tiny.Fx")) {
+      return;
+    }
     new TreePathScanner<Void, Void>() {
       @Override public Void visitClass(ClassTree inner, Void none) {
         seen.add(inner);                            // a class inside: checked with this one, not again
@@ -87,7 +101,73 @@ public final class RowsProcessor extends AbstractProcessor {
             trees.printMessage(Diagnostic.Kind.ERROR, SAID, call.getMethodSelect(), unit);
           }
         }
+        if (call.getArguments().size() >= 3) several(call);
         return super.visitMethodInvocation(call, none);
+      }
+
+      /**
+       * Fx.run(part, h1, h2, ..), h1 the outermost: javac inferred the set inside the handlers with the program, so
+       * here, as the chain of handler(..) would: the program asks no effect that none of them answers, and the
+       * clauses of each ask none that none of those around it answers.
+       */
+      private void several(MethodInvocationTree call) {
+        Element method = trees.getElement(getCurrentPath());
+        if (method == null || !method.getSimpleName().contentEquals("run")
+            || !(method.getEnclosingElement() instanceof TypeElement of)
+            || !of.getQualifiedName().contentEquals("okay.tiny.Fx")) {
+          return;
+        }
+        List<TypeMirror> answered = new ArrayList<>();
+        for (int i = 1; i < call.getArguments().size(); i++) {
+          TypeMirror handler = type(call.getArguments().get(i));
+          if (!(handler instanceof DeclaredType given) || given.getTypeArguments().size() != 4) return;
+          // what its clauses ask: of those around it
+          for (TypeMirror asked : effects(given.getTypeArguments().get(3))) {
+            if (!answers(answered, asked)) {
+              said(call.getArguments().get(i), "the clauses of this handler ask " + asked
+                  + ", which no handler around it answers");
+            }
+          }
+          answered.add(given.getTypeArguments().get(0));
+        }
+        TypeMirror part = type(call.getArguments().get(0));
+        if (!(part instanceof DeclaredType program) || program.getTypeArguments().size() != 2) return;
+        for (TypeMirror asked : effects(program.getTypeArguments().get(1))) {
+          if (!answers(answered, asked)) {
+            said(call.getArguments().get(0), "this program asks " + asked + ", which none of the handlers answers");
+          }
+        }
+      }
+
+      private TypeMirror type(Tree argument) {
+        return trees.getTypeMirror(new TreePath(getCurrentPath(), argument));
+      }
+
+      /** The effects a row says: its bounds, each; none of Object. */
+      private List<TypeMirror> effects(TypeMirror row) {
+        List<TypeMirror> out = new ArrayList<>();
+        if (row == null || row.getKind() == TypeKind.WILDCARD || row.getKind() == TypeKind.ERROR) return out;
+        if (row instanceof TypeVariable variable) return effects(variable.getUpperBound());
+        if (row instanceof IntersectionType both) {
+          for (TypeMirror one : both.getBounds()) out.addAll(effects(one));
+          return out;
+        }
+        if (row instanceof DeclaredType declared
+            && !((TypeElement) declared.asElement()).getQualifiedName().contentEquals("java.lang.Object")) {
+          out.add(row);
+        }
+        return out;
+      }
+
+      private boolean answers(List<TypeMirror> answered, TypeMirror asked) {
+        for (TypeMirror effect : answered) {
+          if (types.isSubtype(types.erasure(effect), types.erasure(asked))) return true;
+        }
+        return false;
+      }
+
+      private void said(Tree at, String what) {
+        trees.printMessage(Diagnostic.Kind.ERROR, "okay-tiny: " + what, at, unit);
       }
     }.scan(type, null);
   }

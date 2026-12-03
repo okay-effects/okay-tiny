@@ -61,7 +61,8 @@ class RowsProcessorTest {
     Path programs = Path.of(System.getProperty("negative"));
     Path dir = Files.createTempDirectory("inferred");
     try (Stream<Path> files = Files.list(programs)) {
-      return files.filter(f -> f.toString().endsWith(".java")).sorted().toList().stream()
+      return files.filter(f -> f.toString().endsWith(".java")).filter(RowsProcessorTest::writesTypes).sorted()
+          .toList().stream()
           .map(f -> DynamicTest.dynamicTest(f.getFileName().toString(), () -> {
             String source = Files.readString(f).replace(".<R, Integer>handler(", ".handler(")
                 .replace(".<R>handler(", ".handler(");
@@ -79,6 +80,14 @@ class RowsProcessorTest {
     try (Stream<Path> files = Files.list(Path.of(System.getProperty("library")))) {
       Said said = javac(files.filter(f -> f.toString().endsWith(".java")).toArray(Path[]::new));
       assertTrue(said.compiled(), said.words());
+    }
+  }
+
+  static boolean writesTypes(Path file) {
+    try {
+      return Files.readString(file).contains(">handler(");
+    } catch (IOException unread) {
+      throw new java.io.UncheckedIOException(unread);
     }
   }
 
@@ -109,6 +118,8 @@ class RowsProcessorTest {
           }
 
           static Integer one() { return run(Count.state.<Count>get(), Count.state.local(3)); }
+
+          static Integer several() { return run(counted(), Log.emit.to(System.out::println), Count.state.local(3)); }
         }
         """);
     Said said = javac(file);

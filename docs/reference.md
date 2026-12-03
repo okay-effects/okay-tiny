@@ -62,7 +62,8 @@ the row `R`, so it may `perform` what stays outside its part.
 | | |
 |---|---|
 | `run(program)` | runs a program with nothing left to ask, and gives its value |
-| `run(program, handler)` | runs it with its one handler, what that gives inferred: `run(counted(), Count.state.from(0))` is a `Final<Integer, ..>` with no `top()`. Several are put with `top()` (DESIGN.md section 4) |
+| `run(program, handler)` | runs it with its one handler, what that gives inferred: `run(counted(), Count.state.from(0))` is a `Final<Integer, ..>` with no `top()` |
+| `run(program, h1, h2, ..)` | two to four handlers, the outermost first, what each gives inferred: `run(p, Log.emit.told(), Count.state.from(3))` is a `Told<String, Final<Integer, ..>>`. Sound with `okay-tiny-check` only: javac infers the set inside them with the program, and the check refuses a program, or a handler's clauses, that ask what none of the handlers around answers (DESIGN.md section 4) |
 | `Boundary.top().handler(h::accounts).handler(..)` | the handlers of an application put once, each as what makes it for every type of result (`Boundary.Maker`: a method reference); `.run(program)`, `.run(program, see)`; with `.handler(Async.waits)` also `.future(program)`, `.future(program, executor)`, `.future(program, executor, see)` — no thread waits; `.later(program)`: a `Comp<A, Async>`, the handlers around it and waiting left to say; `.as(Shop::new)` names the row — `class Shop<V extends A & B> extends Boundary.Named<V>`, held as `Shop<?>` — and `shop.run(program)` is an entry point |
 | `run(program, see)` | the same; `see` is given every operation asked before it is answered, and stops the program by throwing |
 
