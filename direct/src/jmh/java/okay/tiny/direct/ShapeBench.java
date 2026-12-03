@@ -3,6 +3,7 @@ package okay.tiny.direct;
 import static okay.tiny.Fx.*;
 
 import java.util.concurrent.TimeUnit;
+import okay.tiny.Has;
 import okay.tiny.Fx;
 import okay.tiny.Fx.Comp;
 import okay.tiny.direct.DirectBench.Price;
@@ -115,16 +116,16 @@ public class ShapeBench {
   }
 
   @Benchmark public Object staticOnes() {
-    return run(Fx.<Long>top().handler(DirectBench.prices()).handle(staticMethods()));
+    return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices())).handle(staticMethods()));
   }
 
-  @Benchmark public Object asWritten() { return run(Fx.<Long>top().handler(DirectBench.prices()).handle(written())); }
+  @Benchmark public Object asWritten() { return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices())).handle(written())); }
 
-  @Benchmark public Object noNext() { return run(Fx.<Long>top().handler(DirectBench.prices()).handle(withoutNext())); }
+  @Benchmark public Object noNext() { return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices())).handle(withoutNext())); }
 
-  @Benchmark public Object noBindIn() { return run(Fx.<Long>top().handler(DirectBench.prices()).handle(withoutBindIn())); }
+  @Benchmark public Object noBindIn() { return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices())).handle(withoutBindIn())); }
 
   @Benchmark public Object byHand() {
-    return run(Fx.<Long>top().handler(DirectBench.prices()).handle(DirectBench.loopByHand(0, 0)));
+    return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices())).handle(DirectBench.loopByHand(0, 0)));
   }
 }

@@ -213,8 +213,6 @@ public sealed interface Async {
     }
   }
 
-  /** One meaning: the thread that runs the program waits. A handler like any other, anywhere among the others.
-   * The thread interrupted, the work is stopped and the wait ends with the interruption. */
   /**
    * `blocking()` as a step of a `Has`: {@code Has.top().then(Async::blocking).then(..)}. Under a `Has.Named`'s `run`
    * the thread waits; under its `future` and `later` this one step is left out, and no thread does.
@@ -233,6 +231,10 @@ public sealed interface Async {
     return (Has<R, M, ? extends Async, X, B>) Has.put(in, handler);
   }
 
+  /**
+   * One meaning: the thread that runs the program waits. A handler like any other, anywhere among the others.
+   * The thread interrupted, the work is stopped and the wait ends with the interruption.
+   */
   public static <B, R> Handler<Async, B, B, R> blocking() {
     return handling(Async.class, op -> switch (op) {
       case Async.Await<?> await -> waited(await);

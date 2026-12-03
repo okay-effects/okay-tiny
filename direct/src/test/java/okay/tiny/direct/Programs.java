@@ -552,7 +552,7 @@ final class Programs {
     }
 
     static <A> Logged<A> handle(Comp<A, Notes> program) {
-      Told<String, A> told = run(okay.tiny.Fx.<Told<String, A>>top().handler(Notes.emit.told()).handle(program));
+      Told<String, A> told = run(okay.tiny.Has.<Told<String, A>>top().then(at -> Puts.notes(at, Notes.emit.told())).handle(program));
       return new Logged<>(told.value(), told.items());
     }
   }

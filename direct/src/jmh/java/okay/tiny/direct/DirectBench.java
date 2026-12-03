@@ -5,6 +5,7 @@ import static okay.tiny.direct.Do.$;
 
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import okay.tiny.Has;
 import okay.tiny.Fx;
 import okay.tiny.Fx.Comp;
 import okay.tiny.Fx.Handler;
@@ -52,9 +53,9 @@ public class DirectBench {
     return at == N ? pure(total) : DirectBench.<R>price(at).flatMap(p -> loopByHand(at + 1, total + p));
   }
 
-  @Benchmark public Object loopDirect() { return run(Fx.<Long>top().handler(prices()).handle(loopInDirect())); }
+  @Benchmark public Object loopDirect() { return run(Has.<Long>top().then(at -> Puts.price(at, prices())).handle(loopInDirect())); }
 
-  @Benchmark public Object loopByHand() { return run(Fx.<Long>top().handler(prices()).handle(loopByHand(0, 0))); }
+  @Benchmark public Object loopByHand() { return run(Has.<Long>top().then(at -> Puts.price(at, prices())).handle(loopByHand(0, 0))); }
 
   // ---- a loop with an if, a $ in one branch: a join each turn
 
@@ -77,10 +78,10 @@ public class DirectBench {
         : defer(() -> branchByHand(at + 1, total - 1));
   }
 
-  @Benchmark public Object branchDirect() { return run(Fx.<Long>top().handler(prices()).handle(branchInDirect())); }
+  @Benchmark public Object branchDirect() { return run(Has.<Long>top().then(at -> Puts.price(at, prices())).handle(branchInDirect())); }
 
   @Benchmark public Object branchByHand() {
-    return run(Fx.<Long>top().handler(prices()).handle(branchByHand(0, 0)));
+    return run(Has.<Long>top().then(at -> Puts.price(at, prices())).handle(branchByHand(0, 0)));
   }
 
   // ---- a method of Optional

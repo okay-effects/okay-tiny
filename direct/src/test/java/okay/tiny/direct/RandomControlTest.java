@@ -216,8 +216,8 @@ class RandomControlTest {
     out.append("    int x0 = 0;\n    int x1 = 1;\n    int x2 = 2;\n");
     java(p.body(), "    ", out);
     out.append("    return Control.pure(\"\" + ").append(java(p.result())).append(");\n  }\n\n");
-    out.append("  static String r").append(n).append("() {\n    return String.valueOf(run(Fx.<Final<Integer, String>>")
-        .append("top().handler(Count.state.from(5)).handle(Control.reset(p").append(n).append("())");
+    out.append("  static String r").append(n).append("() {\n    return String.valueOf(run(Has.<Final<Integer, String>>")
+        .append("top().then(p -> count(p, Count.state.from(5))).handle(Control.reset(p").append(n).append("())");
     for (int i = 0; i < p.holes(); i++) out.append(".flatMap(f -> f.fill(").append(FILLS[i]).append("))");
     out.append(")));\n  }\n");
     return out.toString();
@@ -233,12 +233,19 @@ class RandomControlTest {
         import okay.tiny.Control;
         import okay.tiny.Control.Hole;
         import okay.tiny.Fx;
+        import okay.tiny.Has;
         import okay.tiny.Std.Final;
         import okay.tiny.Std.State;
         import okay.tiny.direct.Direct;
 
         public class Monadic {
           interface Count { State<Integer, Count> state = State.of(Count.class); }
+
+          @SuppressWarnings("unchecked")
+          static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
+              Handler<Count, X, A, M> h) {
+            return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
+          }
 
           static <R> Control<Integer, String, String, R> twice(int a, int b) {
             return Control.shift(k -> k.apply(a).flatMap(r -> k.apply(b).map(t -> r + "|" + t)));

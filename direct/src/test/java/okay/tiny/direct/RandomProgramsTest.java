@@ -814,7 +814,7 @@ class RandomProgramsTest {
     source.append("package fuzz;\n\n")
         .append("import static okay.tiny.Fx.*;\nimport static okay.tiny.Std.*;\n")
         .append("import static okay.tiny.direct.Do.$;\n\n")
-        .append("import java.util.ArrayList;\nimport java.util.List;\nimport okay.tiny.Fx;\n")
+        .append("import java.util.ArrayList;\nimport java.util.List;\nimport okay.tiny.Fx;\nimport okay.tiny.Has;\n")
         .append("import okay.tiny.direct.Direct;\n\n")
         .append("public class Programs {\n")
         .append("  static final List<String> CLOSED = new ArrayList<>();\n\n")
@@ -824,12 +824,18 @@ class RandomProgramsTest {
         .append("    @Override public void close() { CLOSED.add(\"c\" + name); }\n  }\n\n")
         .append("  interface Count { State<Integer, Count> state = State.of(Count.class); }\n")
         .append("  interface Log { Emit<String, Log> emit = Emit.of(Log.class); }\n\n")
+        .append("  @SuppressWarnings(\"unchecked\")\n")
+        .append("  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,\n")
+        .append("      Handler<Count, X, A, M> h) {\n    return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);\n  }\n\n")
+        .append("  @SuppressWarnings(\"unchecked\")\n")
+        .append("  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Log, X, B> log(Has<R, P, M, A, B> in,\n")
+        .append("      Handler<Log, X, A, M> h) {\n    return (Has<R, M, ? extends Log, X, B>) Has.put(in, h);\n  }\n\n")
         .append("  public static Object run(int n) {\n    CLOSED.clear();\n    return switch (n) {\n");
     for (int i = 0; i < programs.size(); i++) {
       if (only != -1 && only != i) continue;
-      source.append("      case ").append(i).append(" -> Fx.run(Fx.<List<Final<Integer, Told<String, Integer>>>>top()")
-          .append(".handler(all()).handler(Count.state.from(0)).handler(Log.emit.told()).handle(p").append(i)
-          .append("()));\n");
+      source.append("      case ").append(i).append(" -> Fx.run(Has.<List<Final<Integer, Told<String, Integer>>>>top()")
+          .append(".then(p -> choice(p, all())).then(p -> count(p, Count.state.from(0)))")
+          .append(".then(p -> log(p, Log.emit.told())).handle(p").append(i).append("()));\n");
     }
     source.append("      default -> throw new IllegalArgumentException();\n    };\n  }\n\n");
     for (int i = 0; i < programs.size(); i++) {

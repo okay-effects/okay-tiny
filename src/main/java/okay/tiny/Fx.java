@@ -188,22 +188,23 @@ public final class Fx {
 
   /**
    * {@code Fx.<R, B>row().handler(outer).handler(inner).handle(part)}: handlers around a part of a program, the
-   * outermost first. B is what the whole gives; R the effects that stay, unanswered.
+   * outermost first. B is what the whole gives; R the effects that stay, unanswered. The kernel's own, in this
+   * package: outside it handlers are put by {@code Has}, where no type argument written can say more than is put.
    */
   @SuppressWarnings("unchecked")
-  public static <R, B> Handlers<R, R, B, B> row() {
+  static <R, B> Handlers<R, R, B, B> row() {
     return new Handlers<R, R, B, B>(part -> (Comp<B, R>) part);      // R is a phantom: nothing of it is in the value
   }
 
   /** The top: no effect is left. {@code run(Fx.<B>top().handler(h).handle(program))} is a whole application. */
-  public static <B> Handlers<Object, Object, B, B> top() { return row(); }
+  static <B> Handlers<Object, Object, B, B> top() { return row(); }
 
   /**
    * Handlers being put, the outermost first. R is the row that stays, B what the whole gives. W is the row inside
    * the handlers put so far — R and every effect handled here — and A what is to be given there: by the next
    * handler, or by the part.
    */
-  public static final class Handlers<R, W, A, B> {
+  static final class Handlers<R, W, A, B> {
     private final Function<Comp<A, ? super W>, Comp<B, R>> around;   // what is put inside, with the handlers around
 
     private Handlers(Function<Comp<A, ? super W>, Comp<B, R>> around) { this.around = around; }
@@ -212,13 +213,13 @@ public final class Fx {
      * The next handler, inside those put so far. Its clauses ask exactly what is around it, W — and so the rest
      * they are given says all it still asks: a handler whose row is less than W is refused here.
      */
-    public <V extends W, P> Handlers<R, V, P, B> handler(Handler<? super V, P, A, W> handler) {
+    <V extends W, P> Handlers<R, V, P, B> handler(Handler<? super V, P, A, W> handler) {
       Objects.requireNonNull(handler, "a handler");
       return new Handlers<R, V, P, B>(part -> around.apply(new Part<P, A, V, W>(handler, part)));
     }
 
     /** javac refuses a part that asks more than W. */
-    public Comp<B, R> handle(Comp<A, ? super W> part) {
+    Comp<B, R> handle(Comp<A, ? super W> part) {
       return around.apply(part);
     }
   }

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import okay.tiny.Has;
 import okay.tiny.Control;
 import okay.tiny.Control.Hole;
 import okay.tiny.Fx;
@@ -15,6 +16,12 @@ import org.junit.jupiter.api.Test;
 /** $ of a Control in a @Direct method: a chain of Control.bind, its answer types inferred and checked by javac. */
 class ControlDirectTest {
   interface Count { State<Integer, Count> state = State.of(Count.class); }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
+                                                                             Handler<Count, X, A, M> h) {
+    return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
+  }
 
   static <I, R> Control<String, I, Hole<Integer, I, R>, R> anInt() { return Control.hole(String::valueOf); }
 
@@ -104,7 +111,7 @@ class ControlDirectTest {
 
   @Test
   void aChangingLocalAndAState() {
-    assertEquals("601/702", run(Fx.<String>top().handler(Count.state.local(5)).handle(
+    assertEquals("601/702", run(Has.<String>top().then(at -> count(at, Count.state.local(5))).handle(
         Control.reset(ControlDirectTest.<Count>counted()))));
   }
 
@@ -124,7 +131,7 @@ class ControlDirectTest {
 
   @Test
   void aLoopThenAHole() {
-    assertEquals("12:9", run(Fx.<String>top().handler(Count.state.local(3)).handle(
+    assertEquals("12:9", run(Has.<String>top().then(at -> count(at, Count.state.local(3))).handle(
         Control.reset(ControlDirectTest.<Count>summedThenAHole(3)).flatMap(f -> f.fill(9)))));
   }
 
@@ -162,7 +169,7 @@ class ControlDirectTest {
 
   @Test
   void aBreakAndADoWhile() {
-    assertEquals("3,104", run(Fx.<String>top().handler(Count.state.local(1)).handle(
+    assertEquals("3,104", run(Has.<String>top().then(at -> count(at, Count.state.local(1))).handle(
         Control.reset(ControlDirectTest.<Count>broken()))));
   }
 
@@ -181,7 +188,7 @@ class ControlDirectTest {
     AtomicReference<Object> got = new AtomicReference<>();
     Thread t = new Thread(null, () -> {
       try {
-        got.set(run(Fx.<Integer>top().handler(Count.state.local(1)).handle(
+        got.set(run(Has.<Integer>top().then(at -> count(at, Count.state.local(1))).handle(
             Control.reset(ControlDirectTest.<Count>counting(200_000)))));
       } catch (Throwable e) {
         got.set(e);
@@ -205,7 +212,7 @@ class ControlDirectTest {
 
   @Test
   void aLoopAfterAHole() {
-    assertEquals("9:6", run(Fx.<String>top().handler(Count.state.local(2)).handle(
+    assertEquals("9:6", run(Has.<String>top().then(at -> count(at, Count.state.local(2))).handle(
         Control.reset(ControlDirectTest.<Count>aHoleThenALoop(3)).flatMap(f -> f.fill(9)))));
   }
 }
