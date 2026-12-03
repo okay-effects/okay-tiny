@@ -319,3 +319,14 @@ written so that someone with no context can do it.
     an effect named and not put, a program that asks more, a handler of another type, V by hand). `Boundary`
     gone: its test, its six negatives, `Async.waits`, the check of `Boundary.handler`; spring-sample
     (Boundaries on Has, Puts), ReactiveTest, guide 12, spring.md, async.md, reference, README, AGENTS.md.
+
+- [~] **lib-puts** — the library's own effects put by Has with no function to write: `Std.choice(p, all())`,
+  `Monads.maybe(p, maybe())`, `Async.put(p, handler)` — their effects concrete in the library's signatures.
+- [ ] **has-fuzz** — random sets of effects, handlers in random order, handlers whose clauses ask another effect:
+  javac's verdict against what the sets say (a program runs iff each of its effects is put, and each handler's
+  asked effects are put around it).
+- [ ] **has-words** — the check says plainly why a `Has` step or `Has.as` is refused: "mailer asks Clock, which is
+  not put around it"; "Orders names Clock, and no handler of it is put".
+- [ ] **readme-has** — README and AGENTS.md: `Has` the way shown first; `top().handler(..)` where it is still the way
+  (a handler around a part of a program).
+- [ ] **named-cost** — JMH: a run of `Has.Named` (the steps done again) against the chain put by hand.
