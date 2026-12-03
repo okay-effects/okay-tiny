@@ -184,3 +184,18 @@ written so that someone with no context can do it.
     `RunWithAHandlerMissing` (javac: no suitable method). Several handlers in one call were written and taken out:
     not sound — the row inside is inferred with the program and made as large as it asks; a program asking `Log`
     with a handler of `Count` alone compiled (caught by the negative program). DESIGN.md section 4.
+
+- [~] **explicit-row** — an explicit type argument to `handler(..)` makes the row inside larger than what the
+  handlers answer: `Fx.<Integer>top().<R, Integer>handler(Count.state.local(3)).handle(counted())` with
+  `R extends Count & Log` compiles and fails when Log is asked (probe 2026-12-03).
+  - Why: rows are exact only where javac infers V alone; Java cannot say "exactly the meet" in a signature.
+  - How: a check of source — erased in bytecode, so not okay-audit's — in the javac plugin OkayDirect, over every
+    file it compiles (not only @Direct methods): a call of `Fx.Handlers.handler` or `Boundary`'s with type
+    arguments written is an error at it. Pitfalls in AGENTS.md and docs say so, and that the check needs the
+    plugin. A negative program in direct/src/test/negative.
+- [ ] **fuzz-control** — random methods of Control (holes, ifs with a $ in branches, loops that keep the answer
+  type, shifts gone on with twice) against an interpreter, as RandomProgramsTest does for programs.
+- [ ] **control-errors** — javac's inference words of a method of Control said plainly by the plugin: a hole in a
+  loop's turn, branches that change the answer type unalike.
+- [ ] **guide-control** — a chapter of docs/guide.md on Control, each example a test (GuideTest).
+- [ ] **book-repin-2** — effects-book 3j to the okay-tiny of then: Control, run(program, handler), loops of Control.
