@@ -126,9 +126,14 @@ other program.
   `$` in its branches — what follows it is written in each branch that goes on to it, so javac checks each way's
   answer types (two branches that change them unalike are its error at the `return` of one). A `$` of a
   program of the method's row is `Control.lift` of it, written by the plugin; a `shift` or a `hole` needs no
-  type said — the plugin says the type of each value, and javac infers the rest from the chain. Because the
-  plugin does not know the answer types, it writes no method of a part: a `$` in a loop, a `try`, a `switch`, or
-  a branch of `?:`, `&&`, `||` is refused — a method of its own, that calls itself, instead.
+  type said — the plugin says the type of each value, and javac infers the rest from the chain. A loop
+  with a `$` — `while`, `do`, `for`, for-each, `break`, `continue` — keeps the answer type over a turn: that type
+  is the method's own as written where no `$` of a `Control` is before the loop, and the loop may use it (a shift
+  in each turn that joins the answers); after one, the loop is generic in it and javac infers it. What the loop
+  changes is given to what follows it, which may change the answer type again (a hole after a loop). A loop whose
+  turns add a hole has no type — its number of holes is known only when it runs — and is javac's error at the
+  `$`. A `return` inside such a loop, a `$` in a `try`, a `switch`, or a branch of `?:`, `&&`, `||` is refused:
+  the plugin would have to write the answer types of a part.
 - **Checked exceptions are Java's**: javac checks them of the method as written — an `IOException` not caught or
   said in `throws` is its error at its line, as is a `catch` of one the `try` never throws. The rewritten method
   lets every exception through its lambdas as it is (`try { .. } catch (Throwable t) { throw Do.sneaky(t); }`,
@@ -183,7 +188,7 @@ that line (`direct/src/test/negative`, checked by `RefusedTest`).
 | a `break` or `continue` of a loop or `switch` with a `$`, inside a `try` or a `synchronized` | it is made a call of what follows the loop, which would run inside them | leave the `try` first, by a flag |
 | a `try` with a `$` whose `finally` reads a local the `try` changes, or a `catch` that reads it before giving it a value | each is a function of its own, given the value from before the `try` | change it after the `try`; in the catch, `x = ..` first |
 | a local declared in one `case` and used in a later one | each case is a branch of its own | declare it before the `switch` |
-| in a loop, a `try`, a `switch`, or a branch of `?:`, `&&`, `||`, in a method that gives a `Control` | its parts would be methods whose types say the answer types, which only javac knows | a method of its own, that calls itself; an `if` |
+| in a `try`, a `switch`, or a branch of `?:`, `&&`, `||`, in a method that gives a `Control`; a `return` in a loop with a `$` there | its parts would be methods whose types say the answer types, which only javac knows | a method of its own; an `if`; `break`, and return after the loop |
 | `this`, `super` or a method of Object in a loop, or after a join, of an anonymous class's method | moved into a class made here, it would be that class's; an anonymous class has no name to say | give the class a name |
 | with a variable declared with `var`, that a loop or a join with a `$` changes, whose type cannot be written (an intersection, a capture, an anonymous class) | these are made methods of what changes, whose parameters say their types | write a type it may have |
 

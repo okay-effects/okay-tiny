@@ -1,4 +1,4 @@
-// javac: AControlLoop.java:19: error: @Direct: in a method of Control a $ is not rewritten in a loop
+// javac: AControlLoop.java:20: error: incompatible types: inference variable I#1 has incompatible equality constraints
 package okay.tiny.direct;
 
 import static okay.tiny.Fx.*;
@@ -12,7 +12,7 @@ class AControlLoop {
     return Control.shift(k -> pure((Integer n) -> k.apply(String.valueOf(n))));
   }
 
-  /** A loop of holes: each turn would change the answer type, which a loop's own method would have to say. */
+  /** A loop of holes: each turn would change the answer type, which a turn keeps — javac says so at the $. */
   @Direct
   static <R> Control<String, String, Function<Integer, Comp<String, R>>, R> holes(int n) {
     String all = "";

@@ -238,6 +238,13 @@ public final class Plugin implements com.sun.source.util.Plugin {
     // type is written of a part (the plugin does not know the answer types): what follows an if is written in each
     // branch, and a loop, a try, a switch with a $ are refused.
     private boolean control;
+    // A method of a loop in a method of Control: <$X> Control<Object[], $X, $X, R> — it keeps the answer type, and
+    // gives what the loop changed when it ends
+    private JCExpression loopGives;
+    private Name loopX;
+    // The answer type here, where it is known as written: the method's own, until a $ of a Control (which may change
+    // it); in a loop, the loop's. None where it is not known: a loop there is generic in it.
+    private JCExpression answer;
 
     private final Typing types;                // the types of the file as written; none where they are not known
     private final String file;
@@ -341,6 +348,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       restype = method.restype;
       if ("control".equals(monad)) {
         control = true;
+        answer = ((JCTypeApply) method.restype).arguments.get(2);
         int before = refusals;
         try {
           locals(method.params, method.body.stats);
@@ -457,10 +465,12 @@ public final class Plugin implements com.sun.source.util.Plugin {
         ListBuffer<JCStatement> outer = pending, copies = new ListBuffer<>();
         pending = copies;                                 // the copies the functions of this statement take
         List<JCStatement> rewritten;
+        JCExpression known = answer;                      // what a statement does to it is of what follows it
         try {
           rewritten = statement(statement, rest, unit);
         } finally {
           pending = outer;
+          answer = known;
         }
         if (rewritten == null) {                          // refused, and said: go on, to find the others
           out.add(written);
@@ -483,11 +493,10 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private List<JCStatement> statement(JCStatement statement, List<JCStatement> rest, boolean unit) {
       Name named = label;                           // a label of this statement, said by the one around it
       label = null;
-      if (control && (statement instanceof JCWhileLoop || statement instanceof JCDoWhileLoop
-          || statement instanceof JCForLoop || statement instanceof JCEnhancedForLoop || statement instanceof JCTry
-          || statement instanceof JCSwitch || statement instanceof JCLabeledStatement)) {
-        return refuse(statement, "in a method of Control a $ is not rewritten in a loop, a try or a switch — the"
-            + " plugin would have to write the answer types of a part: a method of its own, that calls itself");
+      if (control && (statement instanceof JCTry || statement instanceof JCSwitch
+          || statement instanceof JCLabeledStatement)) {
+        return refuse(statement, "in a method of Control a $ is not rewritten in a try, a switch or a labelled"
+            + " statement — the plugin would have to write the answer types of a part: a method of its own");
       }
       if (statement instanceof JCVariableDecl declared) {
         Hoist hoist = new Hoist(statement);
@@ -971,7 +980,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
       }
       JCExpression gives;
       List<JCTypeParameter> generic = List.nil();
-      if (restype != null) {
+      if (loopGives != null) {
+        gives = new TreeCopier<Void>(make).copy(loopGives);
+        make.at(at.pos);
+        if (loopX != null) generic = List.of(make.TypeParameter(loopX, List.nil()));
+      } else if (restype != null) {
         gives = new TreeCopier<Void>(make).copy(restype);
       } else if (rowOf != null) {                  // of a row of its own: <$V extends Count & Gen> Comp<A, $V>
         TreeCopier<Void> copier = new TreeCopier<>(make);
@@ -1010,6 +1023,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       if (foreign(body, named)) {
         return refuse(loop, "a break or continue, in a loop that has a $, to a label of no loop rewritten here");
       }
+      if (control) return controlLoop(loop, init, cond, body, step, first, rest, unit, named);
       if (guarded(body, named, true)) {
         return refuse(loop, "a break or continue of a loop that has a $, inside a try or a synchronized: it is made a"
             + " call of what follows, which would run inside them. Leave the try first");
@@ -1070,6 +1084,135 @@ public final class Plugin implements com.sun.source.util.Plugin {
       Name object = join(loop, methods.toList(), out);
       out.add(goes(object, go, turn, loop.pos));
       return List.of(make.at(loop.pos).Block(0, block(out.toList(), unit)));
+    }
+
+    /**
+     * A loop with a $ in a method of Control. Its methods are {@code Control<Object[], X, X, R>}: a turn keeps the
+     * answer type X — the method's own, as written, where no $ of a Control is before the loop; else generic,
+     * {@code <$X>}, and javac infers it where the loop is — and the loop ends by giving what it changed that follows
+     * it. What follows is bound after it, in the chain, so its answer types are
+     * inferred as ever: {@code Control.bind(loop.go(..), (Object[] s) -> { T a = (T) s[0]; .. })}.
+     */
+    private List<JCStatement> controlLoop(JCStatement loop, List<JCStatement> init, JCExpression cond,
+                                          List<JCStatement> body, List<JCStatement> step, boolean first,
+                                          List<JCStatement> rest, boolean unit, Name named) {
+      JCReturn[] returns = {null};
+      new OfTheMethod() {
+        @Override public void visitReturn(JCReturn returned) { if (returns[0] == null) returns[0] = returned; }
+      }.scan(body);
+      if (returns[0] != null) {
+        return refuse(returns[0], "a return in a loop with a $, in a method of Control: the loop gives what it changed,"
+            + " and what follows it gives the method's — break, and return after the loop");
+      }
+      Set<Name> inner = declared(init);
+      ListBuffer<JCTree> parts = new ListBuffer<>();
+      parts.addAll(init);
+      if (cond != null) parts.add(cond);
+      parts.addAll(body);
+      parts.addAll(step);
+      parts.addAll(rest);
+      Set<Name> both = new HashSet<>(scope(loop));
+      both.addAll(inner);
+      Set<Name> carried = new HashSet<>();
+      for (JCTree part : parts) carried.addAll(used(part));
+      carried.retainAll(changing);
+      carried.retainAll(both);
+      List<Name> turn = sorted(carried);
+      List<Name> after = state(loop, List.from(rest));
+      JCExpression bare = cond == null ? null : com.sun.tools.javac.tree.TreeInfo.skipParens(cond);
+      boolean forever = bare == null || bare instanceof JCLiteral literal && Boolean.TRUE.equals(literal.getValue());
+      if (forever && !breaks(body, named)) {
+        return refuse(loop, "a loop with a $ that never ends, in a method of Control");
+      }
+      boolean asksFirst = body.nonEmpty() && runsAsk(body.head);
+      int n = ++fresh;
+      Name go = names.fromString("$go" + n), later = names.fromString("$later" + n);
+      boolean stepless = step.isEmpty() && !(first && !forever);
+      Name next = stepless ? (asksFirst ? go : later) : names.fromString("$next" + n);
+      int pos = loop.pos;
+      java.util.function.Supplier<JCStatement> ends = () -> {        // return Control.pure(new Object[] {a, b})
+        make.at(pos);
+        ListBuffer<JCExpression> values = new ListBuffer<>();
+        for (Name value : after) values.add(make.Ident(value));
+        return make.Return(call(pos, "okay.tiny.Control.pure",
+            make.NewArray(name("java.lang.Object"), List.nil(), values.toList())));
+      };
+      body = jumps(body, ends, () -> goes(null, next, turn, pos), named);
+      JCExpression known = answer;
+      Name x = known == null ? names.fromString("$X" + n) : null;
+      JCExpression at = known != null ? known : make.at(pos).Ident(x);     // the answer type a turn keeps
+      answer = at;
+      ListBuffer<JCStatement> going = new ListBuffer<>();
+      if (!first && !forever) going.add(unless(cond, ends.get(), pos));
+      going.addAll(body);
+      if (completes(body)) going.add(goes(null, next, turn, pos));
+      ListBuffer<JCStatement> stepping = new ListBuffer<>();
+      stepping.addAll(step);
+      if (first && !forever) stepping.add(unless(cond, ends.get(), pos));
+      stepping.add(goes(null, asksFirst ? go : later, turn, pos));
+      List<JCStatement> goBody = within(loop, turn, () -> block(outer(going.toList(), loop), false));
+      List<JCStatement> nextBody = stepless ? List.nil()
+          : within(loop, turn, () -> block(outer(stepping.toList(), loop), false));
+      answer = known;
+      make.at(pos);
+      JCStatement put = make.Return(call(pos, "okay.tiny.Control.defer",
+          lambda(pos + 1, List.nil(), List.of(goes(null, go, turn, pos)))));
+      JCExpression outerGives = loopGives;
+      Name outerX = loopX;
+      ListBuffer<JCTree> methods = new ListBuffer<>();
+      try {
+        loopX = x;
+        make.at(pos);
+        TreeCopier<Void> copier = new TreeCopier<>(make);
+        JCExpression row = copier.copy(((JCTypeApply) method.restype).arguments.last());
+        loopGives = make.TypeApply(name("okay.tiny.Control"),
+            List.of(make.TypeArray(name("java.lang.Object")), copier.copy(at), copier.copy(at), row));
+        methods.add(method(loop, go, turn, goBody));
+        if (!stepless) methods.add(method(loop, next, turn, nextBody));
+        if (!asksFirst) methods.add(method(loop, later, turn, List.of(put)));
+      } finally {
+        loopGives = outerGives;
+        loopX = outerX;
+      }
+      // what follows: given what the loop changed, under names of its own (a lambda declares no local again)
+      Name given = fresh();
+      ListBuffer<JCStatement> then = new ListBuffer<>();
+      Map<Name, Name> renamed = new HashMap<>();
+      int index = 0;
+      for (Name value : after) {
+        JCExpression type = type(value, loop);
+        if (type == null) return null;
+        Name mine = fresh();
+        make.at(pos);
+        then.add(make.VarDef(make.Modifiers(0), mine, type, make.TypeCast(new TreeCopier<Void>(make).copy(type),
+            make.Indexed(make.Ident(given), make.Literal(TypeTag.INT, index++)))));
+        renamed.put(value, mine);
+        if (changing.contains(value)) changing.add(mine);
+        declared.put(mine, declared.getOrDefault(value, List.nil()));
+      }
+      rename(rest, renamed);
+      new TreeScanner() {                           // in scope in what follows: the names it now has
+        @Override public void scan(JCTree tree) {
+          if (tree != null && visible.get(tree) instanceof Set<Name> scope) {
+            for (Map.Entry<Name, Name> one : renamed.entrySet()) {
+              if (scope.contains(one.getKey())) scope.add(one.getValue());
+            }
+          }
+          super.scan(tree);
+        }
+      }.scan(rest);
+      then.addAll(block(rest, unit));
+      ListBuffer<JCStatement> out = new ListBuffer<>();
+      out.addAll(init);
+      Name object = join(loop, methods.toList(), out);
+      make.at(pos);
+      ListBuffer<JCExpression> arguments = new ListBuffer<>();
+      for (Name variable : turn) arguments.add(make.Ident(variable));
+      JCExpression started = make.Apply(List.nil(), make.Select(make.Ident(object), go), arguments.toList());
+      JCVariableDecl as = make.VarDef(make.Modifiers(Flags.PARAMETER), given,
+          make.TypeArray(name("java.lang.Object")), null);
+      out.add(make.at(pos).Return(bind(loop, pos, pos, started, as, then.toList())));
+      return List.of(make.at(pos).Block(0, block(out.toList(), unit)));
     }
 
     /** { final R r = init; try { .. } finally { if (r != null) r.close(); } }, each resource; the first outermost */
@@ -1440,6 +1583,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
           program = call(call.pos, "okay.tiny.Monads.from", program);
         } else if (control && types.lifted(file, call.pos)) {   // a program of the row, in a method of Control
           program = call(call.pos, "okay.tiny.Control.lift", program);
+        } else if (control) {
+          answer = null;                             // a part that may change the answer type: not known after it
         }
         acted = null;                                                          // what the program did is in its place
         // What follows the $ takes copies of the locals made before this statement: a local the program's own

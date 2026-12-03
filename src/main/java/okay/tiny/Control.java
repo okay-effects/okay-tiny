@@ -47,6 +47,11 @@ public final class Control<A, I, O, R> {
     return shift(k -> Fx.pure((Hole<X, I, R>) x -> k.apply(show.apply(x))));
   }
 
+  /** The part, made when the machine reaches it: a loop's turn that asks nothing grows no stack. */
+  public static <A, I, O, R> Control<A, I, O, R> defer(java.util.function.Supplier<Control<A, I, O, R>> part) {
+    return new Control<>(k -> part.get().with(k));
+  }
+
   /** Gives {@code value}, and changes no answer type. */
   public static <A, I, R> Control<A, I, I, R> pure(A value) {
     return new Control<>(k -> k.apply(value));

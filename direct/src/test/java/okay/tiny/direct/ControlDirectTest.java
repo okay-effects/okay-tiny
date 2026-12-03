@@ -4,6 +4,8 @@ import static okay.tiny.Fx.*;
 import static okay.tiny.direct.Do.$;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import okay.tiny.Control;
 import okay.tiny.Control.Hole;
 import okay.tiny.Fx;
@@ -104,5 +106,106 @@ class ControlDirectTest {
   void aChangingLocalAndAState() {
     assertEquals("601/702", run(Fx.<String>top().handler(Count.state.local(5)).handle(
         Control.reset(ControlDirectTest.<Count>counted()))));
+  }
+
+  // ---- loops: a turn keeps the answer type; what follows the loop changes it as it will
+
+  /** A loop of a state of the row, then a hole: the loop is at one answer type, the hole after it changes it. */
+  @Direct
+  static <R extends Count> Control<String, String, Hole<Integer, String, R>, R> summedThenAHole(int n) {
+    int total = 0;
+    for (int i = 0; i < n; i++) {
+      total = total + $(Count.state.get());
+      $(Count.state.update(x -> x + 1));
+    }
+    String h = $(anInt());
+    return Control.pure(total + ":" + h);
+  }
+
+  @Test
+  void aLoopThenAHole() {
+    assertEquals("12:9", run(Fx.<String>top().handler(Count.state.local(3)).handle(
+        Control.reset(ControlDirectTest.<Count>summedThenAHole(3)).flatMap(f -> f.fill(9)))));
+  }
+
+  /** A shift in each turn of a for-each, the rest of the method gone on with twice: every sign of every item. */
+  @Direct
+  static <R> Control<Integer, String, String, R> signs(List<Integer> items) {
+    int sum = 0;
+    for (int item : items) {
+      int signed = $(Control.shift(k -> k.apply(item).flatMap(a -> k.apply(-item).map(b -> a + "|" + b))));
+      sum = sum + signed;
+    }
+    return Control.pure(sum);
+  }
+
+  @Test
+  void aShiftInEachTurn() {
+    assertEquals("3|-1|1|-3", run(Control.reset(signs(List.of(1, 2)).map(x -> "" + x))));
+  }
+
+  /** while (true) with a break, and a do-while: what each changed is what follows them. */
+  @Direct
+  static <R extends Count> Control<String, String, String, R> broken() {
+    int i = 0;
+    while (true) {
+      if (i >= 3) break;
+      $(Count.state.update(x -> x * 2));
+      i++;
+    }
+    int j = 0;
+    do {
+      j = j + $(Count.state.get());
+    } while (j < 100);
+    return Control.pure(i + "," + j);
+  }
+
+  @Test
+  void aBreakAndADoWhile() {
+    assertEquals("3,104", run(Fx.<String>top().handler(Count.state.local(1)).handle(
+        Control.reset(ControlDirectTest.<Count>broken()))));
+  }
+
+  /** 200 000 turns on a stack of 256k: a turn is a step of the machine. */
+  @Direct
+  static <R extends Count> Control<Integer, Integer, Integer, R> counting(int n) {
+    int seen = 0;
+    while (seen < n) {
+      seen = seen + $(Count.state.get());
+    }
+    return Control.pure(seen);
+  }
+
+  @Test
+  void aLongLoopTakesNoStack() throws InterruptedException {
+    AtomicReference<Object> got = new AtomicReference<>();
+    Thread t = new Thread(null, () -> {
+      try {
+        got.set(run(Fx.<Integer>top().handler(Count.state.local(1)).handle(
+            Control.reset(ControlDirectTest.<Count>counting(200_000)))));
+      } catch (Throwable e) {
+        got.set(e);
+      }
+    }, "small", 256 * 1024);
+    t.start();
+    t.join();
+    assertEquals(200_000, got.get());
+  }
+
+  /** A loop after a hole: the answer type there is not written, so the loop is generic in it, and javac infers it. */
+  @Direct
+  static <R extends Count> Control<String, String, Hole<Integer, String, R>, R> aHoleThenALoop(int n) {
+    String h = $(anInt());
+    int total = 0;
+    for (int i = 0; i < n; i++) {
+      total = total + $(Count.state.get());
+    }
+    return Control.pure(h + ":" + total);
+  }
+
+  @Test
+  void aLoopAfterAHole() {
+    assertEquals("9:6", run(Fx.<String>top().handler(Count.state.local(2)).handle(
+        Control.reset(ControlDirectTest.<Count>aHoleThenALoop(3)).flatMap(f -> f.fill(9)))));
   }
 }

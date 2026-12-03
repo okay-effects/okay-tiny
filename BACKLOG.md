@@ -15,6 +15,3 @@ What can wait, or is not yet sure to be done. Promoted to `SPRINT.md` with its "
   holding the loop's object. Tried and not kept: static methods for a loop (7%), a chain of
   Optional.flatMap for a method with no loop (SPRINT.md, static-loops and optional-chain).
 
-- **loops in a direct method of Control** — a `$` in a loop of a method that gives a `Control` is refused: the
-  loop's methods would have to say the answer types, which only javac knows. Possible: Typing's second look
-  infers them per turn (a loop whose body keeps the answer types, `I = O`), and the plugin writes them.

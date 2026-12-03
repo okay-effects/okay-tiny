@@ -161,7 +161,7 @@ written so that someone with no context can do it.
     and `shift`/`hole` need no type said (javac infers them from the value's type the plugin writes); tests run
     with `run(Control.reset(..))`, no `top()`. `ControlDirectTest` (5), `AnswerTypesTest.printfOfHoles`.
 
-- [~] **control-loops** — a `$` in a loop of a @Direct method of Control (the user asked, 2026-12-03).
+- [x] **control-loops** — a `$` in a loop of a @Direct method of Control (the user asked, 2026-12-03).
   - Why: refused today — the loop's methods would say the answer types, which only javac knows.
   - How: the loop is a generic method `<X> Control<S, X, X, R> loop(vars)` of a local class: it keeps the answer
     type over a turn (a loop whose turns add holes has no static type — javac's error, rightly), gives the values
@@ -169,6 +169,12 @@ written so that someone with no context can do it.
     answer types inferred as ever. `X` is inferred where the loop is called.
   - Done when: while/for/for-each/do with `$`, break/continue, a state of the row in the loop, a shift inside;
     a loop that adds a hole a turn is javac's error (negative program).
+  - Done: `Plugin.controlLoop`. Where the answer type is known as written (no `$` of a Control before the loop:
+    the method's `O`; in a loop, the loop's) the loop's methods are of it, not generic — a generic one would keep
+    a shift in a turn from using the answer (`signs`: joins the answers). After a `$` of a Control the loop is
+    generic, `<$X>`. A `return` inside is refused (at the return). `Control.defer` for a turn that asks nothing.
+    `ControlDirectTest` 10 (a loop then a hole, a shift each turn, break and do-while, 200k turns on 256k of
+    stack, a hole then a loop); `AControlLoop` now javac's error at the `$`, `AControlReturnInALoop`.
 
 - [~] **run-with** — run a program with handlers that leave its type as it is, in one call:
   `run(program, Count.state.local(0), Log.emit.to(list::add))` for `Fx.<A>top().handler(..).handler(..).handle(..)`.
