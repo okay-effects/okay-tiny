@@ -209,8 +209,8 @@ And javac's own, of what was written:
   one after this if: its branches change it unalike`, or that they are not those the method says. javac's own
   words follow, unchanged.
 - **The check comes with it**: `okay-tiny-direct` depends on `okay-tiny-check`, the annotation processor that
-  refuses a handler put with its type arguments written (README), so where this plugin is on the processor path
-  that check runs too, in every file.
+  says plainly which effect is left where javac refuses handlers put or a program run (README), so where this
+  plugin is on the processor path those words come too, in every file.
 
 - **Every `$` of a statement is run before the statement.** In `log(a()) + $(p)` the program `p` is run first,
   and then `a()`: put what must come first in a statement of its own. A call, a `new`, an assignment or a read

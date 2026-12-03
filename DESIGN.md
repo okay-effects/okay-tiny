@@ -80,12 +80,12 @@ what the machine is at, `At<Z>`, over `Run<A, Y, Z>`, `Give<A, Y, Z>` and `Done<
   as well: a handler is found by the effect's class.
 - **Completeness is javac's.** A handler is `op -> switch (op) { .. }` over a sealed interface, and a `switch`
   expression that leaves an operation out does not compile.
-- **The row is a set, and is inferred in an earlier call.** `Fx.<R, B>row().handler(h).handle(part)` is in this
-  order because javac must fix the set of effects — `R` and each handler's — before it sees the part. With the
+- **The row is a set, and is inferred in an earlier call.** `Has.<R, B>row().then(p -> put(p, h)).handle(part)` is
+  in this order because javac must fix the set of effects — `R` and each handler's — before it sees the part. With the
   handlers and the part in one call it infers the set from what the part asks, and accepts a part that asks more.
 - **`R` and `B` are written at `row()`**: the row that stays, and what the whole gives. Handlers that only answer
   are generic in the part's type, so javac has nothing to infer it from.
-- **Handlers are put outermost first, each with exactly the row around it.** Only so is that row known when a
+- **Handlers are put outermost first, each with the row around it, or less.** Only so is that row known when a
   handler is put: it is what the handlers before it have made. A handler's clauses ask it, and the rest they
   are given is typed with it — so the rest says all it still asks. Put innermost first, as they were, a
   handler's row was the one outside them all, and its rest, which still asks the effects of the handlers
@@ -96,7 +96,7 @@ what the machine is at, `At<Z>`, over `Run<A, Y, Z>`, `Give<A, Y, Z>` and `Done<
 - **The effect's class is passed** (`folding(Stock.class, ..)`). The machine needs it to route an operation.
   Reading it from an empty varargs array (`F... effect`) works and was tried; it was taken back: a hidden
   parameter, a class read at run time, and a pitfall where a handler is made generic in its effect.
-- **A row of several effects cannot be written as a type argument.** `Fx.<Stock & Clock, A>row()` is not Java:
+- **A row of several effects cannot be written as a type argument.** `Has.<Stock & Clock, A>row()` is not Java:
   such a row is a type variable of the method that puts the handlers, `<R extends Stock & Clock>`.
 
 ## 3. The machine
@@ -163,9 +163,11 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
 
 | Tried | Why it was left |
 |---|---|
-| for `Has`, one `put` for any effect, `<F> Has<M, ? extends F, ..> put(Has<P, M, ..>, Handler<F, ..>)`, or the effect's own word beside the effect (`Count.handled(..)`) | the first is not Java: the capture's bound would be `F & M`, of two type variables (javac: "not within bounds"; `X extends A & B` of type variables: "may not be followed by other bounds"). The second ties the effect to its handlers, which the author would not have. So each handler says its effect in its own signature, and a handler of a template is a function of a few lines a effect; nested calls `h2(h1(top()))` are not inferred with captures, so the chain is `then` |
+| for `Has`, one `put` for any effect, `<F> Has<M, ? extends F, ..> put(Has<P, M, ..>, Handler<F, ..>)`, or the effect's own word beside the effect (`Count.handled(..)`) | the first is not Java: the capture's bound would be `F & M`, of two type variables (javac: "not within bounds"; `X extends A & B` of type variables: "may not be followed by other bounds"). The second ties the effect to its handlers, which the author would not have. So each handler says its effect in its own signature, and a handler of a template is a function of a few lines an effect; nested calls `h2(h1(top()))` are not inferred with captures, so the chain is `then` |
 | `Control` as a program of a prompt of its own (`Std.Prompt`): its binds `Comp`'s, `shift` the prompt's, `reset` its delimiter, the answer types phantoms of the wrapper | binds cheaper — 11.7 ns against 16.6 (`ControlBench`, a chain of a thousand) — but a shift through the prompt's handler 2.2 times dearer: printf of two holes 189 ns against 85, and holes and shifts are what `Control` is for; an observer would see the prompt's operations, and casts unchecked more. Kept a continuation of its own |
-| a row said by type arguments written, `top().<R, A>handler(h)` | the same hole by hand: `R` may say more than the handlers answer. Java cannot say "exactly what they answer" in a signature, so the check is outside the kernel — `okay-tiny-check`, an annotation processor on javac's public API alone, refuses a handler put with its type arguments written, in every file, after javac has attributed it (so by the method called, not by its name); direct style brings it with it |
+| handlers put by a chain of the kernel's, `Fx.<B>top().handler(h).handle(part)`, public, its rows held by `okay-tiny-check` | the chain's row is a type variable bounded by the handlers' effects: written by hand, `top().<R, A>handler(h)`, it may say more than they answer, and the program compiles. An annotation processor refused that, but a check that is not javac's is one a build may leave out. The chain is the kernel's own now, in its package; outside it handlers are put by `Has`, whose set is a capture no type argument can say, and `okay-tiny-check` says only, plainly, which effect is left where javac refuses |
+| `Has.top()` and `Has.row()` answering a capture too, `Has<R, R, ?, B, B>` | javac (21 and 26) refuses a step after a handler is put, in a `row()`, of an effect that stays — `type argument CAP#1 is not within bounds of type-variable Z`, though the bound holds (`RandomHasTest`'s parts). They answer `Object` and `R` themselves: nothing to forge there, what is answered is what stays |
+| a put function taking a handler of exactly the row around it, `Handler<F, X, A, M>` | a handler held in a variable, of a row of its own (`Handler<Notes, String, String, Object>`), could not be put: `M` is a capture, and `Object` is not it. `? super M`: a handler that asks less is put anywhere, as sound |
 | several handlers in one call by types alone, `run(part, h1, h2)` or `run(with(part).around(h1).around(h2))`, so that javac infers what each gives and `top()` need not name it | not sound by types: the row inside the handlers is a type variable bounded by their effects, and inferred together with the program it is made as large as the program asks — a program that asks `Log` ran with a handler of `Count` alone compiles. Rows are exact where each `handler(..)` is inferred alone, as in `top().handler(..)`. One handler is sound — its effect is its own, exactly: `run(part, handler)`. Several, what each gives inferred, are put by `Has`, whose set is a capture no type argument can say; a `run(part, h1, h2, ..)` checked by `okay-tiny-check` was there for a while and went with it |
 | a handler that only answers as a kind of its own, answered in place | one kind of handler; `answer` keeps the speed without a second kind |
 | `leaving(..)` and an opaque `End` for the part's value, so that the part's type is inferred | a clause that does not apply `k` says the same; the price is `A` written at `row()` |

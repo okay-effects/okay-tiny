@@ -100,7 +100,7 @@ no exception, the transaction is put around a part — `Transactions`, a bean of
 
 ```java
 Comp<Optional<Receipt>, R> one =
-    Fx.<R, Optional<Receipt>>row().handler(handlers.optional())
+    Has.<R, Optional<Receipt>>row().then(p -> Puts.refuse(p, handlers.optional()))
         .handle(transactions.transactional(Payments.pay(from, to, first)));
 ```
 
@@ -195,7 +195,7 @@ line: `stage(() -> client.sendAsync(request, handler))`.
 and the handler is Spring's publisher:
 
 ```java
-.handler(Events.emit.to(events::publishEvent))
+.then(p -> Puts.events(p, Events.emit.to(events::publishEvent)))
 ```
 
 Who listens, and when, is Spring's to say with its own annotations: an `@EventListener` hears it at once, inside
@@ -343,8 +343,8 @@ reactive application keeps there is where it expects it:
 **`Cached`** — a cache of Spring's on a whole effect. An operation is a record, and so a key as it is:
 
 ```java
-.handler(handlers.accounts())                                                        // the one that answers
-.handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance))     // inside it
+.then(p -> putAccounts(p, handlers.accounts()))                                             // the one that answers
+.then(p -> putAccounts(p, Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance)))   // inside it
 ```
 
 `Balance[account=ann]` asked again is answered from the cache, and the handler that reaches the database is
@@ -368,7 +368,7 @@ run(program, Seen.logged(log).andThen(Seen.counted(registry)));
 
 `logged` writes each operation at DEBUG, as the record it is — `Move[from=ann, to=bob, amount=30]`; `counted`
 counts it in `okay.tiny.operations`, tagged with `effect` and `operation`. An observer sees an operation before it
-is answered, so how long it took is a handler's to say: `.handler(Seen.timed(registry, Accounts.class))`, put
+is answered, so how long it took is a handler's to say: `Seen.timed(registry, Accounts.class)`, put
 inside the one that answers, times each operation of the effect from asked to answered — the timer
 `okay.tiny.operation`, a failure timed too (`everyOperationOfAnEffectIsTimed`).
 

@@ -81,12 +81,12 @@ final class Accounts implements BankOps.Port {
   public void move(String from, String to, long amount) { .. }
 }
 
-Receipt receipt = run(Fx.<Receipt>top()
-    .handler(BankOps.answeredBy(accounts))
-    .handler(TimeOps.answeredBy(() -> clock.millis()))
-    .handler(RefuseOps.answeredBy(new RefuseOps.Port() {
+Receipt receipt = run(Has.<Receipt>top()
+    .then(p -> BankOps.put(p, BankOps.answeredBy(accounts)))
+    .then(p -> TimeOps.put(p, TimeOps.answeredBy(() -> clock.millis())))
+    .then(p -> RefuseOps.put(p, RefuseOps.answeredBy(new RefuseOps.Port() {
       public <T> T because(String why) { throw new Refused(why); }
-    }))
+    })))
     .handle(pay("ann", "bob", 30)));
 ```
 
@@ -106,8 +106,8 @@ handler generated, the one that only answers.
 
 ## Put so that javac alone checks the rows
 
-Each marked effect is given `put` too: any handler of it, put among those of a `Has` (guide 4), so that javac
-alone — no `okay-tiny-check` — refuses a run whose program asks what no handler answers. An effect said of a
+Each marked effect is given `put` too, the function of guide 4: any handler of it, put among those of a `Has`, so
+that javac alone refuses a run whose program asks what no handler answers. An effect said of a
 template of `Std` has no records, and may be marked as well: it is given `put` alone (`HasPutsTest`):
 
 ```java
@@ -115,9 +115,9 @@ template of `Std` has no records, and may be marked as well: it is given `put` a
 @Effect interface Log { Emit<String, Log> emit = Emit.of(Log.class); }
 @Effect sealed interface Clock { record Now() implements Clock, Op<Long, Clock> {} }
 
-String said = Has.<String>top().then(p -> ClockOps.put(p, ClockOps.answeredBy(() -> 7L)))
+String said = run(Has.<String>top().then(p -> ClockOps.put(p, ClockOps.answeredBy(() -> 7L)))
     .then(p -> LogOps.put(p, Log.emit.to(log::add))).then(p -> CountOps.put(p, Count.state.local(3)))
-    .run(stamped());                                       // "3@7"; leave out a put, and javac refuses the run
+    .handle(stamped()));                                   // "3@7"; leave out a put, and javac refuses it
 ```
 
 The handler's clauses ask what is put around it: a handler generic in its row, `<B, R extends Clock>`, is put only

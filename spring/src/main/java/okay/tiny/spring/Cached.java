@@ -14,8 +14,8 @@ import org.springframework.cache.Cache;
  * asked again is answered from the cache, and the handler that reaches the database is not asked.
  *
  * <pre>{@code
- * .handler(handlers.accounts())                                                    // the one that answers
- * .handler(Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance)) // inside it: nearer the program
+ * .then(p -> putAccounts(p, handlers.accounts()))                                  // the one that answers
+ * .then(p -> putAccounts(p, Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Balance)))  // inside it
  * }</pre>
  *
  * <p>`reads` says which operations only read: those are cached. Any other operation of the effect clears the

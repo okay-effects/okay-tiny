@@ -39,7 +39,7 @@ import okay.tiny.Fx.Op;
  * <p>Why so: a set of effects as a type variable is exact only where javac infers it, from the handlers alone; a type
  * argument written may say more ({@code DESIGN.md} section 4). A capture cannot be written. What Java does not allow:
  * one {@code put} for any effect — {@code ? extends F} beside what was answered would be {@code F & M}, of two type
- * variables — so it is a function a effect, of three lines, written by hand or by {@code okay-tiny-sugar}. A null in
+ * variables — so it is a function an effect, of three lines, written by hand or by {@code okay-tiny-sugar}. A null in
  * place of a {@code Has} said of a type compiles, and fails where the handlers are put, before the program is run;
  * a null handler does not compile, its clauses' row being a capture.
  */

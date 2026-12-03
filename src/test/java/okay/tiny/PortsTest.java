@@ -102,7 +102,8 @@ class PortsTest {
     PaymentsWithEffects(Accounts accounts, Clock clock) { this.accounts = accounts; this.clock = clock; }
 
     Receipt pay(String from, String to, long amount) {
-      return run(Fx.<Receipt>top().handler(throwing()).handler(time(clock)).handler(bank(accounts))
+      return run(Has.<Receipt>top().then(p -> putRefuse(p, throwing())).then(p -> putTime(p, time(clock)))
+          .then(p -> putBank(p, bank(accounts)))
           .handle(PortsTest.pay(from, to, amount)));
     }
   }
@@ -145,32 +146,52 @@ class PortsTest {
 
   /** It reads through the bank outside it, so it stands inside a program whose row keeps Bank. */
   static <R extends Bank & Time & Refuse> Comp<Planned<Receipt>, R> planned(String from, String to, long amount) {
-    return Fx.<R, Planned<Receipt>>row().handler(dry()).handle(pay(from, to, amount));
+    return Has.<R, Planned<Receipt>>row().then(p -> putBank(p, dry())).handle(pay(from, to, amount));
   }
 
   @Test
   void whatTheUseCaseCanNowBeGiven() {
     MapAccounts accounts = new MapAccounts();
-    var world = Fx.<Receipt>top();
 
     // every operation, as data
     var audit = new ArrayList<Op<?, ?>>();
-    run(world.handler(throwing()).handler(time(() -> 1700)).handler(bank(accounts)).handle(pay("ann", "bob", 30)),
+    run(Has.<Receipt>top().then(p -> putRefuse(p, throwing())).then(p -> putTime(p, time(() -> 1700)))
+        .then(p -> putBank(p, bank(accounts))).handle(pay("ann", "bob", 30)),
         audit::add);
     assertEquals(List.of(new Bank.Balance("ann"), new Bank.Move("ann", "bob", 30), new Time.Now()), audit);
 
     // a refusal as a value
-    Optional<Receipt> none = run(Fx.<Optional<Receipt>>top().handler(time(() -> 1700)).handler(bank(accounts))
-        .handler(optional())
+    Optional<Receipt> none = run(Has.<Optional<Receipt>>top().then(p -> putTime(p, time(() -> 1700)))
+        .then(p -> putBank(p, bank(accounts)))
+        .then(p -> putRefuse(p, optional()))
         .handle(pay("ann", "bob", 500)));
     assertEquals(Optional.empty(), none);
 
     // a dry run: the real balances are read, nothing is moved
     Map<String, Long> untouched = Map.copyOf(accounts.balances);
-    Planned<Receipt> plan = run(Fx.<Planned<Receipt>>top()
-        .handler(throwing()).handler(time(() -> 1700)).handler(bank(accounts))
+    Planned<Receipt> plan = run(Has.<Planned<Receipt>>top()
+        .then(p -> putRefuse(p, throwing())).then(p -> putTime(p, time(() -> 1700)))
+        .then(p -> putBank(p, bank(accounts)))
         .handle(planned("ann", "bob", 30)));
     assertEquals(List.of(new Bank.Move("ann", "bob", 30)), plan.moves());
     assertEquals(untouched, accounts.balances);
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Bank, X, B> putBank(Has<R, P, M, A, B> in,
+      Handler<Bank, X, A, M> h) {
+    return (Has<R, M, ? extends Bank, X, B>) Has.put(in, h);
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Time, X, B> putTime(Has<R, P, M, A, B> in,
+      Handler<Time, X, A, M> h) {
+    return (Has<R, M, ? extends Time, X, B>) Has.put(in, h);
+  }
+
+  @SuppressWarnings("unchecked")
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Refuse, X, B> putRefuse(Has<R, P, M, A, B> in,
+      Handler<Refuse, X, A, M> h) {
+    return (Has<R, M, ? extends Refuse, X, B>) Has.put(in, h);
   }
 }

@@ -109,7 +109,7 @@ Three things are not such a call:
   made while the program is being made, and takes Java's stack. Put it off: `defer(() -> odd(n - 1))`.
 - **A call with something after it** — `again(n - 1).map(v -> v + 1)` — has that something to come back to.
   Deferred, it takes no stack, but the heap grows with the depth.
-- **A call inside a handler put anew, or inside `ensuring`** — `row().handler(h).handle(again(n - 1))` — has the
+- **A call inside a handler put anew, or inside `ensuring`** — `row().then(p -> put(p, h)).handle(again(n - 1))` — has the
   handler's `ret`, or the closing, to come back to. Each level is a part more, kept to the end. Put the
   handler, or the `ensuring`, around the loop and not in it.
 
@@ -161,45 +161,39 @@ The type `Handler<Stock, B, B, R>` is read in section 5. For a handler that only
 
 ## 4. Putting the handlers, and running
 
-The handlers are put around a program once, at the entry point, and `run` takes the result.
+The handlers are put around a program once, at the entry point, and `run` takes the result. For each effect one
+function, apart from it, puts any handler of it; its signature says the effect, with one cast, and it is the same
+three lines for every effect (`okay-tiny-sugar` writes it for an effect marked `@Effect`, section 11 has the
+library's own):
 
 ```java
-Order order = run(Fx.<Order>top()
-    .handler(clockAt(1700)).handler(ids(100)).handler(refusing()).handler(prices(table)).handler(stock(left))
+@SuppressWarnings("unchecked")
+static <R, P, M extends P, X, A, B> Has<R, M, ? extends Stock, X, B> putStock(Has<R, P, M, A, B> in,
+    Handler<Stock, X, A, ? super M> h) {
+  return (Has<R, M, ? extends Stock, X, B>) Has.put(in, h);
+}
+// and putPrices, putRefusal, putIds, putClock, putMail: the same, of their effects
+
+Order order = run(Has.<Order>top()
+    .then(p -> putClock(p, clockAt(1700))).then(p -> putIds(p, ids(100))).then(p -> putRefusal(p, refusing()))
+    .then(p -> putPrices(p, prices(table))).then(p -> putStock(p, stock(left)))
     .handle(place(good)));
 // Order[id=101, email=ann@mail, total=9, at=1700]
 ```
 
-- `Fx.<Order>top()` starts at the top of an application: nothing is to be left unanswered. `Order` is what the
+- `Has.<Order>top()` starts at the top of an application: nothing is to be left unanswered. `Order` is what the
   whole gives — here what the program gives, since these handlers only answer; javac cannot infer it here, so
   it is said.
-- `.handler(h)` puts a handler; the outermost first, each inside those before it, so the last is the nearest to
-  the program.
+- `.then(p -> putStock(p, h))` puts a handler; the outermost first, each inside those before it, so the last is
+  the nearest to the program.
 - `.handle(program)` gives a program again, with nothing left to ask; `run` accepts only such a one.
 
-Leave out `.handler(clockAt(1700))` and it does not compile: `place` asks `Clock`, and no handler of it is put.
-That is the check that replaces a container failing at start-up.
-
-It holds as long as javac infers what the handlers answer. Written by hand — `top().<R, A>handler(h)` — the type
-may say more than is put, and `okay-tiny-check` is what refuses that. `Has` puts handlers so that javac alone holds
-it: what they answer is a capture, a type of no name, and no type argument can say it. For each effect one function,
-apart from it, puts any handler of it — its signature says the effect, with one cast; the handlers and the program
-are as ever:
-
-```java
-@SuppressWarnings("unchecked")
-static <P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in, Handler<Count, X, A, ? super M> h) {
-  return (Has<M, ? extends Count, X, B>) Has.put(in, h);
-}
-
-int n = Has.<Integer>top().then(p -> log(p, Log.emit.to(sink))).then(p -> count(p, Count.state.local(3)))
-    .run(counted());                                                   // 30
-```
-
-Leave out `log` and javac refuses the run: `counted` asks `Log`. The clauses of a handler put so ask what is around
-it, `M`: a handler generic in its row, `<B, R extends Clock> Handler<Mail, B, B, R> mailer(..)`, is put only where a
-clock is put around it (`HasTest`). What Java does not allow is one `put` for any effect: it is a function of three
-lines a effect, which `okay-tiny-sugar` writes for an effect marked `@Effect`.
+Leave out the clock and it does not compile: `place` asks `Clock`, and no handler of it is put. That is the check
+that replaces a container failing at start-up. javac alone holds it, with no tool: what the handlers answer is a
+capture, a type of no name, and no type argument written can say more than is put. The clauses of a handler ask
+what is around it, `M`: a handler generic in its row, `<B, R extends Clock> Handler<Mail, B, B, R>`, is put only
+where a clock is put before it (section 8). What Java does not allow is one `put` for any effect: so it is a
+function an effect.
 
 ## 5. A handler in full: a fold
 
@@ -275,17 +269,20 @@ The same program, and a cart with a bad address and two lines out of stock:
 
 ```java
 // stop at the first: throws "email: not an address"
-run(Fx.<Order>top().handler(refusing())
-    .handler(clockAt(1700)).handler(ids(100)).handler(prices(table)).handler(stock(left)).handle(place(bad)));
+run(Has.<Order>top().then(p -> putRefusal(p, refusing()))
+    .then(p -> putClock(p, clockAt(1700))).then(p -> putIds(p, ids(100))).then(p -> putPrices(p, prices(table)))
+    .then(p -> putStock(p, stock(left))).handle(place(bad)));
 
 // no result: Optional.empty
-run(Fx.<Optional<Order>>top().handler(trying())
-    .handler(clockAt(1700)).handler(ids(100)).handler(prices(table)).handler(stock(left)).handle(place(bad)));
+run(Has.<Optional<Order>>top().then(p -> putRefusal(p, trying()))
+    .then(p -> putClock(p, clockAt(1700))).then(p -> putIds(p, ids(100))).then(p -> putPrices(p, prices(table)))
+    .then(p -> putStock(p, stock(left))).handle(place(bad)));
 
 // all of them, and the program goes on:
 // Checked[Order[..], [email: not an address, tea: out of stock, pot: out of stock]]
-run(Fx.<Checked<Order>>top().handler(collecting())
-    .handler(clockAt(1700)).handler(ids(100)).handler(prices(table)).handler(stock(left)).handle(place(bad)));
+run(Has.<Checked<Order>>top().then(p -> putRefusal(p, collecting()))
+    .then(p -> putClock(p, clockAt(1700))).then(p -> putIds(p, ids(100))).then(p -> putPrices(p, prices(table)))
+    .then(p -> putStock(p, stock(left))).handle(place(bad)));
 ```
 
 What to read here:
@@ -295,8 +292,8 @@ What to read here:
   so no `switch` is needed.
 - `collecting` goes on after a refusal — `k.apply(null, ..)` — which an exception cannot do. Its `ret` gives
   the last state together with the value.
-- A handler's result type is its own, and what the whole gives is said first: `Fx.<Optional<Order>>top()` with
-  `trying`, `Fx.<Checked<Order>>top()` with `collecting`. Nothing in `place` changed.
+- A handler's result type is its own, and what the whole gives is said first: `Has.<Optional<Order>>top()` with
+  `trying`, `Has.<Checked<Order>>top()` with `collecting`. Nothing in `place` changed.
 
 With an interface and three implementations this would be three shapes of `place`: a `throw` through it, a list
 of errors carried through it, an `Optional` at every step.
@@ -334,7 +331,7 @@ gave:
 Comp<String, Std.Choice> outfit = choose(List.of("tea", "cup")).flatMap(sku ->
     choose(List.of(1, 2)).map(qty -> qty + " " + sku));
 
-run(Fx.<List<String>>top().handler(all()).handle(outfit)); // [1 tea, 2 tea, 1 cup, 2 cup]
+run(Has.<List<String>>top().then(p -> Std.choice(p, all())).handle(outfit)); // [1 tea, 2 tea, 1 cup, 2 cup]
 ```
 
 A state is a value on each of those ways: a rest gone on with twice goes on with two states.
@@ -374,22 +371,24 @@ static <B, R extends Stock> Handler<Stock, B, B, R> audited(List<String> audit) 
 `<R extends Stock>` says it needs another handler of `Stock` outside. Inside its own clause a handler is not in
 force, so `perform(r)` reaches the next one.
 
-**A handler inside a program.** `Fx.<R, B>row()` starts where `Fx.<B>top()` does, but leaves the row `R`
+**A handler inside a program.** `Has.<R, B>row()` starts where `Has.<B>top()` does, but leaves the row `R`
 unanswered: the result is a program again, of that row.
 
 ```java
 static <R extends Stock & Refusal & Clock> Comp<String, R> confirmed(Cart cart, List<String> outbox,
                                                                     List<String> audit) {
-  return Fx.<R, String>row().handler(audited(audit)).handler(stamped(outbox)).handle(confirm(cart));
+  return Has.<R, String>row().then(p -> putStock(p, audited(audit))).then(p -> putMail(p, stamped(outbox)))
+      .handle(confirm(cart));
 }
 ```
 
 `confirm` asks `Mail`, `Stock` and `Refusal`. `confirmed` answers `Mail` here and audits `Stock` on its way
-out; `Stock`, `Refusal` and `Clock` are still in its type, for whoever is outside.
+out; `Stock`, `Refusal` and `Clock` are still in its type, for whoever is outside. The handlers put here ask
+them, and javac checks that they stay: `stamped` asks `Clock`, which `R` has.
 
 ```java
-run(Fx.<String>top().handler(clockAt(1700)).handler(refusing()).handler(stock(left))
-    .handle(confirmed(good, outbox, audit)));
+run(Has.<String>top().then(p -> putClock(p, clockAt(1700))).then(p -> putRefusal(p, refusing()))
+    .then(p -> putStock(p, stock(left))).handle(confirmed(good, outbox, audit)));
 // outbox: [1700 ann@mail: reserved]      audit: [tea x2 -> true, cup x1 -> true]
 ```
 
@@ -398,7 +397,7 @@ nearest first, and the row of a program a function is given is whatever its call
 
 ```java
 static <A, R> Comp<Final<Integer, A>, R> withACounter(Comp<A, R> program) {
-  return Fx.<R, Final<Integer, A>>row().handler(Count.state.from(0)).handle(program);
+  return Has.<R, Final<Integer, A>>row().then(p -> putCount(p, Count.state.from(0))).handle(program);
 }
 ```
 
@@ -414,10 +413,11 @@ function that makes its part itself, as `confirmed` does, has nothing to mind: i
 it is answered.
 
 ```java
-var shop = Fx.<Order>top().handler(clockAt(1700)).handler(ids(0)).handler(prices(table)).handler(stock(left));
+var shop = Has.<Order>top().then(p -> putClock(p, clockAt(1700))).then(p -> putIds(p, ids(0)))
+    .then(p -> putPrices(p, prices(table))).then(p -> putStock(p, stock(left)));
 
 var seen = new ArrayList<String>();
-run(shop.handler(refusing()).handle(place(good)), op -> seen.add(op.getClass().getSimpleName()));
+run(shop.then(p -> putRefusal(p, refusing())).handle(place(good)), op -> seen.add(op.getClass().getSimpleName()));
 // [Reserve, Reserve, Total, Next, Now]
 ```
 
@@ -439,7 +439,7 @@ its rest, or by an exception.
 ```java
 var log = new ArrayList<String>();
 assertThrows(IllegalArgumentException.class,
-    () -> run(shop.handler(refusing()).handle(ensuring(place(bad), () -> log.add("closed")))));
+    () -> run(shop.then(p -> putRefusal(p, refusing())).handle(ensuring(place(bad), () -> log.add("closed")))));
 // log: [closed]
 ```
 
@@ -478,9 +478,13 @@ static <R extends Count> Comp<String, R> counted() {
       .flatMap(x -> Count.state.get()).map(n -> "at " + n);
 }
 
-run(Fx.<Final<Integer, String>>top().handler(Count.state.from(0)).handle(counted()));
+run(Has.<Final<Integer, String>>top().then(p -> putCount(p, Count.state.from(0))).handle(counted()));
 // Final[state=10, value=at 10]
 ```
+
+`putCount` is the function of section 4, of `Count`: an effect said of a template is put as any other
+(`okay-tiny-sugar` writes it for one marked `@Effect`). The library's own effects have theirs:
+`Std.choice(p, all())`, `Monads.maybe(p, maybe())`, `Async.put(p, h)`, and the step `Async::blocking`.
 
 | Template | An effect said of it asks | Its handlers | The part gives |
 |---|---|---|---|
@@ -523,7 +527,7 @@ interface Ctl { Prompt<Integer, Ctl> p = Prompt.of(Ctl.class); }
 static <R extends Ctl> Comp<Integer, R> twice() {
   return Ctl.p.<Integer, R>shift(k -> k.apply(1).flatMap(a -> k.apply(2).map(b -> a + b))).map(x -> x * 10);
 }
-run(Fx.<Integer>top().handle(reset(Ctl.p, twice())));       // 30: the rest, times ten, gone on with twice
+run(reset(Ctl.p, twice()));                           // 30: the rest, times ten, gone on with twice
 ```
 
 `dollar(p, value -> program, part)` gives the part's value to a return clause, outside the delimiter; a body
@@ -572,8 +576,9 @@ static <R extends Maybe & Choice & Count> Comp<String, R> mixed(Optional<String>
   return Monads.<String, R>from(name).flatMap(n -> Monads.<Integer, R>from(List.of(1, 2)).flatMap(i ->
       Count.state.<R>update(s -> s + i).flatMap(none -> Count.state.<R>get()).map(s -> n + i + ":" + s)));
 }
-run(Fx.<Optional<List<Final<Integer, String>>>>top().handler(maybe()).handler(all())
-    .handler(Count.state.from(0)).handle(mixed(Optional.of("x"))));  // Optional[[Final[1, x1:1], Final[2, x2:2]]]
+run(Has.<Optional<List<Final<Integer, String>>>>top().then(p -> Monads.maybe(p, maybe()))
+    .then(p -> Std.choice(p, all())).then(p -> putCount(p, Count.state.from(0)))
+    .handle(mixed(Optional.of("x"))));                     // Optional[[Final[1, x1:1], Final[2, x2:2]]]
 ```
 
 Any monad at all — written as `pure` and `bind`, `Monad.of(Writer::pure, ..)` — is the base of a program:
@@ -585,12 +590,12 @@ The order of two handlers is meaning. A failure inside a state keeps the state; 
 lost with the part (`StdTest.theOrderOfTwoHandlersIsTheOrderOfTwoMonads`):
 
 ```java
-run(Fx.<Final<Integer, Result<String, String>>>top().handler(Count.state.from(0)).handler(Odd.fail.result())
-    .handle(countThenFail()));
+run(Has.<Final<Integer, Result<String, String>>>top().then(p -> putCount(p, Count.state.from(0)))
+    .then(p -> putOdd(p, Odd.fail.result())).handle(countThenFail()));
 // Final[state=1, value=Failed[error=no]]
 
-run(Fx.<Result<String, Final<Integer, String>>>top().handler(Odd.fail.result()).handler(Count.state.from(0))
-    .handle(countThenFail()));
+run(Has.<Result<String, Final<Integer, String>>>top().then(p -> putOdd(p, Odd.fail.result()))
+    .then(p -> putCount(p, Count.state.from(0))).handle(countThenFail()));
 // Failed[error=no]
 ```
 
@@ -638,12 +643,14 @@ static final class Desk {
   private int lastId;
 
   Optional<Order> place(Cart cart) {
-    return run(Fx.<Optional<Order>>top()
-        .handler(clockAt(System.currentTimeMillis()))
-        .handler(handling(Ids.class, op -> switch (op) { case Ids.Next next -> answer(next, ++lastId); }))
-        .handler(trying())
-        .handler(prices(table))
-        .handler(stock(left))
+    return run(Has.<Optional<Order>>top()
+        .then(p -> putClock(p, clockAt(System.currentTimeMillis())))
+        .then(p -> putIds(p, handling(Ids.class, op -> switch (op) {
+          case Ids.Next next -> answer(next, ++lastId);
+        })))
+        .then(p -> putRefusal(p, trying()))
+        .then(p -> putPrices(p, prices(table)))
+        .then(p -> putStock(p, stock(left)))
         .handle(GuideTest.place(cart)));
   }
 }
@@ -652,7 +659,7 @@ static final class Desk {
 `Desk` is what a container would make and inject. `place(cart)`, the business logic, knows nothing of it.
 
 **The handlers put once, named.** `Desk.place` writes its chain, and so would every other entry point. `Has`
-(section 4) puts the handlers once and keeps them: a class of the application names what its use cases may ask
+puts the handlers once and keeps them: a class of the application names what its use cases may ask
 as the bound of its type parameter, and an entry point is a line:
 
 ```java
@@ -661,8 +668,8 @@ static final class Orders<V extends Stock & Refusal & Clock> extends Has.Named<V
   Orders(Has.Fixed<? extends V> handlers) { super(handlers); }
 }
 
-Orders<?> orders = Has.top().then(p -> refusal(p, first())).then(p -> clock(p, clockAt(1700)))
-    .then(p -> stock(p, stock(left))).then(p -> Has.as(p, Orders::new));
+Orders<?> orders = Has.top().then(p -> putRefusal(p, refusing())).then(p -> putClock(p, clockAt(1700)))
+    .then(p -> putStock(p, stock(left))).then(p -> Has.as(p, Orders::new));
 
 Order order = orders.run(place(cart));             // and orders.run(program, see)
 ```
@@ -677,7 +684,7 @@ What it takes, and its limits:
 - **Each run does the steps again**, for the type of its program — the same handlers serve a program of `Order`
   and one of `Long` — so a handler with a state begins anew, and two runs share nothing. They are handlers that
   leave the part's type as it is: one that makes an `Optional` of the part stays inside the program
-  (`Fx.row()`), where its type is said; `Has.as` refuses it.
+  (`Has.row()`), where its type is said; `Has.as` refuses it.
 - **The effects get a name where Java lets an intersection be written**: the bound of a class's type variable.
   The class is held as `Orders<?>`; each `run` then takes a program of those effects, or of fewer.
 
@@ -696,7 +703,8 @@ program is given to it by a method reference:
 interface Priced<A> { <R extends Prices & Clock> Comp<A, R> program(); }
 
 static <A> A priced(Map<String, Long> table, Priced<A> in) {
-  return run(Fx.<A>top().handler(clockAt(7)).handler(prices(table)).handle(in.program()));
+  return run(Has.<A>top().then(p -> putClock(p, clockAt(7))).then(p -> putPrices(p, prices(table)))
+      .handle(in.program()));
 }
 
 priced(table, GuideTest::pen);      // <R extends Prices> Comp<Long, R> pen(): fewer effects is a program of it too
@@ -714,9 +722,9 @@ time.
 A test puts other handlers. There is nothing to mock and no container to start:
 
 ```java
-run(Fx.<Order>top()
-    .handler(clockAt(0)).handler(ids(0)).handler(refusing())
-    .handler(prices(Map.of("tea", 4L))).handler(stock(Map.of("tea", 5)))
+run(Has.<Order>top()
+    .then(p -> putClock(p, clockAt(0))).then(p -> putIds(p, ids(0))).then(p -> putRefusal(p, refusing()))
+    .then(p -> putPrices(p, prices(Map.of("tea", 4L)))).then(p -> putStock(p, stock(Map.of("tea", 5))))
     .handle(place(cart)));
 ```
 
@@ -738,7 +746,8 @@ Three things a test can check that a mock cannot easily:
 | `incompatible types: String cannot be converted to Long` | an answer, or a next state, of another type |
 | `no suitable method found for run` | an effect still in the row of what is run |
 | `inference variable F has incompatible equality constraints Clock,Stock` | a record of `Clock` that says `Op<.., Stock>`: its handler's clause is of another effect |
-| `method handler in class Handlers cannot be applied` | a handler that asks an effect that does not stay around it; or one put around a part of another type |
+| `method putMail in class .. cannot be applied to given types` | a handler that asks an effect not put around it (and not staying); or one put around a part of another type |
+| `method as in class Has<..> cannot be applied` | a class that names an effect no handler put answers; or a handler kept that changes the type of the part |
 
 **When it runs:**
 
@@ -750,15 +759,15 @@ Three things a test can check that a mock cannot easily:
 
 **Worth knowing:**
 
-- The type said at `top()` and `row()` is what the whole gives, not what the part does: with `trying` around a
+- The type said at `Has.top()` and `Has.row()` is what the whole gives, not what the part does: with `trying` around a
   part that gives an `Order` it is `Optional<Order>`. A handler whose result does not say what its part gives —
   `Handler<Mail, A, String, R>` — has to be told: `Shop.<List<String>, Object>logging()`.
-- A handler's row is exactly what is around it. One that asks an effect is written generic in its row,
-  `<R extends Clock>`; one declared with a row of its own — `Handler<Mail, B, B, Object>` — can be put only where
-  that is the row around it. That is what makes the rest a clause is given say all it still asks.
+- A handler's row is what is around it, or less. One that asks an effect is written generic in its row,
+  `<R extends Clock>`, and is put only where a clock is put before it; one declared with a row of its own —
+  `Handler<Mail, B, B, Object>`, asking nothing — can be put anywhere, held in a variable as it is.
 - Handlers put once and used for several programs are a `var`: the type of the chain names a row javac
   inferred, which cannot be written.
-- A row of several effects cannot be written as a type argument — `Fx.<Stock & Clock, A>row()` is not Java.
+- A row of several effects cannot be written as a type argument — `Has.<Stock & Clock, A>row()` is not Java.
   Put the handlers in a method whose type variable is that row: `<R extends Stock & Clock>`.
 - A handler is found by its effect's class, and a class has no type argument: an effect with one is written as
   a template, and each use of it is an effect of its own, as `Std`'s are (section 11).

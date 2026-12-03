@@ -110,8 +110,9 @@ final class PaymentsWithEffects {
   private final Clock clock;
 
   Receipt pay(String from, String to, long amount) {
-    return run(Fx.<Receipt>top().handler(throwing()).handler(time(clock)).handler(bank(accounts))
-        .handle(PortsTest.pay(from, to, amount)));
+    return run(Has.<Receipt>top().then(p -> putRefuse(p, throwing())).then(p -> putTime(p, time(clock)))
+        .then(p -> putBank(p, bank(accounts))).handle(PortsTest.pay(from, to, amount)));
+    // putRefuse, putTime, putBank: one function an effect, three lines each (guide 4), or okay-tiny-sugar's
   }
 }
 ```
@@ -161,7 +162,7 @@ static <A, R extends Bank> Handler<Bank, A, Planned<A>, R> dry() {
 }
 
 static <R extends Bank & Time & Refuse> Comp<Planned<Receipt>, R> planned(String from, String to, long amount) {
-  return Fx.<R, Planned<Receipt>>row().handler(dry()).handle(pay(from, to, amount));
+  return Has.<R, Planned<Receipt>>row().then(p -> putBank(p, dry())).handle(pay(from, to, amount));
 }
 ```
 

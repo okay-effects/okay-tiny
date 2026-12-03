@@ -1,8 +1,8 @@
 # okay-tiny
 
-Algebraic effects for Java 21 in one file: [`Fx.java`](src/main/java/okay/tiny/Fx.java), 450 lines of code, no
-dependency, no threads, no reflection, no bytecode tricks. It is meant to be read in an hour and copied into a code
-base that will not take a library.
+Algebraic effects for Java 21 in two files: [`Fx.java`](src/main/java/okay/tiny/Fx.java), the kernel, and
+[`Has.java`](src/main/java/okay/tiny/Has.java), how handlers are put — no dependency, no threads, no reflection, no
+bytecode tricks. They are meant to be read in an hour and copied into a code base that will not take a library.
 
 A program asks operations and does nothing else to the world. A handler says what each operation means. The
 program's type says what it may ask, and javac refuses a program whose effects are not all handled.
@@ -41,19 +41,20 @@ static <A, R> Handler<Refusal, A, Optional<A>, R> trying() {
 
 // one function an effect, apart from it, puts any handler of it (okay-tiny-sugar writes it for an @Effect)
 @SuppressWarnings("unchecked")
-static <P, M extends P, X, A, B> Has<M, ? extends Stock, X, B> putStock(Has<P, M, A, B> in,
-                                                                        Handler<Stock, X, A, ? super M> h) {
-  return (Has<M, ? extends Stock, X, B>) Has.put(in, h);
+static <R, P, M extends P, X, A, B> Has<R, M, ? extends Stock, X, B> putStock(Has<R, P, M, A, B> in,
+    Handler<Stock, X, A, ? super M> h) {
+  return (Has<R, M, ? extends Stock, X, B>) Has.put(in, h);
 }
 // .. and putRefusal, the same
 
 // the handlers are put once, at the entry point: javac alone refuses one forgotten, and a program that asks more
-Optional<Order> o = Has.<Optional<Order>>top().then(p -> putRefusal(p, trying())).then(p -> putStock(p, stock(left)))
-    .run(place(cart));
+Optional<Order> o = run(Has.<Optional<Order>>top().then(p -> putRefusal(p, trying()))
+    .then(p -> putStock(p, stock(left))).handle(place(cart)));
 ```
 
-Around a part of a program, inside it, handlers are put by `Fx.<R, B>row().handler(h)..handle(part)` (guide 8);
-`okay-tiny-check` keeps the type arguments of `handler(..)` from being written there.
+Around a part of a program, inside it, handlers are put by `Has.<R, B>row().then(p -> putStock(p, h))..handle(part)`:
+a program again, that asks `R` (guide 8). An application keeps its handlers once, named, and an entry point is
+`shop.run(place(cart))` (`Has.Named`, guide 12).
 
 ## Install
 
@@ -61,7 +62,7 @@ Around a part of a program, inside it, handlers are put by `Fx.<R, B>row().handl
 repositories { maven("https://okay-effects.github.io/okay-tiny/maven") }
 dependencies {
   implementation("io.github.okay-effects:okay-tiny:0.1.0")
-  annotationProcessor("io.github.okay-effects:okay-tiny-check:0.1.0")   // the check below; javac's API alone
+  annotationProcessor("io.github.okay-effects:okay-tiny-check:0.1.0")   // plain words, below; optional
 }
 ```
 
@@ -74,18 +75,17 @@ dependencies {
 <!-- maven-compiler-plugin: <annotationProcessorPaths><path>io.github.okay-effects:okay-tiny-check:0.1.0</path> -->
 ```
 
-javac checks the rows as long as it infers them. `okay-tiny-check`, an annotation processor, refuses the one way
-to say them by hand that would let an effect go unhandled — a handler put with its type arguments written,
-`top().<R, A>handler(h)` — so that a program whose effects are not all handled does not compile at all
-(DESIGN.md section 4). Direct style brings it with it. With annotation processing on, `-Xlint:processing` warns
-of annotations no processor claims (JUnit's): under `-Werror`, add `-Xlint:-processing`.
+javac alone refuses a program whose effects are not all handled. Its words are of inference variables and
+captures; `okay-tiny-check`, an annotation processor on javac's public API, says beside them which effect is left
+and where — `okay-tiny: place(cart) asks Clock, which no handler put answers`. It refuses nothing javac compiles.
+Direct style brings it with it. With annotation processing on, `-Xlint:processing` warns of annotations no
+processor claims (JUnit's): under `-Werror`, add `-Xlint:-processing`.
 
-Java 21, no dependency, the module `okay.tiny`; it goes into a GraalVM native image as it is. Or copy `Fx.java`
-into your code base: it is one file, made to be read and owned. `Std.java` is a second, with the usual effects;
-`Async.java` a third: asynchrony, for a
-program that waits; `Has.java` a fourth: handlers put so that javac alone checks every effect is answered, and
-an application's kept once, so that an entry point is `shop.run(place(cart))`; `Control.java` a fifth, if you want it: a shift that changes the type of its delimiter's
-answer (answer-type modification: printf's holes, typed formatters). Two artifacts more, each depending on this one alone:
+Java 21, no dependency, the module `okay.tiny`; it goes into a GraalVM native image as it is. Or copy `Fx.java` and
+`Has.java` into one package of your code base: they are made to be read and owned. `Std.java` is a third, with the
+usual effects; `Async.java` a fourth: asynchrony, for a program that waits; `Control.java` a fifth, if you want it:
+a shift that changes the type of its delimiter's answer (answer-type modification: printf's holes, typed
+formatters). Two artifacts more, each depending on this one alone:
 `okay-tiny-direct` ([direct style](docs/direct.md), a plugin of javac) and `okay-tiny-spring` ([in a Spring Boot
 service](docs/spring.md): a transaction around a part of a program, the operations in a log and the metrics;
 Spring's own PetClinic on okay-tiny, its tests unchanged:
@@ -108,13 +108,14 @@ an effect marked `@Effect` gets a function for each operation and its port as a 
 | `ensuring(part, after)` | `after` runs when the part ends: with a value, left by a clause, or by an exception |
 | `catching(part, E.class, e -> program)` | where the part throws an `E`, the program of it goes on in its place |
 | `Monads.from(optional \| list \| stream \| future)` | a monad as its effect, anywhere; `reflect` / `reify`: any monad as the base |
-| `Fx.<R, B>row().handler(outer).handler(inner).handle(part)` | handlers around a part of a program, the outermost first; `B` is what the whole gives, the row `R` is left |
-| `Fx.<B>top().handler(h).handle(program)` | around the whole program: nothing is left, and `run` takes it |
+| `Has.<R, B>row().then(p -> putOuter(p, outer)).then(p -> putInner(p, inner)).handle(part)` | handlers around a part of a program, the outermost first, each put by a function of its effect; `B` is what the whole gives, the row `R` is left |
+| `Has.<B>top().then(..).handle(program)` | around the whole program: nothing is left, and `run` takes it |
+| `Has.as(p, Shop::new)`, `shop.run(program)` | handlers kept once, by a class that names its effects (`Shop<V extends Stock & Clock> extends Has.Named<V>`); made anew for each run |
 | `run(program)`, `run(program, see)` | runs it; `see` is given every operation asked, as data, before it is answered |
 
 What javac refuses: an operation the row does not have, an effect left without a handler, a handler that leaves
 out an operation of its effect, an answer or a next state of another type, a handler that asks an effect that
-does not stay around it. `src/test/negative` has a program for each, and `NegativeTest` checks that each is
+is not put, or does not stay, around it. `src/test/negative` has a program for each, and `NegativeTest` checks that each is
 refused for its own reason.
 
 What a handler can do with the rest of its part, `k`: go on with it (an answer), leave it (the part gives the
@@ -139,7 +140,7 @@ static <R extends Count> Comp<String, R> counted() {
   return Count.state.update(n -> n + 1).flatMap(x -> Count.state.get()).map(n -> "at " + n);
 }
 
-run(Fx.<Final<Integer, String>>top().handler(Count.state.from(0)).handle(counted()));
+run(Has.<Final<Integer, String>>top().then(p -> putCount(p, Count.state.from(0))).handle(counted()));
 ```
 
 | Template | An effect said of it asks | Its handlers | The part gives |

@@ -52,17 +52,18 @@ the row `R`, so it may `perform` what stays outside its part.
 
 | | |
 |---|---|
-| `Fx.<R, B>row()` | handlers, the outermost first, around a part of a program: the whole gives `B`; the row `R` is left unanswered |
-| `Fx.<B>top()` | the same with nothing left: `Fx.<Object, B>row()` |
-| `.handler(h)` | `h` inside those put before it; its row is exactly what is around it — `R` and the effects of those before it |
-| `.handle(part)` | the part with the handlers around it: `Comp<B, R>` |
+| `Has.<R, B>row()` | handlers, the outermost first, around a part of a program: the whole gives `B`; the row `R` stays, unanswered |
+| `Has.<B>top()` | the same with nothing left: `run` takes what it handles |
+| `.then(p -> putF(p, h))` | `h` inside those put before it; its clauses may ask what is around it — `R` and the effects of those before it — or less |
+| `putF`, one an effect | `@SuppressWarnings("unchecked") static <R, P, M extends P, X, A, B> Has<R, M, ? extends F, X, B> putF(Has<R, P, M, A, B> in, Handler<F, X, A, ? super M> h) { return (Has<R, M, ? extends F, X, B>) Has.put(in, h); }` — what is answered is a capture, a type of no name, so no type argument says more than is put. Written once an effect, or by `okay-tiny-sugar` (`FOps.put`); the library's own: `Std.choice(p, all())`, `Monads.maybe(p, maybe())`, `Async.put(p, h)`, the step `Async::blocking` |
+| `.handle(part)` | the part with the handlers around it: `Comp<B, R>`; refused where the part asks more than is put and stays |
 
 ## Running
 
 | | |
 |---|---|
 | `run(program)` | runs a program with nothing left to ask, and gives its value |
-| `Has.<B>top().then(p -> h1(p, ..)).then(p -> h2(p, ..)).run(program)` | handlers put so that javac alone checks the rows: what they answer is a capture, a type of no name (no type argument says it). For each effect one function puts any handler of it: `<P, M extends P, X, A, B> Has<M, ? extends F, X, B> f(Has<P, M, A, B> in, Handler<F, X, A, ? super M> h)`, `(Has<M, ? extends F, X, B>) Has.put(in, h)` (unchecked: written once a effect, or by `okay-tiny-sugar`); the handler's clauses ask `M`, what is around it. The library's own effects have theirs: `Std.choice(p, all())`, `Monads.maybe(p, maybe())`, `Async.put(p, handler)` and the step `Async::blocking`. `run(program, see)` too |
+| `run(Has.<B>top().then(..).handle(program))` | the whole program under its handlers |
 | `run(program, handler)` | runs it with its one handler, what that gives inferred: `run(counted(), Count.state.from(0))` is a `Final<Integer, ..>` with no `top()` |
 | `Has.as(p, Shop::new)`, `final class Shop<V extends A & B> extends Has.Named<V>` | the handlers of an application put once by `Has` (guide 12), named by a class of its own whose type parameter is bounded by its effects, held as `Shop<?>`: javac refuses a bound that names an effect no handler answers, and a program that asks more. Each run does the steps again, for its program's type (handlers that keep the part's type). `.run(program)`, `.run(program, see)`; with `.then(Async::blocking)` among the steps also `.future(program)`, `.future(program, executor)`, `.future(program, executor, see)` — no thread waits; `.later(program)`: a `Comp<A, Async>` |
 | `run(program, see)` | the same; `see` is given every operation asked before it is answered, and stops the program by throwing |

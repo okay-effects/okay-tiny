@@ -41,8 +41,8 @@ public final class Seen {
   /**
    * Each operation of an effect timed, from asked to answered: the timer `okay.tiny.operation`, with the tags
    * `effect` and `operation`. An observer sees an operation only before it is answered; this is a handler, put
-   * inside the one that answers — {@code .handler(handlers.accounts()).handler(Seen.timed(registry,
-   * Accounts.class))} — which asks each operation again, outside, and stops the clock when the answer has come
+   * inside the one that answers — {@code .then(p -> putAccounts(p, handlers.accounts()))
+   * .then(p -> putAccounts(p, Seen.timed(registry, Accounts.class)))} — which asks each operation again, outside, and stops the clock when the answer has come
    * or the asking has failed.
    */
   public static <F, B, R extends F> Handler<F, B, B, R> timed(MeterRegistry registry, Class<F> effect) {

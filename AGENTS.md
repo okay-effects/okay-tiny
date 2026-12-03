@@ -2,8 +2,8 @@
 
 ## For agents writing code with okay-tiny
 
-okay-tiny is algebraic effects for Java 21 in one file, `okay.tiny.Fx` (and the usual effects, `okay.tiny.Std`;
-asynchrony, `okay.tiny.Async`).
+okay-tiny is algebraic effects for Java 21: the kernel `okay.tiny.Fx`, and `okay.tiny.Has`, the one way handlers
+are put (and the usual effects, `okay.tiny.Std`; asynchrony, `okay.tiny.Async`).
 A program is a value that asks operations of declared effects; a handler says what each means; the program's type
 says what it may ask, and javac refuses a program whose effects are not all handled. No dependency.
 
@@ -11,15 +11,15 @@ says what it may ask, and javac refuses a program whose effects are not all hand
 repositories { maven("https://okay-effects.github.io/okay-tiny/maven") }
 dependencies {
   implementation("io.github.okay-effects:okay-tiny:0.1.0")
-  annotationProcessor("io.github.okay-effects:okay-tiny-check:0.1.0")   // refuses handler(..) with types written
+  annotationProcessor("io.github.okay-effects:okay-tiny-check:0.1.0")   // optional: which effect is left, plainly
 }
 ```
 
-Or copy `Fx.java`: it is made to be read and owned.
+Or copy `Fx.java` and `Has.java` into one package: they are made to be read and owned.
 
 ```java
 import static okay.tiny.Fx.*;
-import okay.tiny.Fx;                 // for `Fx.<B>top()`
+import okay.tiny.Has;
 
 // 1. an effect: a sealed interface; each operation a record that says the type of its answer and its effect
 sealed interface Stock {
@@ -52,15 +52,15 @@ static <A, R> Handler<Refusal, A, Optional<A>, R> trying() {
 
 // 5. one function an effect, apart from it, puts any handler of it — okay-tiny-sugar writes it for an @Effect
 @SuppressWarnings("unchecked")
-static <P, M extends P, X, A, B> Has<M, ? extends Stock, X, B> putStock(Has<P, M, A, B> in,
-                                                                        Handler<Stock, X, A, ? super M> h) {
-  return (Has<M, ? extends Stock, X, B>) Has.put(in, h);
+static <R, P, M extends P, X, A, B> Has<R, M, ? extends Stock, X, B> putStock(Has<R, P, M, A, B> in,
+    Handler<Stock, X, A, ? super M> h) {
+  return (Has<R, M, ? extends Stock, X, B>) Has.put(in, h);
 }
 
 // 6. the handlers are put once, at the entry point, by Has: javac alone refuses one forgotten, or a program that
-//    asks more (around a part inside a program: Fx.<R, B>row().handler(h)..handle(part))
-Optional<Order> o = Has.<Optional<Order>>top().then(p -> putRefusal(p, trying())).then(p -> putStock(p, stock(left)))
-    .run(place(cart));
+//    asks more (around a part inside a program: Has.<R, B>row().then(p -> putStock(p, h))..handle(part))
+Optional<Order> o = run(Has.<Optional<Order>>top().then(p -> putRefusal(p, trying()))
+    .then(p -> putStock(p, stock(left))).handle(place(cart)));
 ```
 
 | It needs | Write |
@@ -87,7 +87,7 @@ interface Count { State<Integer, Count> state = State.of(Count.class); }
 Each of those handlers gives a type of its own around the part's (`Final<S, A>`, `Optional<A>`, `Told<T, A>`),
 and `top()` names them all, nested. Where only the part's value is wanted, the handlers that leave its type as
 it is: `.local(initial)` (the state gone with the part), `.orElse(error -> value)`, `.orThrow(error ->
-exception)`, `.to(sink)` (each item to a `Consumer`: a log, a list) — then the top is `Fx.<Order>top()`.
+exception)`, `.to(sink)` (each item to a `Consumer`: a log, a list) — then the top is `Has.<Order>top()`.
 And `Choice`, used as it is (`choose(options)`; `all()`). Delimited control, a template of a delimiter:
 `interface Ctl { Prompt<Integer, Ctl> p = Prompt.of(Ctl.class); }`, then `reset(Ctl.p, part)` and
 `Ctl.p.shift(k -> ..)`, `dollar(Ctl.p, value -> program, part)` and `Ctl.p.shift0(k -> ..)` (`k.apply(x)` the
@@ -116,7 +116,7 @@ has ended (`done.value(x)`, `done.failure(why)`); `await(work)`; `blocking()` �
 of works, each waited for as any work (`await(all(works))`): `all(works)`, `first(works)` (the first to end,
 the others stopped), `within(work, Duration.ofSeconds(2))` (fails with `Async.TimedOut`; the limit may be any
 work), `after(time)` (a timer), `onto(executor, work)` (its end told on the executor). Under `start` the
-program goes on on the thread that ended the work; `.handler(goingOn(executor))` says another, for every wait
+program goes on on the thread that ended the work; `Async.put(p, goingOn(executor))` says another, for every wait
 of a part. A `CompletionStage` only at the edge: `stage(() -> ..)` is a work, `future(program)` a
 `CompletableFuture<A>`.
 
@@ -163,11 +163,12 @@ key), `Seen.timed(registry, Accounts.class)` (each operation's time), `Seen.obse
 service's.
 
 Handlers checked by javac alone, with no tool: `Has` (guide 4). For each effect one function, apart from it, puts
-any handler of it: `<P, M extends P, X, A, B> Has<M, ? extends Count, X, B> count(Has<P, M, A, B> in, Handler<Count,
-X, A, M> h)` returning `(Has<M, ? extends Count, X, B>) Has.put(in, h)` (with `@SuppressWarnings("unchecked")`; or
+any handler of it: `<R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
+Handler<Count, X, A, ? super M> h)` returning `(Has<R, M, ? extends Count, X, B>) Has.put(in, h)` (with `@SuppressWarnings("unchecked")`; or
 `okay-tiny-sugar` writes it, `CountOps.put`, for an effect marked `@Effect`, one said of a template too; the library's
 own have theirs: `Std.choice(p, all())`, `Monads.maybe(p, maybe())`, `Async.put(p, h)`, `Async::blocking`); put by
-`Has.<B>top().then(p -> count(p, Count.state.local(3))).then(..).run(program)`.
+`run(Has.<B>top().then(p -> count(p, Count.state.local(3))).then(..).handle(program))`. The chain of `Fx` is the
+kernel's own: outside its package handlers are put only so.
 A forgotten handler, or one put inside what its clauses ask (`<B, R extends Clock>`), is javac's error.
 
 An application with many entry points keeps its handlers once (`Has.Named`, guide 12):
@@ -190,7 +191,7 @@ With `.then(Async::blocking)` among the steps a program that waits is run both w
 - Business logic is programs over declared effects. Real resources — a database, a client, a clock — are reached
   only in handlers, which are made at the entry point.
 - `run` is called once, at the entry point (`main`, a request's handler, a test). Inside a program, put a handler
-  around a part with `Fx.<R, B>row().handler(h).handle(part)`: it is a program again.
+  around a part with `Has.<R, B>row().then(p -> put(p, h)).handle(part)`: it is a program again, that asks `R`.
 - Handlers are put outermost first; each is inside those before it. The order is meaning: a failure inside a
   state keeps the state, a state inside a failure is lost with the part.
 - Many at once is an operation that holds a list (`record Total(List<String> items)`): its handler sees them all
@@ -199,15 +200,13 @@ With `.then(Async::blocking)` among the steps a program that waits is run both w
 
 ### Pitfalls
 
-- `Fx.<R, B>row()` and `Fx.<B>top()` name what the whole gives, `B` — `Optional<Order>` where a handler makes that
+- `Has.<R, B>row()` and `Has.<B>top()` name what the whole gives, `B` — `Optional<Order>` where a handler makes that
   of the part's `Order`: javac cannot infer it there. A handler that asks something is generic in its row
-  (`<R extends Clock>`): its row is exactly what is around it. A row of several
+  (`<R extends Clock>`): put only where a clock is put before it, or stays. A row of several
   effects is a type variable of the enclosing method, `<R extends Stock & Clock>`: it cannot be written as a
   type argument.
-- Never write the type arguments of `handler(..)` (`top().<R, A>handler(h)`): the row inside the handlers is
-  exact only where javac infers it, and written it may say an effect no handler answers — the program compiles and
-  fails when that is asked. With `okay-tiny-check` as an `annotationProcessor` javac refuses it in every file
-  (direct style brings it with it).
+- A put function is written once an effect, never one generic in the effect: Java has no `F & M` of two type
+  variables. Its cast is the one unchecked line: say the effect of the handler it takes, and no other.
 - An effect interface has no generic supertype of its own; each record says `Op<Answer, Effect>`. Two effects
   that extended `Op<.., Self>` could never bound one row.
 - A handler is found by its effect's class, and a class has no type argument. So an effect with a type
@@ -228,8 +227,9 @@ With `.then(Async::blocking)` among the steps a program that waits is run both w
   values` — an operation without a clause; `no suitable method found for run` — an effect still in the row. In a
   `@Direct` method the plugin says the first plainly, at the `$`: `this $ asks Log, which the row R of place() has
   not (R extends Stock & Refusal)`. With `okay-tiny-check`, in any code, after javac's words: `okay-tiny: counted()
-  asks Log, which no handler around it answers`; of `Has` too: `mailer() asks Clock, which no handler put around it
-  answers`, `Orders names Clock, which no handler put answers`, a kept handler that changes the type of the part.
+  asks Log, which no handler put answers`; `mailer() asks Clock, which no handler put around it answers`,
+  `Orders names Clock, which no handler put answers`, `sent() asks Mail, which Orders does not name`, a kept
+  handler that changes the type of the part.
 
 ### Pointers
 

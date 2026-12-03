@@ -53,7 +53,7 @@ waits for one work. A deadline, a first-of-two, a retry are written the same way
 ## Meaning one: the thread waits
 
 ```java
-int sum = run(Fx.<Integer>top().handler(blocking()).handle(total(a, b, c)));
+int sum = run(total(a, b, c), blocking());
 ```
 
 `blocking()` is a handler like any other: it starts the work, waits on the thread that runs the program until
@@ -80,9 +80,9 @@ left. The other handlers are inside the program and go on with its rest, each wi
 
 ```java
 Comp<Integer, Async> counted =
-    Fx.<Async, Final<Integer, Integer>>row().handler(Count.state.from(10)).handle(countedPrice(price))
-        .map(Final::state);
-start(counted, done);
+    Has.<Async, Final<Integer, Integer>>row().then(p -> putCount(p, Count.state.from(10)))
+        .handle(countedPrice(price)).map(Final::state);
+start(counted, done);                                     // putCount: the put of Count, guide 4
 ```
 
 javac refuses a program that still asks something else (`no suitable method found for start`).
@@ -167,7 +167,7 @@ one that must not be kept. Two words say another.
 
 ```java
 await(onto(executor, sent))                                            // this work's end is told on the executor
-Fx.<Async, A>row().handler(goingOn(executor)).handle(part)             // every wait of the part
+Has.<Async, A>row().then(p -> Async.put(p, goingOn(executor))).handle(part)   // every wait of the part
 ```
 
 `onto(executor, work)` is a function of a work, as `within` is: the work, with `done` called on the executor.
