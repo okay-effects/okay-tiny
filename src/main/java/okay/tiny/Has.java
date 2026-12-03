@@ -1,6 +1,8 @@
 package okay.tiny;
 
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import okay.tiny.Fx.Comp;
@@ -28,6 +30,9 @@ import okay.tiny.Fx.Op;
  *     .run(counted());
  * }</pre>
  *
+ * <p>An application keeps its handlers named — {@code Has.as(p, Shop::new)}, a class of its own whose type parameter
+ * is bounded by its effects — and each run makes them anew (Named): see {@code as}.
+ *
  * <p>Why so: a set of effects as a type variable is exact only where javac infers it, from the handlers alone; a type
  * argument written may say more ({@code DESIGN.md} section 4). A capture cannot be written. What Java does not allow:
  * one {@code put} for any effect — {@code ? extends F} beside what was answered would be {@code F & M}, of two type
@@ -38,14 +43,39 @@ import okay.tiny.Fx.Op;
 @SuppressWarnings({"unchecked", "rawtypes"})
 public final class Has<P, Z extends P, A, B> {
   private final Fx.Handlers handlers;
+  private Has from;                                 // what this was put on, and the step that put it: done again
+  private Function by;                              // for each run of what an application keeps (as)
+  private boolean waits;                            // put by Async.blocking: left out where no thread is to wait
 
   private Has(Fx.Handlers handlers) { this.handlers = handlers; }
+
+  /**
+   * The same handlers made anew, of whatever type of result: each step done again on what is made anew before it.
+   * {@code later}: the step that waits (Async.blocking) left out.
+   */
+  private Has again(boolean later) {
+    if (from == null) return new Has<>(Fx.top());
+    Has before = from.again(later);
+    if (later && waits) return before;
+    Has made = (Has) by.apply(before);
+    made.from = from;
+    made.by = by;
+    made.waits = waits;
+    return made;
+  }
 
   /** No handler yet: what is answered is nothing, and the whole gives what the part does, {@code B}. */
   public static <B> Has<Object, ?, B, B> top() { return new Has<>(Fx.<B>top()); }
 
   /** The next step of the chain: {@code then(p -> Handlers.counter(p, 3))}. */
-  public <S> S then(Function<? super Has<P, Z, A, B>, S> step) { return step.apply(this); }
+  public <S> S then(Function<? super Has<P, Z, A, B>, S> step) {
+    S made = step.apply(this);
+    if (made instanceof Has has && has != this) {   // kept: what an application keeps does it again, each run
+      has.from = this;
+      has.by = step;
+    }
+    return made;
+  }
 
   /** Runs a program whose every effect a handler put here answers: its row is above Z. */
   public B run(Comp<A, ? super Z> program) {
@@ -66,5 +96,76 @@ public final class Has<P, Z extends P, A, B> {
   public static <P, M extends P, X, A, B> Has<M, ?, X, B> put(Has<P, M, A, B> in, Handler<?, X, A, ?> handler) {
     Objects.requireNonNull(in, "the handlers put so far");
     return new Has<>(in.handlers.handler((Handler) Objects.requireNonNull(handler, "a handler")));
+  }
+
+  /** The handler of Async that waits on this thread, put as a step that later and future leave out. */
+  static <P, M extends P, A, B> Has<M, ? extends Async, A, B> waiting(Has<P, M, A, B> in, Handler<Async, A, A, M> h) {
+    Has<M, ? extends Async, A, B> made = (Has<M, ? extends Async, A, B>) put(in, h);
+    made.waits = true;
+    return made;
+  }
+
+  /**
+   * What an application keeps, named: {@code Has.top().then(..).then(p -> Has.as(p, Shop::new))}, where
+   * {@code final class Shop<V extends Stock & Clock> extends Has.Named<V>} — its type parameter bounded by the
+   * effects its use cases ask. javac makes V what these handlers answer, and refuses a bound that names an effect none
+   * of them answers. Their handlers keep the type of what they are around (A, A): each run makes them anew, of its
+   * program's type.
+   */
+  public static <P, Z extends P, A, S> S as(Has<P, Z, A, A> handlers, Function<? super Fixed<Z>, S> named) {
+    return named.apply(new Fixed<>(Objects.requireNonNull(handlers, "the handlers")));
+  }
+
+  /** The handlers of {@code as}, settled: what it gives, and nothing else makes. */
+  public static final class Fixed<V> {
+    private final Has<?, ?, ?, ?> has;
+
+    private Fixed(Has<?, ?, ?, ?> has) { this.has = has; }
+  }
+
+  /**
+   * An application's handlers, kept: a class of the application extends this with the effects of its use cases as
+   * the bound of V, and is held as {@code Shop<?>}. Each run makes the handlers anew, of its program's type.
+   */
+  public abstract static class Named<V> {
+    private final Has<?, ?, ?, ?> has;
+
+    protected Named(Fixed<? extends V> handlers) { this.has = Objects.requireNonNull(handlers, "the handlers").has; }
+
+    /** Runs a program whose row is above V — of these effects, or of fewer. */
+    public <X> X run(Comp<X, ? super V> program) { return run(program, null); }
+
+    /** With an observer, as {@code Fx.run(program, see)}. */
+    public <X> X run(Comp<X, ? super V> program, Consumer<? super Op<?, ?>> see) {
+      return (X) Fx.run(has.again(false).handlers.handle((Comp) Objects.requireNonNull(program, "the program")), see);
+    }
+
+    /**
+     * The same program with no thread waiting: started here, gone on with where its works end, its end the
+     * future's. The handlers are these but the step of {@code Async.blocking}: what it would wait for on this thread
+     * is waited for by none. With no handler of Async, the program never waits, and the future has ended.
+     */
+    public <X> CompletableFuture<X> future(Comp<X, ? super V> program) { return future(program, null, null); }
+
+    /** Gone on with on {@code executor} after each wait ({@code Async.goingOn}). */
+    public <X> CompletableFuture<X> future(Comp<X, ? super V> program, Executor executor) {
+      return future(program, Objects.requireNonNull(executor, "the executor"), null);
+    }
+
+    /** With an observer too; {@code executor} may be null: then it goes on where its works end. */
+    public <X> CompletableFuture<X> future(Comp<X, ? super V> program, Executor executor,
+                                           Consumer<? super Op<?, ?>> see) {
+      Comp<X, Async> waiting = later(program);
+      if (executor != null) waiting = Fx.<Async, X>row().handler(Async.<X, Async>goingOn(executor)).handle(waiting);
+      return Async.future(waiting, see);
+    }
+
+    /**
+     * The program under the handlers with only waiting left to say: a program of Async, for whoever says what
+     * waiting is — {@code Async.start(shop.later(program), done)}, {@code Reactive.mono(..)} of okay-tiny-spring.
+     */
+    public <X> Comp<X, Async> later(Comp<X, ? super V> program) {
+      return (Comp<X, Async>) has.again(true).handlers.handle((Comp) Objects.requireNonNull(program, "the program"));
+    }
   }
 }

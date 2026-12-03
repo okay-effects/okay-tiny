@@ -222,6 +222,14 @@ public sealed interface Async {
    */
   Boundary.Maker<Async> waits = Async::blocking;
 
+  /**
+   * `blocking()` as a step of a `Has`: {@code Has.top().then(Async::blocking).then(..)}. Under a `Has.Named`'s `run`
+   * the thread waits; under its `future` and `later` this one step is left out, and no thread does.
+   */
+  static <P, M extends P, A, B> Has<M, ? extends Async, A, B> blocking(Has<P, M, A, B> in) {
+    return Has.<P, M, A, B>waiting(in, Async.<A, M>blocking());
+  }
+
   public static <B, R> Handler<Async, B, B, R> blocking() {
     return handling(Async.class, op -> switch (op) {
       case Async.Await<?> await -> waited(await);
