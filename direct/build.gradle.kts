@@ -20,8 +20,9 @@ repositories {
 
 dependencies {
     api(project(":"))
-    // the check at compile time comes with direct style: on the processor path where this plugin is, it runs too
-    runtimeOnly(project(":check"))
+    // the check at compile time comes with direct style: on the processor path where this plugin is, it runs too.
+    // api, so that the POM says it of scope compile: Maven resolves no runtime dependency onto a processor path
+    api(project(":check"))
     testImplementation(platform("org.junit:junit-bom:5.13.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
