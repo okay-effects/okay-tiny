@@ -1,4 +1,4 @@
-// javac: AControlLoop.java:20: error: incompatible types: inference variable I#1 has incompatible equality constraints
+// javac: AControlLoop.java:19: error: @Direct: the answer type is not kept by a turn of this loop
 package okay.tiny.direct;
 
 import static okay.tiny.Fx.*;

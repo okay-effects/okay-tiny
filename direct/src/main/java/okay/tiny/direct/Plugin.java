@@ -91,6 +91,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
     // written (Typing), so that what is rewritten says its types.
     java.util.List<JCCompilationUnit> parsed = new ArrayList<>();
     Rows rows = new Rows();                         // a handler put with its type arguments written: refused
+    Answers answers = new Answers();                // javac's words of answer types, said plainly first
+    answers.install(context, Trees.instance(task));
     task.addTaskListener(new TaskListener() {
       @Override public void finished(TaskEvent event) {
         if (event.getKind() == TaskEvent.Kind.PARSE) parsed.add((JCCompilationUnit) event.getCompilationUnit());
@@ -134,7 +136,8 @@ public final class Plugin implements com.sun.source.util.Plugin {
       }
 
       private void rewrite(JCCompilationUnit unit, Typing typing) {
-        Rewrite rewrite = new Rewrite(TreeMaker.instance(context), Names.instance(context), Trees.instance(task), unit,
+        Rewrite rewrite = new Rewrite(answers, TreeMaker.instance(context), Names.instance(context),
+            Trees.instance(task), unit,
             typing);
         new TreeScanner() {
           private Name owner;                             // the class the method is in; none: it has no name
@@ -306,7 +309,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private final Set<Integer> placed = new HashSet<>();
     private final CharSequence source;
 
-    Rewrite(TreeMaker make, Names names, Trees trees, JCCompilationUnit unit, Typing typing) {
+    private final Answers answers;
+    private int methodEnd;                     // where the method being rewritten ends, in its source
+
+    Rewrite(Answers answers, TreeMaker make, Names names, Trees trees, JCCompilationUnit unit, Typing typing) {
+      this.answers = answers;
       this.make = make; this.names = names; this.trees = trees; this.unit = unit; this.types = typing;
       this.file = unit.getSourceFile().toUri().toString();
       try {
@@ -351,6 +358,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
       if ("control".equals(monad)) {
         control = true;
         answer = ((JCTypeApply) method.restype).arguments.get(2);
+        methodEnd = com.sun.tools.javac.tree.TreeInfo.endPos(method.body);
+        answers.add(file, com.sun.tools.javac.tree.TreeInfo.getStartPos(method), methodEnd, "@Direct: the answer"
+            + " types are not those the method says: each $ of a Control changes the answer as its type says"
+            + " (Control<A, I, O, R>: what follows it answers I, it gives O), from the method's O at the first $ to its"
+            + " I at the return", method, unit);
         int before = refusals;
         try {
           locals(method.params, method.body.stats);
@@ -564,6 +576,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
         }
         ListBuffer<JCStatement> out = new ListBuffer<>();
         if (control && (completes(yes) || completes(no))) {
+          if (rest.nonEmpty()) {
+            answers.add(file, com.sun.tools.javac.tree.TreeInfo.getStartPos(rest.head), methodEnd,
+                "@Direct: the answer type is not one after this if: its branches change it unalike — what follows"
+                    + " is written in each branch, and must be of one answer type after both", branch, this.unit);
+          }
           // what follows, in each branch that goes on to it: no join, whose type would say the answer types
           for (List<JCStatement> goes : completes(yes) && completes(no) ? List.of(yes, no)
               : List.of(completes(yes) ? yes : no)) {
@@ -1130,6 +1147,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
       if (forever && !breaks(body, named)) {
         return refuse(loop, "a loop with a $ that never ends, in a method of Control");
       }
+      answers.add(file, com.sun.tools.javac.tree.TreeInfo.getStartPos(loop),
+          rest.nonEmpty() ? com.sun.tools.javac.tree.TreeInfo.getStartPos(rest.head) - 1 : methodEnd,
+          "@Direct: the answer type is not kept by a turn of this loop: a $ in it changes it — a turn gives the"
+              + " answer it was given, and a hole in a loop has no type (their number is known only when it runs)",
+          loop, this.unit);
       boolean asksFirst = body.nonEmpty() && runsAsk(body.head);
       int n = ++fresh;
       Name go = names.fromString("$go" + n), later = names.fromString("$later" + n);

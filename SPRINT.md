@@ -205,7 +205,12 @@ written so that someone with no context can do it.
     branch, so ifs one after another made the method grow as 2^n — javac's places ran out (`no place left`).
     Fixed: an if whose branches ask only programs of the row and do not return keeps the answer type, so it is
     a part as a loop is (`controlIf`, `boundAfter`), what follows written once. Seeds 0-12 pass.
-- [ ] **control-errors** — javac's inference words of a method of Control said plainly by the plugin: a hole in a
+- [x] **control-errors** — javac's inference words of a method of Control said plainly by the plugin: a hole in a
   loop's turn, branches that change the answer type unalike.
+  - Done: `Answers` — the rewrite records where a method of Control is, each loop in it, and what follows an if
+    written in each branch; a `Log.DeferredDiagnosticHandler` that defers nothing sees javac's errors, and one of
+    "inference variable" in such a place is said plainly first, at the innermost of them (once). Its constructor
+    is (Log, Predicate) in the class file on JDK 21 (static) and 26 (inner): one reflective call serves both;
+    elsewhere javac's words alone. `AControlLoop`, `AControlOfBranchesUnalike` now expect the plain words.
 - [ ] **guide-control** — a chapter of docs/guide.md on Control, each example a test (GuideTest).
 - [ ] **book-repin-2** — effects-book 3j to the okay-tiny of then: Control, run(program, handler), loops of Control.

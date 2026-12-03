@@ -203,6 +203,11 @@ And javac's own, of what was written:
 
 ## Worth knowing
 
+- **javac's words of answer types said plainly**: where javac refuses the answer types of a method of `Control`
+  (`inference variable I#1 has incompatible equality constraints ..`), the plugin says first, at the loop, the
+  `if` or the method they are of: `the answer type is not kept by a turn of this loop`, `the answer type is not
+  one after this if: its branches change it unalike`, or that they are not those the method says. javac's own
+  words follow, unchanged.
 - **One check in every file, not only in `@Direct` methods**: a handler put with its type arguments written —
   `Fx.<A>top().<R, A>handler(h)`, `Boundary`'s `handler` — is refused (`okay-tiny: a handler is put with its type
   arguments written`). The row inside the handlers is a type variable bounded by what they answer, exact only

@@ -1,4 +1,4 @@
-// javac: AControlOfBranchesUnalike.java:24: error: incompatible types: inference variable I has incompatible equality constraints
+// javac: AControlOfBranchesUnalike.java:19: error: @Direct: the answer type is not one after this if
 package okay.tiny.direct;
 
 import static okay.tiny.Fx.*;
