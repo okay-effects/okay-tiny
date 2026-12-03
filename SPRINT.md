@@ -241,3 +241,14 @@ written so that someone with no context can do it.
     runtime dependency onto a processor path: found by a lie that compiled under Maven). PetClinic: Gradle and Maven
     refuse a lie, build without it (okay-tiny-petclinic, annotationProcessorPaths). README and AGENTS.md
     say the `annotationProcessor` line.
+
+- [~] **lint-processing** — no `-Xlint:processing` warning from okay-tiny-check: it supports "*" and claims nothing.
+  Try a processor of one annotation of its own (none uses it): is `init` called, so the TaskListener is there?
+- [ ] **run-several** — `run(program, h1, h2, ..)` back, sound with the check: the processor compares the set inside
+  the handlers that javac inferred (the type of each `handler(..)` / `run` call) with the meet of what they answer.
+- [ ] **row-errors** — plain words in monadic code: "counted() asks Log, which no handler answers", from the
+  processor, before javac's `inference variable R has incompatible bounds` (if it sees erroneous calls).
+- [ ] **control-cost** — JMH of Control (a chain, a loop, printf), and defer only where a chain can be long.
+- [ ] **fuzz-jdk26** — the nightly fuzz on JDK 26's javac too.
+- [ ] **loops-shared** — the loops of Comp and of Control in the plugin, one way of writing them.
+- [ ] **prompt-test** — ControlTest (of Prompt) named PromptTest.
