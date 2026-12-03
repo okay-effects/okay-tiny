@@ -15,3 +15,8 @@ What can wait, or is not yet sure to be done. Promoted to `SPRINT.md` with its "
   holding the loop's object. Tried and not kept: static methods for a loop (7%), a chain of
   Optional.flatMap for a method with no loop (SPRINT.md, static-loops and optional-chain).
 
+
+- **ifs of a Control one after another** — what follows an if with a `$` of a Control in a branch is written in
+  each branch (the branches may change the answer type unalike, and are checked apart), so n such ifs one after
+  another write the rest 2^n times. Where both branches keep the type it could be a part (as `controlIf` does for
+  lifted ones) — but whether a `$` of a Control keeps it is javac's to know, not the plugin's.

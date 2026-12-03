@@ -558,6 +558,10 @@ public final class Plugin implements com.sun.source.util.Plugin {
         // From both: it is a method of its own, of what changes, and each branch ends by calling it — so it is not
         // there twice, a name a branch declares is not in force in it, and it is given what the branch made of the
         // variables that change.
+        if (control && rest.nonEmpty() && keepsAnswer(branch)) {
+          List<JCStatement> made = controlIf(branch, yes, no, rest, unit);
+          return made == null ? null : chain(statement, hoist, made);
+        }
         ListBuffer<JCStatement> out = new ListBuffer<>();
         if (control && (completes(yes) || completes(no))) {
           // what follows, in each branch that goes on to it: no join, whose type would say the answer types
@@ -1164,11 +1168,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       ListBuffer<JCTree> methods = new ListBuffer<>();
       try {
         loopX = x;
-        make.at(pos);
-        TreeCopier<Void> copier = new TreeCopier<>(make);
-        JCExpression row = copier.copy(((JCTypeApply) method.restype).arguments.last());
-        loopGives = make.TypeApply(name("okay.tiny.Control"),
-            List.of(make.TypeArray(name("java.lang.Object")), copier.copy(at), copier.copy(at), row));
+        loopGives = partType(at, pos);
         methods.add(method(loop, go, turn, goBody));
         if (!stepless) methods.add(method(loop, next, turn, nextBody));
         if (!asksFirst) methods.add(method(loop, later, turn, List.of(put)));
@@ -1176,7 +1176,25 @@ public final class Plugin implements com.sun.source.util.Plugin {
         loopGives = outerGives;
         loopX = outerX;
       }
-      // what follows: given what the loop changed, under names of its own (a lambda declares no local again)
+      return boundAfter(loop, init, methods.toList(), go, turn, after, rest, unit);
+    }
+
+    /** Control<Object[], at, at, R>: a part that keeps the answer type `at`, and gives what it changed. */
+    private JCExpression partType(JCExpression at, int pos) {
+      make.at(pos);
+      TreeCopier<Void> copier = new TreeCopier<>(make);
+      JCExpression row = copier.copy(((JCTypeApply) method.restype).arguments.last());
+      return make.TypeApply(name("okay.tiny.Control"),
+          List.of(make.TypeArray(name("java.lang.Object")), copier.copy(at), copier.copy(at), row));
+    }
+
+    /**
+     * The part — `go` of a class of these methods, given `turn` — and what follows it, bound after it: given what
+     * the part changed (`after`), under names of its own (a lambda declares no local again).
+     */
+    private List<JCStatement> boundAfter(JCStatement loop, List<JCStatement> init, List<JCTree> methods, Name go,
+                                         List<Name> turn, List<Name> after, List<JCStatement> rest, boolean unit) {
+      int pos = loop.pos;
       Name given = fresh();
       ListBuffer<JCStatement> then = new ListBuffer<>();
       Map<Name, Name> renamed = new HashMap<>();
@@ -1206,7 +1224,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
       then.addAll(block(rest, unit));
       ListBuffer<JCStatement> out = new ListBuffer<>();
       out.addAll(init);
-      Name object = join(loop, methods.toList(), out);
+      Name object = join(loop, methods, out);
       make.at(pos);
       ListBuffer<JCExpression> arguments = new ListBuffer<>();
       for (Name variable : turn) arguments.add(make.Ident(variable));
@@ -1215,6 +1233,75 @@ public final class Plugin implements com.sun.source.util.Plugin {
           make.TypeArray(name("java.lang.Object")), null);
       out.add(make.at(pos).Return(bind(loop, pos, pos, started, as, then.toList())));
       return List.of(make.at(pos).Block(0, block(out.toList(), unit)));
+    }
+
+    /**
+     * An if in a method of Control whose branches ask only programs of the row (a $ lifted) and do not return: they
+     * keep the answer type, so the if is a part as a loop is — a method that gives what it changed — and what
+     * follows it is written once, bound after it. (Else what follows is written in each branch: a branch with a $
+     * of a Control may change the answer type, and the two ways are checked apart.)
+     */
+    private List<JCStatement> controlIf(JCIf branch, List<JCStatement> yes, List<JCStatement> no,
+                                        List<JCStatement> rest, boolean unit) {
+      int pos = branch.pos;
+      Set<Name> carried = new HashSet<>();
+      carried.addAll(used(branch.cond));
+      for (JCStatement statement : yes.appendList(no).appendList(rest)) carried.addAll(used(statement));
+      carried.retainAll(changing);
+      carried.retainAll(scope(branch));
+      List<Name> turn = sorted(carried);
+      List<Name> after = state(branch, List.from(rest));
+      java.util.function.Supplier<JCStatement> ends = () -> {        // return Control.pure(new Object[] {a, b})
+        make.at(pos);
+        ListBuffer<JCExpression> values = new ListBuffer<>();
+        for (Name value : after) values.add(make.Ident(value));
+        return make.Return(call(pos, "okay.tiny.Control.pure",
+            make.NewArray(name("java.lang.Object"), List.nil(), values.toList())));
+      };
+      int n = ++fresh;
+      Name go = names.fromString("$if" + n);
+      JCExpression known = answer;
+      Name x = known == null ? names.fromString("$X" + n) : null;
+      JCExpression at = known != null ? known : make.at(pos).Ident(x);
+      List<JCStatement> yesEnds = yes.append(ends.get()), noEnds = no.append(ends.get());
+      answer = at;
+      List<JCStatement> body;
+      try {
+        body = within(branch, turn, () -> {
+          JCStatement then = make.at(pos).Block(0, block(outer(yesEnds, branch), false));
+          JCStatement otherwise = make.at(pos).Block(0, block(outer(noEnds, branch), false));
+          return List.of(make.at(pos).If(branch.cond, then, otherwise));
+        });
+      } finally {
+        answer = known;
+      }
+      JCExpression outerGives = loopGives;
+      Name outerX = loopX;
+      List<JCTree> methods;
+      try {
+        loopX = x;
+        loopGives = partType(at, pos);
+        methods = List.of(method(branch, go, turn, body));
+      } finally {
+        loopGives = outerGives;
+        loopX = outerX;
+      }
+      return boundAfter(branch, List.nil(), methods, go, turn, after, rest, unit);
+    }
+
+    /** Its branches ask only programs of the row, lifted, and none returns: they keep the answer type. */
+    private boolean keepsAnswer(JCIf branch) {
+      boolean[] keeps = {true};
+      TreeScanner scanner = new OfTheMethod() {
+        @Override public void visitReturn(JCReturn returned) { keeps[0] = false; }
+        @Override public void visitApply(JCMethodInvocation call) {
+          if (isAsk(call) && !types.lifted(file, call.pos)) keeps[0] = false;
+          super.visitApply(call);
+        }
+      };
+      scanner.scan(branch.thenpart);
+      scanner.scan(branch.elsepart);
+      return keeps[0];
     }
 
     /** { final R r = init; try { .. } finally { if (r != null) r.close(); } }, each resource; the first outermost */

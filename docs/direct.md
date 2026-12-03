@@ -123,8 +123,10 @@ other program.
   ```
 
   Locals change across a `$` as elsewhere, each way of a rest gone on with twice with its own; an `if` may have a
-  `$` in its branches — what follows it is written in each branch that goes on to it, so javac checks each way's
-  answer types (two branches that change them unalike are its error at the `return` of one). A `$` of a
+  `$` in its branches. Where they ask only programs of the row, the `if` keeps the answer type: it is made a part,
+  as a loop is, and what follows it is written once. Where a branch has a `$` of a `Control`, what follows is
+  written in each branch that goes on to it, so javac checks each way's answer types (two branches that change
+  them unalike are its error at the `return` of one) — and many such ifs one after another make a large method. A `$` of a
   program of the method's row is `Control.lift` of it, written by the plugin; a `shift` or a `hole` needs no
   type said — the plugin says the type of each value, and javac infers the rest from the chain. A loop
   with a `$` — `while`, `do`, `for`, for-each, `break`, `continue` — keeps the answer type over a turn: that type

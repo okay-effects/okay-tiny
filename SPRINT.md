@@ -196,8 +196,15 @@ written so that someone with no context can do it.
   - Done: `direct/.../Rows.java`, called on each ANALYZE event; `AHandlerWithTypesWritten` (a file with no
     @Direct method). `Fx.run(part, handler)` writes `<F, A>` itself, soundly — F is the handler's own exactly — and
     the core is not compiled with the plugin. AGENTS.md pitfalls, docs/direct.md, DESIGN.md section 4.
-- [ ] **fuzz-control** — random methods of Control (holes, ifs with a $ in branches, loops that keep the answer
+- [x] **fuzz-control** — random methods of Control (holes, ifs with a $ in branches, loops that keep the answer
   type, shifts gone on with twice) against an interpreter, as RandomProgramsTest does for programs.
+  - Done: `RandomControlTest`, two families of 100 (WAYS: shifts twice or leaving, a state of the row, ifs, loops,
+    break/continue, early returns; HOLES: 1-3 holes at the top, loops and ifs of the state around them), an
+    interpreter with continuations and the state threaded through every way; in the nightly fuzz (`*Random*`).
+    A wrong interpreter fails and shrinks to one line. Found, seed 5: what follows an if was written in each
+    branch, so ifs one after another made the method grow as 2^n — javac's places ran out (`no place left`).
+    Fixed: an if whose branches ask only programs of the row and do not return keeps the answer type, so it is
+    a part as a loop is (`controlIf`, `boundAfter`), what follows written once. Seeds 0-12 pass.
 - [ ] **control-errors** — javac's inference words of a method of Control said plainly by the plugin: a hole in a
   loop's turn, branches that change the answer type unalike.
 - [ ] **guide-control** — a chapter of docs/guide.md on Control, each example a test (GuideTest).
