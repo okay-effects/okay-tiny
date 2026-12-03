@@ -83,7 +83,8 @@ class EachTest {
     Comp<String, Accounts> twice = perform(new Accounts.Closed("ann"))
         .flatMap(first -> perform(new Accounts.Closed("ann")));
     assertEquals(null, run(Has.<String>top().then(at -> putAccounts(at, bank.accounts()))
-        .then(at -> putAccounts(at, Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Closed))).handle(twice)));
+        .then(at -> putAccounts(at, Cached.by(cache, Accounts.class, op -> op instanceof Accounts.Closed)))
+        .handle(twice)));
     assertEquals(1, bank.asked.size());
   }
 
@@ -91,14 +92,16 @@ class EachTest {
   void everyOperationOfAnEffectIsTimed() {
     Bank bank = new Bank();
     SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    run(Has.<List<Long>>top().then(at -> putAccounts(at, bank.accounts())).then(at -> putAccounts(at, Seen.timed(registry, Accounts.class)))
+    run(Has.<List<Long>>top().then(at -> putAccounts(at, bank.accounts()))
+        .then(at -> putAccounts(at, Seen.timed(registry, Accounts.class)))
         .handle(twiceThenMoveThenAgain()));
     assertEquals(3, registry.timer("okay.tiny.operation", "effect", "Accounts", "operation", "Balance").count());
     assertEquals(1, registry.timer("okay.tiny.operation", "effect", "Accounts", "operation", "Move").count());
 
     // an operation whose handler throws is timed too, and the exception is thrown as it is
     assertThrows(IllegalArgumentException.class, () -> run(Has.<Void>top().then(at -> putAccounts(at, bank.accounts()))
-        .then(at -> putAccounts(at, Seen.timed(registry, Accounts.class))).handle(perform(new Accounts.Move("ann", "bob", -1)))));
+        .then(at -> putAccounts(at, Seen.timed(registry, Accounts.class)))
+        .handle(perform(new Accounts.Move("ann", "bob", -1)))));
     assertEquals(2, registry.timer("okay.tiny.operation", "effect", "Accounts", "operation", "Move").count());
   }
 
@@ -115,14 +118,16 @@ class EachTest {
         stopped.add(context.getContextualName() + " " + context.getLowCardinalityKeyValue("outcome").getValue());
       }
     });
-    run(Has.<List<Long>>top().then(at -> putAccounts(at, bank.accounts())).then(at -> putAccounts(at, Seen.observed(registry, Accounts.class)))
+    run(Has.<List<Long>>top().then(at -> putAccounts(at, bank.accounts()))
+        .then(at -> putAccounts(at, Seen.observed(registry, Accounts.class)))
         .handle(twiceThenMoveThenAgain()));
     assertEquals(List.of("Accounts.Balance answered", "Accounts.Balance answered", "Accounts.Move answered",
         "Accounts.Balance answered"), stopped);
 
     stopped.clear();
     assertThrows(IllegalArgumentException.class, () -> run(Has.<Void>top().then(at -> putAccounts(at, bank.accounts()))
-        .then(at -> putAccounts(at, Seen.observed(registry, Accounts.class))).handle(perform(new Accounts.Move("ann", "bob", -1)))));
+        .then(at -> putAccounts(at, Seen.observed(registry, Accounts.class)))
+        .handle(perform(new Accounts.Move("ann", "bob", -1)))));
     assertEquals(List.of("Accounts.Move not answered"), stopped);
   }
 

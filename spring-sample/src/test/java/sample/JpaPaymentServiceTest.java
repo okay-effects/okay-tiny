@@ -65,7 +65,8 @@ class JpaPaymentServiceTest {
    */
   @Test
   void withNoTransactionChangedEntitiesAreNotWritten() {
-    Receipt receipt = run(Has.<Receipt>top().then(at -> Boundaries.Puts.refuse(at, handlers.refusing())).then(at -> Boundaries.Puts.clock(at, handlers.clock()))
+    Receipt receipt = run(Has.<Receipt>top().then(at -> Boundaries.Puts.refuse(at, handlers.refusing()))
+        .then(at -> Boundaries.Puts.clock(at, handlers.clock()))
         .then(at -> Boundaries.Puts.accounts(at, jpa.accounts())).handle(Payments.pay("ann", "bob", 30)));
     assertEquals(30, receipt.amount());
     assertEquals(100, balance("ann"));

@@ -119,11 +119,14 @@ public class ShapeBench {
     return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices())).handle(staticMethods()));
   }
 
-  @Benchmark public Object asWritten() { return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices())).handle(written())); }
+  @Benchmark public Object asWritten() { return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices()))
+      .handle(written())); }
 
-  @Benchmark public Object noNext() { return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices())).handle(withoutNext())); }
+  @Benchmark public Object noNext() { return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices()))
+      .handle(withoutNext())); }
 
-  @Benchmark public Object noBindIn() { return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices())).handle(withoutBindIn())); }
+  @Benchmark public Object noBindIn() { return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices()))
+      .handle(withoutBindIn())); }
 
   @Benchmark public Object byHand() {
     return run(Has.<Long>top().then(at -> Puts.price(at, DirectBench.prices())).handle(DirectBench.loopByHand(0, 0)));

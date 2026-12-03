@@ -52,7 +52,8 @@ class SeenTest {
     log.addAppender(lines);
     SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
-    assertEquals(70L, run(Has.<Long>top().then(at -> putAccounts(at, accounts())).then(at -> putCount(at, Count.state.local(0))).handle(pay()),
+    assertEquals(70L, run(Has.<Long>top().then(at -> putAccounts(at, accounts()))
+        .then(at -> putCount(at, Count.state.local(0))).handle(pay()),
         Seen.logged(log).andThen(Seen.counted(registry))));
 
     assertEquals(List.of("Balance[account=ann]", "Move[from=ann, to=bob, amount=30]", "Balance[account=ann]"),

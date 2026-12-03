@@ -97,7 +97,8 @@ class WebFluxTest {
     Mono<String> quote(@PathVariable("sku") String sku) {
       // a reactive client: the rate comes later, on a thread of Reactor's
       Mono<Integer> rate = Mono.delay(Duration.ofMillis(20)).map(tick -> 50);
-      Comp<String, Async> program = Has.<Async, String>row().then(at -> putPrices(at, handling(Prices.class, op -> switch (op) {
+      Comp<String, Async> program = Has.<Async, String>row()
+          .then(at -> putPrices(at, handling(Prices.class, op -> switch (op) {
         case Prices.Of of -> {
           if (of.sku().equals("none")) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such thing");
           yield answer(of, 200);

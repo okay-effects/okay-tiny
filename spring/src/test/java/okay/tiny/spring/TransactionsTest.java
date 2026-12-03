@@ -71,14 +71,16 @@ class TransactionsTest {
 
   @Test
   void aPartThatEndsWithAValueIsCommitted() {
-    assertEquals("a", run(Has.<String>top().then(at -> putNotes(at, notes())).handle(transactions.transactional(write("a")))));
+    assertEquals("a", run(Has.<String>top().then(at -> putNotes(at, notes()))
+        .handle(transactions.transactional(write("a")))));
     assertEquals(List.of("a"), written());
   }
 
   /** Left with a value of its handler's — no exception anywhere — the part is rolled back; the one before stays. */
   @Test
   void aPartThatIsLeftIsRolledBack() {
-    Optional<String> none = run(Has.<Optional<String>>top().then(at -> putNotes(at, notes())).then(at -> putWrong(at, Wrong.fail.option()))
+    Optional<String> none = run(Has.<Optional<String>>top().then(at -> putNotes(at, notes()))
+        .then(at -> putWrong(at, Wrong.fail.option()))
         .handle(transactions.transactional(TransactionsTest.<Notes>write("kept"))
             .flatMap(kept -> transactions.transactional(writeAndFail("lost")))));
     assertEquals(Optional.empty(), none);

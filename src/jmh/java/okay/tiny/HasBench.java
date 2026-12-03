@@ -34,7 +34,8 @@ public class HasBench {
     return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
   }
 
-  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Log, X, B> log(Has<R, P, M, A, B> in, Handler<Log, X, A, ? super M> h) {
+  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Log, X, B> log(Has<R, P, M, A, B> in,
+      Handler<Log, X, A, ? super M> h) {
     return (Has<R, M, ? extends Log, X, B>) Has.put(in, h);
   }
 

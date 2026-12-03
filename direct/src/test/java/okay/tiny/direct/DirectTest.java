@@ -35,7 +35,8 @@ class DirectTest {
   final Map<String, Integer> left = Map.of("tea", 5, "cup", 1), prices = Map.of("tea", 3, "cup", 10);
 
   Optional<Order> placed(List<Line> lines, List<String> why) {
-    return run(Has.<Optional<Order>>top().then(at -> Puts.refusal(at, refusing(why))).then(at -> Puts.stock(at, stock(left, prices))).handle(place(lines)));
+    return run(Has.<Optional<Order>>top().then(at -> Puts.refusal(at, refusing(why)))
+        .then(at -> Puts.stock(at, stock(left, prices))).handle(place(lines)));
   }
 
   @Test
@@ -49,14 +50,18 @@ class DirectTest {
   @Test
   void loopsAndSwitchesInsideAForEachKeepTheirBreaks() {
     assertEquals(new Told<>(List.of("item 1", "item 4"), 1 + 100 + 1 + 3 + 1000),
-        run(Has.<Told<String, Integer>>top().then(at -> Puts.log(at, Log.emit.told())).handle(loopsInside(List.of(1, 4)))));
+        run(Has.<Told<String, Integer>>top().then(at -> Puts.log(at, Log.emit.told()))
+            .handle(loopsInside(List.of(1, 4)))));
   }
 
   @Test
   void whatFollowsABranchThatMayEndTheMethodIsItsOwn() {
-    assertEquals(100 + 4, run(Has.<Final<Integer, Integer>>top().then(at -> Puts.count(at, Count.state.from(3))).handle(early(5))).value());
-    assertEquals(-1, run(Has.<Final<Integer, Integer>>top().then(at -> Puts.count(at, Count.state.from(3))).handle(early(2))).value());
-    assertEquals(100 + 3, run(Has.<Final<Integer, Integer>>top().then(at -> Puts.count(at, Count.state.from(3))).handle(early(0))).value());
+    assertEquals(100 + 4, run(Has.<Final<Integer, Integer>>top().then(at -> Puts.count(at, Count.state.from(3)))
+        .handle(early(5))).value());
+    assertEquals(-1, run(Has.<Final<Integer, Integer>>top().then(at -> Puts.count(at, Count.state.from(3)))
+        .handle(early(2))).value());
+    assertEquals(100 + 3, run(Has.<Final<Integer, Integer>>top().then(at -> Puts.count(at, Count.state.from(3)))
+        .handle(early(0))).value());
   }
 
   /** The handler leaves the part at the first refusal: nothing after that $ is run. */
@@ -72,12 +77,14 @@ class DirectTest {
   @Test
   void twoDollarsInOneExpressionAndNoTypesSaid() {
     assertEquals(new Told<>(List.of("counting tea"), new Final<>(13, 26)),
-        run(Has.<Told<String, Final<Integer, Integer>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(10)))
+        run(Has.<Told<String, Final<Integer, Integer>>>top().then(at -> Puts.log(at, Log.emit.told()))
+            .then(at -> Puts.count(at, Count.state.from(10)))
             .handle(counted("tea"))));
   }
 
   Told<String, Final<Integer, String>> branched(int n) {
-    return run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(7)))
+    return run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told()))
+        .then(at -> Puts.count(at, Count.state.from(7)))
         .handle(branches(n)));
   }
 
@@ -91,7 +98,8 @@ class DirectTest {
   /** Two methods that call each other in the tail, a million times each: 256k of stack, 64m of heap. */
   @Test
   void aCallInTheTailTakesNeitherStackNorHeap() {
-    assertEquals(new Final<>(2_000_000L, true), run(Has.<Final<Long, Boolean>>top().then(at -> Puts.steps(at, Steps.state.from(0L)))
+    assertEquals(new Final<>(2_000_000L, true), run(Has.<Final<Long, Boolean>>top()
+        .then(at -> Puts.steps(at, Steps.state.from(0L)))
         .handle(even(2_000_000))));
   }
 
@@ -103,14 +111,16 @@ class DirectTest {
         .handle(closing(log, false))));
     assertEquals(List.of("opened", "used", "closed"), log);
     log.clear();
-    assertEquals(Optional.empty(), run(Has.<Optional<String>>top().then(at -> Puts.refusal(at, refusing(why))).handle(closing(log, true))));
+    assertEquals(Optional.empty(), run(Has.<Optional<String>>top().then(at -> Puts.refusal(at, refusing(why)))
+        .handle(closing(log, true))));
     assertEquals(List.of("opened", "closed"), log);            // left at the $: closed, and "used" never run
   }
 
   /** The rest after a $ is a value: a handler goes on with it twice, and each way has its own variables. */
   @Test
   void everyWay() {
-    assertEquals(List.of("a1", "a2", "b1", "b2"), run(Has.<List<String>>top().then(at -> okay.tiny.Std.choice(at, all())).handle(pairs())));
+    assertEquals(List.of("a1", "a2", "b1", "b2"), run(Has.<List<String>>top()
+        .then(at -> okay.tiny.Std.choice(at, all())).handle(pairs())));
   }
 
   @Test
@@ -125,7 +135,8 @@ class DirectTest {
 
   @Test
   void aLocalThatChangesAfterADollar() {
-    assertEquals(new Final<>(4, 3 + 4), run(Has.<Final<Integer, Integer>>top().then(at -> Puts.count(at, Count.state.from(3)))
+    assertEquals(new Final<>(4, 3 + 4), run(Has.<Final<Integer, Integer>>top()
+        .then(at -> Puts.count(at, Count.state.from(3)))
         .handle(summed())));
   }
 
@@ -133,7 +144,8 @@ class DirectTest {
   @Test
   void aWhileTakesNoStack() {
     long n = 1_000_000;
-    assertEquals(new Final<>(n, n * (n - 1) / 2), run(Has.<Final<Long, Long>>top().then(at -> Puts.steps(at, Steps.state.from(0L)))
+    assertEquals(new Final<>(n, n * (n - 1) / 2), run(Has.<Final<Long, Long>>top()
+        .then(at -> Puts.steps(at, Steps.state.from(0L)))
         .handle(counting(n))));
   }
 
@@ -145,7 +157,8 @@ class DirectTest {
   }
 
   Told<String, Final<Integer, String>> side(int n) {
-    return run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(3)))
+    return run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told()))
+        .then(at -> Puts.count(at, Count.state.from(3)))
         .handle(sided(n)));
   }
 
@@ -159,13 +172,16 @@ class DirectTest {
   @Test
   void switchExpressionsRunOneCase() {
     assertEquals(new Told<>(List.of(), new Final<>(3, "-1 even")),
-        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(3)))
+        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told()))
+            .then(at -> Puts.count(at, Count.state.from(3)))
             .handle(switched(0))));
     assertEquals(new Told<>(List.of("odd"), new Final<>(3, "13 null odd")),
-        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(3)))
+        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told()))
+            .then(at -> Puts.count(at, Count.state.from(3)))
             .handle(switched(1))));
     assertEquals(new Told<>(List.of(), new Final<>(3, "11 even")),
-        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(3)))
+        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told()))
+            .then(at -> Puts.count(at, Count.state.from(3)))
             .handle(switched(4))));
   }
 
@@ -176,13 +192,15 @@ class DirectTest {
     int line = 0;
     while (!source.get(line).contains("// FAILING-THROW")) line++;
     var failed = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
-        () -> run(Has.<Final<Integer, Integer>>top().then(at -> Puts.count(at, Count.state.from(1))).handle(failing(1))));
+        () -> run(Has.<Final<Integer, Integer>>top().then(at -> Puts.count(at, Count.state.from(1)))
+            .handle(failing(1))));
     StackTraceElement top = failed.getStackTrace()[0];
     assertEquals("Programs.java:" + (line + 1), top.getFileName() + ":" + top.getLineNumber());
   }
 
   Told<String, Final<Integer, String>> attempt(int n, List<String> closed) {
-    return run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(3)))
+    return run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told()))
+        .then(at -> Puts.count(at, Count.state.from(3)))
         .handle(attempted(n, closed)));
   }
 
@@ -215,16 +233,19 @@ class DirectTest {
   void whatATryChangesIsKept() {
     List<String> closed = new ArrayList<>();
     assertEquals(new Told<>(List.of("read 3"), new Final<>(3, "3 read 3")),
-        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(3)))
+        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told()))
+            .then(at -> Puts.count(at, Count.state.from(3)))
             .handle(keptByATry(0, closed))));
     assertEquals(new Told<>(List.of("caught one"), new Final<>(3, "-1 caught one")),
-        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(3)))
+        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told()))
+            .then(at -> Puts.count(at, Count.state.from(3)))
             .handle(keptByATry(1, closed))));
     assertEquals(List.of("closed 0", "closed 1"), closed);
   }
 
   Told<String, Final<Integer, String>> ofTwo(int n) {
-    return run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(3)))
+    return run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told()))
+        .then(at -> Puts.count(at, Count.state.from(3)))
         .handle(caughtOfTwo(n)));
   }
 
@@ -267,11 +288,15 @@ class DirectTest {
   void monadsInDirectStyle() {
     assertEquals(java.util.Optional.of(List.of(new Final<>(1, "x1a:1"), new Final<>(1, "x1b:1"),
             new Final<>(2, "x2a:2"), new Final<>(2, "x2b:2"))),
-        run(Has.<java.util.Optional<List<Final<Integer, String>>>>top().then(at -> okay.tiny.Monads.maybe(at, okay.tiny.Monads.maybe()))
-            .then(at -> okay.tiny.Std.choice(at, all())).then(at -> Puts.count(at, Count.state.from(0))).handle(monadsDirect(java.util.Optional.of("x")))));
+        run(Has.<java.util.Optional<List<Final<Integer, String>>>>top()
+            .then(at -> okay.tiny.Monads.maybe(at, okay.tiny.Monads.maybe()))
+            .then(at -> okay.tiny.Std.choice(at, all())).then(at -> Puts.count(at, Count.state.from(0)))
+            .handle(monadsDirect(java.util.Optional.of("x")))));
     assertEquals(java.util.Optional.empty(),
-        run(Has.<java.util.Optional<List<Final<Integer, String>>>>top().then(at -> okay.tiny.Monads.maybe(at, okay.tiny.Monads.maybe()))
-            .then(at -> okay.tiny.Std.choice(at, all())).then(at -> Puts.count(at, Count.state.from(0))).handle(monadsDirect(java.util.Optional.empty()))));
+        run(Has.<java.util.Optional<List<Final<Integer, String>>>>top()
+            .then(at -> okay.tiny.Monads.maybe(at, okay.tiny.Monads.maybe()))
+            .then(at -> okay.tiny.Std.choice(at, all())).then(at -> Puts.count(at, Count.state.from(0)))
+            .handle(monadsDirect(java.util.Optional.empty()))));
     List<java.util.concurrent.CompletableFuture<Integer>> each = List.of(new java.util.concurrent.CompletableFuture<>(),
         java.util.concurrent.CompletableFuture.completedFuture(2));
     new Thread(() -> each.get(0).complete(40)).start();
@@ -311,14 +336,16 @@ class DirectTest {
     assertEquals(List.of("at 0", "at 50000", "at 100000", "at 150000"),
         many.log().stream().filter(line -> !line.isEmpty()).toList());
     assertEquals(new Told<>(List.of("got 3", "twice"), new Final<>(3, 6)),
-        run(Has.<Told<String, Final<Integer, Integer>>>top().then(at -> Puts.notes(at, Notes.emit.told())).then(at -> Puts.count(at, Count.state.from(3)))
+        run(Has.<Told<String, Final<Integer, Integer>>>top().then(at -> Puts.notes(at, Notes.emit.told()))
+            .then(at -> Puts.count(at, Count.state.from(3)))
             .handle(notedAndCounted())));
   }
 
   @Test
   void aForWithContinueAndBreakAndADoWhile() {
     assertEquals(new Told<>(List.of("odd 1", "odd 3", "odd 5"), new Final<>(3, "13 12")),
-        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(3)))
+        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told()))
+            .then(at -> Puts.count(at, Count.state.from(3)))
             .handle(jumping(4))));
   }
 
@@ -355,13 +382,15 @@ class DirectTest {
   /** A loop's rest gone on with twice: each way has its own path and its own count. */
   @Test
   void everyWayThroughALoop() {
-    assertEquals(List.of("LL", "LR", "RL", "RR"), run(Has.<List<String>>top().then(at -> okay.tiny.Std.choice(at, all())).handle(walks(2))));
+    assertEquals(List.of("LL", "LR", "RL", "RR"), run(Has.<List<String>>top()
+        .then(at -> okay.tiny.Std.choice(at, all())).handle(walks(2))));
   }
 
   @Test
   void loopsOneInAnotherAndWhatAnIfChanges() {
     assertEquals(new Told<>(List.of("0:0", "1:0", "1:1", "2:0", "2:1", "2:2", "big"), new Final<>(3, "big 6 4")),
-        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(0)))
+        run(Has.<Told<String, Final<Integer, String>>>top().then(at -> Puts.log(at, Log.emit.told()))
+            .then(at -> Puts.count(at, Count.state.from(0)))
             .handle(nested(3))));
   }
 
@@ -374,7 +403,8 @@ class DirectTest {
 
   @Test
   void everyWayThroughAForEachThatAddsUp() {
-    assertEquals(List.of(3, -1, 1, -3), run(Has.<List<Integer>>top().then(at -> okay.tiny.Std.choice(at, all())).handle(signed(List.of(1, 2)))));
+    assertEquals(List.of(3, -1, 1, -3), run(Has.<List<Integer>>top().then(at -> okay.tiny.Std.choice(at, all()))
+        .handle(signed(List.of(1, 2)))));
   }
 
   @Test
@@ -382,15 +412,18 @@ class DirectTest {
     assertEquals((3 * 2 + 10 * 1) + (3 + 10), run(Has.<Integer>top().then(at -> Puts.stock(at, stock(left, prices)))
         .handle(priced(List.of(new Line("tea", 2), new Line("cup", 1))))));
     assertEquals(new Told<>(List.of("over 4"), new Final<>(3, List.of("item 1 at 3", "item 4 at 3"))),
-        run(Has.<Told<String, Final<Integer, List<String>>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(3)))
+        run(Has.<Told<String, Final<Integer, List<String>>>>top().then(at -> Puts.log(at, Log.emit.told()))
+            .then(at -> Puts.count(at, Count.state.from(3)))
             .handle(labels(List.of(1, 4)))));
   }
 
   @Test
   void aVarThatChangesAndJumpsByLabel() {
-    assertEquals(new Final<>(3, 6), run(Has.<Final<Integer, Integer>>top().then(at -> Puts.count(at, Count.state.from(3)))
+    assertEquals(new Final<>(3, 6), run(Has.<Final<Integer, Integer>>top()
+        .then(at -> Puts.count(at, Count.state.from(3)))
         .handle(varied())));
-    assertEquals("4 8 12", run(Has.<Final<Integer, String>>top().then(at -> Puts.count(at, Count.state.from(4))).handle(varInALoop()))
+    assertEquals("4 8 12", run(Has.<Final<Integer, String>>top().then(at -> Puts.count(at, Count.state.from(4)))
+        .handle(varInALoop()))
         .value());
     assertEquals("00 10 11 20 21", run(Has.<Final<Integer, String>>top().then(at -> Puts.count(at, Count.state.from(3)))
         .handle(labelled(3))).value());
@@ -403,7 +436,8 @@ class DirectTest {
   @Test
   void loopsAndASwitchInLambdas() {
     assertEquals(new Told<>(List.of("odd 1", "even 2"), new Final<>(2, 8)),
-        run(Has.<Told<String, Final<Integer, Integer>>>top().then(at -> Puts.log(at, Log.emit.told())).then(at -> Puts.count(at, Count.state.from(2)))
+        run(Has.<Told<String, Final<Integer, Integer>>>top().then(at -> Puts.log(at, Log.emit.told()))
+            .then(at -> Puts.count(at, Count.state.from(2)))
             .handle(inLambdas(List.of(1, 2)))));
     assertEquals(List.of(List.of(0), List.of(1), List.of(1), List.of(2)),
         run(Has.<List<List<Integer>>>top().then(at -> okay.tiny.Std.choice(at, all())).handle(picks(List.of(2)))));

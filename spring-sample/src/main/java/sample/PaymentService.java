@@ -67,7 +67,8 @@ public class PaymentService {
    * transaction is rolled back; the other stays. No @Transactional here.
    */
   public String payBoth(String from, String to, long first, long second) {
-    return run(Has.<String>top().then(at -> Boundaries.Puts.clock(at, handlers.clock())).then(at -> Boundaries.Puts.accounts(at, handlers.accounts()))
+    return run(Has.<String>top().then(at -> Boundaries.Puts.clock(at, handlers.clock()))
+        .then(at -> Boundaries.Puts.accounts(at, handlers.accounts()))
         .handle(both(handlers, transactions, from, to, first, second)));
   }
 
@@ -76,7 +77,8 @@ public class PaymentService {
     Comp<Optional<Receipt>, R> one =
         Has.<R, Optional<Receipt>>row().then(at -> Boundaries.Puts.refuse(at, handlers.optional()))
             .handle(transactions.transactional(Payments.pay(from, to, first)));
-    Comp<Optional<Receipt>, R> other = Has.<R, Optional<Receipt>>row().then(at -> Boundaries.Puts.refuse(at, handlers.optional()))
+    Comp<Optional<Receipt>, R> other = Has.<R, Optional<Receipt>>row()
+        .then(at -> Boundaries.Puts.refuse(at, handlers.optional()))
         .handle(transactions.transactional(Payments.payToClosed(from, to, second)));
     return one.flatMap(a -> other.map(b -> said(a) + ", " + said(b)));
   }
@@ -126,7 +128,9 @@ public class PaymentService {
    */
   @Transactional
   public Receipt payAndTell(String from, String to, long amount, boolean fails) {
-    return run(Has.<Receipt>top().then(at -> Boundaries.Puts.refuse(at, handlers.refusing())).then(at -> Boundaries.Puts.clock(at, handlers.clock())).then(at -> Boundaries.Puts.accounts(at, handlers.accounts()))
+    return run(Has.<Receipt>top().then(at -> Boundaries.Puts.refuse(at, handlers.refusing()))
+        .then(at -> Boundaries.Puts.clock(at, handlers.clock()))
+        .then(at -> Boundaries.Puts.accounts(at, handlers.accounts()))
         .then(at -> Boundaries.Puts.events(at, Events.emit.to(events::publishEvent)))
         .handle(fails ? Payments.tellAndFail(from, to, amount) : Payments.payAndTell(from, to, amount)));
   }

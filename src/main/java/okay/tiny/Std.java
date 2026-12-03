@@ -310,14 +310,14 @@ public final class Std {
 
   public static <X, R extends Choice> Comp<X, R> choose(List<X> options) { return perform(new Choice.Of<>(options)); }
 
-  /** Every way: what the part gives for each option, in their order. */
   /** A handler of Choice put among those of a Has ({@code Std.choice(p, all())}): then javac knows it is answered. */
   @SuppressWarnings("unchecked")
   public static <R, P, M extends P, X, A, B> Has<R, M, ? extends Choice, X, B> choice(Has<R, P, M, A, B> in,
-                                                                                     Handler<Choice, X, A, ? super M> handler) {
+      Handler<Choice, X, A, ? super M> handler) {
     return (Has<R, M, ? extends Choice, X, B>) Has.put(in, handler);
   }
 
+  /** Every way: what the part gives for each option, in their order. */
   public static <A, R> Handler<Choice, A, List<A>, R> all() {
     return folding(Choice.class, null, (s, a) -> Collections.singletonList(a), op -> switch (op) {
       case Choice.Of<?> of -> each(of);

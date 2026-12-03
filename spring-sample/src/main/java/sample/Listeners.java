@@ -50,7 +50,8 @@ public class Listeners {
   /** A schedule as an entry point: Spring calls it on its scheduler, and it runs a program there. */
   @Scheduled(fixedDelay = 50)
   void tick() {
-    long now = run(Has.<Long>top().then(at -> Boundaries.Puts.clock(at, handlers.clock())).handle(perform(new Clock.Now())));
+    long now = run(Has.<Long>top().then(at -> Boundaries.Puts.clock(at, handlers.clock()))
+        .handle(perform(new Clock.Now())));
     if (now > 0) ticks.incrementAndGet();
   }
 

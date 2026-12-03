@@ -52,15 +52,15 @@ public final class Monads {
     return Async.await(Async.stage(() -> stage));
   }
 
-  /** Maybe's handler: the part's value, present; absent where it was left. */
   /** A handler of Maybe put among those of a Has ({@code Monads.maybe(p, maybe())}): then javac knows it is
    * answered. */
   @SuppressWarnings("unchecked")
   public static <R, P, M extends P, X, A, B> Has<R, M, ? extends Maybe, X, B> maybe(Has<R, P, M, A, B> in,
-                                                                                   Handler<Maybe, X, A, ? super M> handler) {
+      Handler<Maybe, X, A, ? super M> handler) {
     return (Has<R, M, ? extends Maybe, X, B>) Has.put(in, handler);
   }
 
+  /** Maybe's handler: the part's value, present; absent where it was left. */
   public static <A, R> Handler<Maybe, A, Optional<A>, R> maybe() {
     return folding(Maybe.class, null, (none, a) -> Optional.of(a), op -> leave(Optional.empty()));
   }

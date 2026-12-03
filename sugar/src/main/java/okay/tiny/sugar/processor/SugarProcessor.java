@@ -27,8 +27,8 @@ import javax.tools.Diagnostic;
  * The sugar: it only generates. An effect marked {@code @Effect} — a sealed interface, a record for each
  * operation — is given {@code NameOps} beside it: a function for each operation, its port as a plain interface,
  * the handler that answers by a port, and put (any handler of it among those of a Has). An effect said of a
- * template — an interface with no method — is given put alone. What is generated is ordinary source over {@code okay.tiny.Fx}; nothing
- * of this module is needed at run time.
+ * template — an interface with no method — is given put alone. What is generated is ordinary source over
+ * {@code okay.tiny.Fx} and {@code okay.tiny.Has}; nothing of this module is needed at run time.
  */
 @SupportedAnnotationTypes(SugarProcessor.EFFECT)
 public final class SugarProcessor extends AbstractProcessor {

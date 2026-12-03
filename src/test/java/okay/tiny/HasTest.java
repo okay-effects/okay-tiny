@@ -133,7 +133,8 @@ class HasTest {
   interface NullRow extends Count, Log {}
 
   static <R extends Count & Log> Integer nullPut() {
-    return run(Has.<Integer>top().then(p -> Puts.count((Has<Object, Object, R, Integer, Integer>) null, Count.state.local(3)))
+    return run(Has.<Integer>top()
+        .then(p -> Puts.count((Has<Object, Object, R, Integer, Integer>) null, Count.state.local(3)))
         .handle(counted()));
   }
 
