@@ -176,7 +176,11 @@ written so that someone with no context can do it.
     `ControlDirectTest` 10 (a loop then a hole, a shift each turn, break and do-while, 200k turns on 256k of
     stack, a hole then a loop); `AControlLoop` now javac's error at the `$`, `AControlReturnInALoop`.
 
-- [~] **run-with** — run a program with handlers that leave its type as it is, in one call:
+- [x] **run-with** — run a program with handlers that leave its type as it is, in one call:
   `run(program, Count.state.local(0), Log.emit.to(list::add))` for `Fx.<A>top().handler(..).handler(..).handle(..)`.
   - Why: `top()` names the type the whole gives because javac cannot infer it through handlers that change it;
     for those that do not (`local`, `orElse`, `orThrow`, `to`, `handling`), it can.
+  - Done, in part: `run(program, handler)` (`Fx`), sound — the effect is the handler's own, exactly; `RunTest`,
+    `RunWithAHandlerMissing` (javac: no suitable method). Several handlers in one call were written and taken out:
+    not sound — the row inside is inferred with the program and made as large as it asks; a program asking `Log`
+    with a handler of `Count` alone compiled (caught by the negative program). DESIGN.md section 4.

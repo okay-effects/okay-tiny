@@ -163,6 +163,7 @@ a stack of steps: steps are `Rest<A, Y>`, from a value of `A` to the value of th
 
 | Tried | Why it was left |
 |---|---|
+| several handlers in one call, `run(part, h1, h2)` or `run(with(part).around(h1).around(h2))`, so that javac infers what each gives and `top()` need not name it | not sound: the row inside the handlers is a type variable bounded by their effects, and inferred together with the program it is made as large as the program asks — a program that asks `Log` ran with a handler of `Count` alone compiled (and would fail when `Log` is asked). Rows are exact where each `handler(..)` is inferred alone, as in `top().handler(..)`: javac takes the meet of what the handlers answer. One handler is sound — its effect is its own, exactly: `run(part, handler)` is kept |
 | a handler that only answers as a kind of its own, answered in place | one kind of handler; `answer` keeps the speed without a second kind |
 | `leaving(..)` and an opaque `End` for the part's value, so that the part's type is inferred | a clause that does not apply `k` says the same; the price is `A` written at `row()` |
 | sets of operations in the kernel (`perform(a, b)`, a function of answers, an `Iterable` of answers) | an operation that holds a list does it with no support |

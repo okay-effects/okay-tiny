@@ -48,6 +48,7 @@ static <A, R> Handler<Refusal, A, Optional<A>, R> trying() {
 }
 
 // 5. the handlers are put once, at the entry point; run takes only a program with nothing left to ask
+//    (one handler: run(program, handler), what it gives inferred)
 Optional<Order> o = run(Fx.<Optional<Order>>top().handler(stock(left)).handler(trying()).handle(place(cart)));
 ```
 

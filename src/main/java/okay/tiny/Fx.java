@@ -224,7 +224,18 @@ public final class Fx {
   }
 
   /** Runs a program with nothing left to ask. */
-  public static <A> A run(Comp<A, Object> program) { return run(program, null); }
+  public static <A> A run(Comp<A, Object> program) { return run(program, (Consumer<? super Op<?, ?>>) null); }
+
+  /**
+   * {@code run(part, handler)}: the program with its one handler, what it gives inferred — no {@code top()} to name
+   * it. The effect F is the handler's own, exactly, so a program that asks more is refused. Not for several: there
+   * the row inside them would be inferred with the program, and javac would make it as large as the program asks
+   * (DESIGN.md section 4) — several are put with {@code top()}, each inferred alone.
+   */
+  public static <A, B, F> B run(Comp<A, ? super F> part, Handler<F, A, B, Object> handler) {
+    return run(Fx.<B>top().<F, A>handler(handler).handle(part));
+  }
+
 
   /**
    * Runs it under an observer: `see` is given every operation asked, as data, before it is answered — a log, a
