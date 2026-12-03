@@ -278,7 +278,8 @@ tasks.withType<JavaCompile>().configureEach {
 }
 ```
 
-With Maven, `okay-tiny-direct` a dependency (javac finds the plugin on the class path), and:
+With Maven, `okay-tiny-direct` a dependency, and on the processor path — where javac finds the plugin, and
+`okay-tiny-check` with it (Maven puts no dependency of scope runtime there; this one is of scope compile):
 
 ```xml
 <plugin>
@@ -286,6 +287,11 @@ With Maven, `okay-tiny-direct` a dependency (javac finds the plugin on the class
   <artifactId>maven-compiler-plugin</artifactId>
   <configuration>
     <fork>true</fork>
+    <annotationProcessorPaths>
+      <path>
+        <groupId>io.github.okay-effects</groupId><artifactId>okay-tiny-direct</artifactId><version>0.1.0</version>
+      </path>
+    </annotationProcessorPaths>
     <compilerArgs>
       <arg>-Xplugin:OkayDirect</arg>
       <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED</arg>

@@ -237,5 +237,7 @@ written so that someone with no context can do it.
   - Done: `check/` (`RowsProcessor`, `RowsProcessorTest` 6: the two negative programs refused by it alone; the
     same with javac inferring, refused by javac for Log; a handled program compiles; the library's own files pass
     it), `DirectPluginTest.aHandlerWithItsTypesWrittenIsRefused` (a build with the plugin line alone). `Rows.java`
-    out of the javac plugin; `okay-tiny-direct` depends on `okay-tiny-check` (runtimeOnly). README and AGENTS.md
+    out of the javac plugin; `okay-tiny-direct` depends on `okay-tiny-check` with scope compile (Maven resolves no
+    runtime dependency onto a processor path: found by a lie that compiled under Maven). PetClinic: Gradle and Maven
+    refuse a lie, build without it (okay-tiny-petclinic, annotationProcessorPaths). README and AGENTS.md
     say the `annotationProcessor` line.
