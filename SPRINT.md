@@ -269,6 +269,9 @@ written so that someone with no context can do it.
     on a prompt of Std: binds 11.7, but printf 189 (a shift through the handler) — left (DESIGN.md 4 and 5).
 - [x] **fuzz-jdk26** — the nightly fuzz on JDK 26's javac too.
   - Done: `fuzz.yml` a matrix of javac 21 and 26 (fail-fast off); seed 7 on 26 passes here.
-- [ ] **loops-shared** — the loops of Comp and of Control in the plugin, one way of writing them.
+- [x] **loops-shared** — the loops of Comp and of Control in the plugin, one way of writing them.
+  - Done: one `loop()`, five places where Control differs (what is refused before; how it ends; Control.defer;
+    the methods' type; what follows bound after it). Plugin.java 48 lines less; 89 tests, the random programs
+    of seeds 1-5 and javac 26 pass.
 - [x] **prompt-test** — ControlTest (of Prompt) named PromptTest.
   - Done: `PromptTest`; guide.md and the book (3j, the classes run) say so.

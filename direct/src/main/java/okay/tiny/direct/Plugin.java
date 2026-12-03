@@ -1037,6 +1037,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
      * A loop that has a $ — while, do, for — as a class of four methods, each of every variable the loop changes or
      * uses that changes: go (the condition, then the body), next (the step, then later), later (go, put off: a turn
      * takes no stack), after (what follows the loop). A break is a call of after, a continue of next.
+     *
+     * <p>In a method of Control its methods are {@code Control<Object[], X, X, R>}: a turn keeps the answer type X —
+     * the method's own, as written, where no $ of a Control is before the loop; else generic, {@code <$X>}, and javac
+     * infers it where the loop is — and the loop ends by giving what it changed; what follows is not a method of it
+     * but bound after it, in the chain, so its answer types are inferred as ever (boundAfter).
      */
     private List<JCStatement> loop(JCStatement loop, List<JCStatement> init, JCExpression cond, List<JCStatement> body,
                                    List<JCStatement> step, boolean first, List<JCStatement> rest, boolean unit,
@@ -1044,86 +1049,18 @@ public final class Plugin implements com.sun.source.util.Plugin {
       if (foreign(body, named)) {
         return refuse(loop, "a break or continue, in a loop that has a $, to a label of no loop rewritten here");
       }
-      if (control) return controlLoop(loop, init, cond, body, step, first, rest, unit, named);
-      if (guarded(body, named, true)) {
+      if (control) {
+        JCReturn[] returns = {null};
+        new OfTheMethod() {
+          @Override public void visitReturn(JCReturn returned) { if (returns[0] == null) returns[0] = returned; }
+        }.scan(body);
+        if (returns[0] != null) {
+          return refuse(returns[0], "a return in a loop with a $, in a method of Control: the loop gives what it"
+              + " changed, and what follows it gives the method's — break, and return after the loop");
+        }
+      } else if (guarded(body, named, true)) {
         return refuse(loop, "a break or continue of a loop that has a $, inside a try or a synchronized: it is made a"
             + " call of what follows, which would run inside them. Leave the try first");
-      }
-      Set<Name> inner = declared(init);
-      ListBuffer<JCTree> parts = new ListBuffer<>();
-      parts.addAll(init);
-      if (cond != null) parts.add(cond);
-      parts.addAll(body);
-      parts.addAll(step);
-      parts.addAll(rest);
-      Set<Name> outside = new HashSet<>(scope(loop));
-      Set<Name> both = new HashSet<>(outside);
-      both.addAll(inner);
-      Set<Name> carried = new HashSet<>();
-      for (JCTree part : parts) carried.addAll(used(part));
-      carried.retainAll(changing);
-      carried.retainAll(both);
-      List<Name> turn = sorted(carried);                                // what go, next and later take
-      List<Name> after = state(loop, List.from(rest));                  // what after takes
-      JCExpression bare = cond == null ? null : com.sun.tools.javac.tree.TreeInfo.skipParens(cond);
-      boolean forever = bare == null || bare instanceof JCLiteral literal && Boolean.TRUE.equals(literal.getValue());
-      boolean leaves = !forever || breaks(body, named);
-      if (!leaves && rest.nonEmpty()) return refuse(rest.head, "this follows a loop that never ends");
-      // A turn whose first statement asks a $ goes back to the machine there, so the next turn may be called at once.
-      // Else a turn could pass with nothing asked, and a call of the next would grow the stack: it is put off (later).
-      boolean asksFirst = body.nonEmpty() && runsAsk(body.head);
-      int n = ++fresh;
-      Name go = names.fromString("$go" + n);
-      Name later = names.fromString("$later" + n), done = names.fromString("$after" + n);
-      // With no step to make, and no condition after the body (do), next would only call go or later: they are
-      // called instead, and there is no next
-      boolean stepless = step.isEmpty() && !(first && !forever);
-      Name next = stepless ? (asksFirst ? go : later) : names.fromString("$next" + n);
-      body = jumps(body, () -> goes(null, done, after, loop.pos), () -> goes(null, next, turn, loop.pos),
-          named);
-      ListBuffer<JCStatement> going = new ListBuffer<>();
-      if (!first && !forever) going.add(unless(cond, goes(null, done, after, loop.pos), loop.pos));
-      going.addAll(body);
-      if (completes(body)) going.add(goes(null, next, turn, loop.pos));
-      ListBuffer<JCStatement> stepping = new ListBuffer<>();
-      stepping.addAll(step);
-      if (first && !forever) stepping.add(unless(cond, goes(null, done, after, loop.pos), loop.pos));
-      stepping.add(goes(null, asksFirst ? go : later, turn, loop.pos));
-      List<JCStatement> goBody = within(loop, turn, () -> block(outer(going.toList(), loop), false));
-      List<JCStatement> nextBody = stepless ? List.nil()
-          : within(loop, turn, () -> block(outer(stepping.toList(), loop), false));
-      make.at(loop.pos);
-      JCStatement put = make.Return(call(loop.pos, "okay.tiny.Fx.defer",
-          lambda(loop.pos + 1, List.nil(), List.of(goes(null, go, turn, loop.pos)))));
-      ListBuffer<JCTree> methods = new ListBuffer<>();
-      methods.add(method(loop, go, turn, goBody));
-      if (!stepless) methods.add(method(loop, next, turn, nextBody));
-      if (!asksFirst) methods.add(method(loop, later, turn, List.of(put)));
-      if (leaves) methods.add(method(loop, done, after, within(loop, after, () -> block(outer(rest, loop), unit))));
-      ListBuffer<JCStatement> out = new ListBuffer<>();
-      out.addAll(init);
-      Name object = join(loop, methods.toList(), out);
-      out.add(goes(object, go, turn, loop.pos));
-      return List.of(make.at(loop.pos).Block(0, block(out.toList(), unit)));
-    }
-
-    /**
-     * A loop with a $ in a method of Control. Its methods are {@code Control<Object[], X, X, R>}: a turn keeps the
-     * answer type X — the method's own, as written, where no $ of a Control is before the loop; else generic,
-     * {@code <$X>}, and javac infers it where the loop is — and the loop ends by giving what it changed that follows
-     * it. What follows is bound after it, in the chain, so its answer types are
-     * inferred as ever: {@code Control.bind(loop.go(..), (Object[] s) -> { T a = (T) s[0]; .. })}.
-     */
-    private List<JCStatement> controlLoop(JCStatement loop, List<JCStatement> init, JCExpression cond,
-                                          List<JCStatement> body, List<JCStatement> step, boolean first,
-                                          List<JCStatement> rest, boolean unit, Name named) {
-      JCReturn[] returns = {null};
-      new OfTheMethod() {
-        @Override public void visitReturn(JCReturn returned) { if (returns[0] == null) returns[0] = returned; }
-      }.scan(body);
-      if (returns[0] != null) {
-        return refuse(returns[0], "a return in a loop with a $, in a method of Control: the loop gives what it changed,"
-            + " and what follows it gives the method's — break, and return after the loop");
       }
       Set<Name> inner = declared(init);
       ListBuffer<JCTree> parts = new ListBuffer<>();
@@ -1138,25 +1075,33 @@ public final class Plugin implements com.sun.source.util.Plugin {
       for (JCTree part : parts) carried.addAll(used(part));
       carried.retainAll(changing);
       carried.retainAll(both);
-      List<Name> turn = sorted(carried);
-      List<Name> after = state(loop, List.from(rest));
+      List<Name> turn = sorted(carried);                                // what go, next and later take
+      List<Name> after = state(loop, List.from(rest));                  // what after takes, or the loop gives
       JCExpression bare = cond == null ? null : com.sun.tools.javac.tree.TreeInfo.skipParens(cond);
       boolean forever = bare == null || bare instanceof JCLiteral literal && Boolean.TRUE.equals(literal.getValue());
-      if (forever && !breaks(body, named)) {
-        return refuse(loop, "a loop with a $ that never ends, in a method of Control");
+      boolean leaves = !forever || breaks(body, named);
+      if (!leaves && control) return refuse(loop, "a loop with a $ that never ends, in a method of Control");
+      if (!leaves && rest.nonEmpty()) return refuse(rest.head, "this follows a loop that never ends");
+      int pos = loop.pos;
+      if (control) {
+        answers.add(file, com.sun.tools.javac.tree.TreeInfo.getStartPos(loop),
+            rest.nonEmpty() ? com.sun.tools.javac.tree.TreeInfo.getStartPos(rest.head) - 1 : methodEnd,
+            "@Direct: the answer type is not kept by a turn of this loop: a $ in it changes it — a turn gives the"
+                + " answer it was given, and a hole in a loop has no type (their number is known only when it runs)",
+            loop, this.unit);
       }
-      answers.add(file, com.sun.tools.javac.tree.TreeInfo.getStartPos(loop),
-          rest.nonEmpty() ? com.sun.tools.javac.tree.TreeInfo.getStartPos(rest.head) - 1 : methodEnd,
-          "@Direct: the answer type is not kept by a turn of this loop: a $ in it changes it — a turn gives the"
-              + " answer it was given, and a hole in a loop has no type (their number is known only when it runs)",
-          loop, this.unit);
+      // A turn whose first statement asks a $ goes back to the machine there, so the next turn may be called at once.
+      // Else a turn could pass with nothing asked, and a call of the next would grow the stack: it is put off (later).
       boolean asksFirst = body.nonEmpty() && runsAsk(body.head);
       int n = ++fresh;
-      Name go = names.fromString("$go" + n), later = names.fromString("$later" + n);
+      Name go = names.fromString("$go" + n);
+      Name later = names.fromString("$later" + n), done = names.fromString("$after" + n);
+      // With no step to make, and no condition after the body (do), next would only call go or later: they are
+      // called instead, and there is no next
       boolean stepless = step.isEmpty() && !(first && !forever);
       Name next = stepless ? (asksFirst ? go : later) : names.fromString("$next" + n);
-      int pos = loop.pos;
-      java.util.function.Supplier<JCStatement> ends = () -> {        // return Control.pure(new Object[] {a, b})
+      // how the loop ends: a call of what follows it; in Control, giving what it changed, return pure({a, b})
+      java.util.function.Supplier<JCStatement> ends = !control ? () -> goes(null, done, after, pos) : () -> {
         make.at(pos);
         ListBuffer<JCExpression> values = new ListBuffer<>();
         for (Name value : after) values.add(make.Ident(value));
@@ -1164,10 +1109,11 @@ public final class Plugin implements com.sun.source.util.Plugin {
             make.NewArray(name("java.lang.Object"), List.nil(), values.toList())));
       };
       body = jumps(body, ends, () -> goes(null, next, turn, pos), named);
+      // in Control: the answer type a turn keeps — known as written, or the loop's own type variable
       JCExpression known = answer;
-      Name x = known == null ? names.fromString("$X" + n) : null;
-      JCExpression at = known != null ? known : make.at(pos).Ident(x);     // the answer type a turn keeps
-      answer = at;
+      Name x = control && known == null ? names.fromString("$X" + n) : null;
+      JCExpression at = !control ? null : known != null ? known : make.at(pos).Ident(x);
+      if (control) answer = at;
       ListBuffer<JCStatement> going = new ListBuffer<>();
       if (!first && !forever) going.add(unless(cond, ends.get(), pos));
       going.addAll(body);
@@ -1181,14 +1127,16 @@ public final class Plugin implements com.sun.source.util.Plugin {
           : within(loop, turn, () -> block(outer(stepping.toList(), loop), false));
       answer = known;
       make.at(pos);
-      JCStatement put = make.Return(call(pos, "okay.tiny.Control.defer",
+      JCStatement put = make.Return(call(pos, control ? "okay.tiny.Control.defer" : "okay.tiny.Fx.defer",
           lambda(pos + 1, List.nil(), List.of(goes(null, go, turn, pos)))));
       JCExpression outerGives = loopGives;
       Name outerX = loopX;
       ListBuffer<JCTree> methods = new ListBuffer<>();
       try {
-        loopX = x;
-        loopGives = partType(at, pos);
+        if (control) {
+          loopX = x;
+          loopGives = partType(at, pos);
+        }
         methods.add(method(loop, go, turn, goBody));
         if (!stepless) methods.add(method(loop, next, turn, nextBody));
         if (!asksFirst) methods.add(method(loop, later, turn, List.of(put)));
@@ -1196,7 +1144,13 @@ public final class Plugin implements com.sun.source.util.Plugin {
         loopGives = outerGives;
         loopX = outerX;
       }
-      return boundAfter(loop, init, methods.toList(), go, turn, after, rest, unit);
+      if (control) return boundAfter(loop, init, methods.toList(), go, turn, after, rest, unit);
+      if (leaves) methods.add(method(loop, done, after, within(loop, after, () -> block(outer(rest, loop), unit))));
+      ListBuffer<JCStatement> out = new ListBuffer<>();
+      out.addAll(init);
+      Name object = join(loop, methods.toList(), out);
+      out.add(goes(object, go, turn, pos));
+      return List.of(make.at(pos).Block(0, block(out.toList(), unit)));
     }
 
     /** Control<Object[], at, at, R>: a part that keeps the answer type `at`, and gives what it changed. */
