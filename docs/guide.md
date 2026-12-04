@@ -581,10 +581,34 @@ run(Has.<Optional<List<Final<Integer, String>>>>top().then(p -> Monads.maybe(p, 
     .handle(mixed(Optional.of("x"))));                     // Optional[[Final[1, x1:1], Final[2, x2:2]]]
 ```
 
-Any monad at all — written as `pure` and `bind`, `Monad.of(Writer::pure, ..)` — is the base of a program:
-`reflect(monad, m)` asks its value, `reify(monad, program)` runs the program in it, and the monad's own `bind` is
-given the rest of the program as a function, so a list goes on with it for each value, a future when it ends
-(Filinski, "Representing monads"; `MonadsTest`). The base is outermost: every other effect is handled inside it.
+Any monad at all is the base of a program: `reflect(monad, m)` asks its value, `reify(monad, program)` runs the
+program in it, and the monad's own `bind` is given the rest of the program as a function, so a list goes on with
+it for each value, a future when it ends (Filinski, "Representing monads"; `MonadsTest`). The base is outermost:
+every other effect is handled inside it.
+
+Java has no type of a type constructor, so a monad is named by a brand `F`, and its value holding `A` is a
+`Kind<F, A>` (Yallop and White, "Lightweight higher-kinded polymorphism"). `Monad<F>` is typed as a monad is:
+`<A> Kind<F, A> pure(A)`, `<A, B> Kind<F, B> bind(Kind<F, A>, Function<? super A, ? extends Kind<F, B>>)`. A
+monad of one's own is its own `Kind`:
+
+```java
+record Writer<A>(A value, List<String> log) implements Kind<Writer.Of, A> {
+  static final class Of { private Of() {} }                                    // the brand: Writer as a constructor
+  static <A> Writer<A> of(Kind<Of, A> monadic) { return (Writer<A>) monadic; }  // the way back, checked by javac
+  // pure, bind, note ..
+}
+static final Monad<Writer.Of> WRITER = new Monad<>() {
+  public <A> Kind<Writer.Of, A> pure(A value) { return Writer.pure(value); }
+  public <A, B> Kind<Writer.Of, B> bind(Kind<Writer.Of, A> m, Function<? super A, ? extends Kind<Writer.Of, B>> next) {
+    return Writer.bind(Writer.of(m), a -> Writer.of(next.apply(a)));
+  }
+};
+Writer<Integer> written = Writer.of(reify(WRITER, noted()));       // reflect(WRITER, Writer.note("begin")) inside
+```
+
+The JDK's monads have brands of their own, a value in by `of` and out by name: `OPTIONAL` of `ForOptional`
+(`ForOptional.of(optional)`, `ForOptional.optional(kind)`), `LIST` of `ForList`, `STREAM` of `ForStream`, `FUTURE`
+of `ForFuture`.
 
 The order of two handlers is meaning. A failure inside a state keeps the state; a state inside a failure is
 lost with the part (`StdTest.theOrderOfTwoHandlersIsTheOrderOfTwoMonads`):

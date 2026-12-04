@@ -101,7 +101,9 @@ checked by javac — loops with `$` keep the answer type over a turn (no `$` in 
 Every monad, by `okay.tiny.Monads`:
 `from(optional)` (the effect `Maybe`, handler `maybe()`), `from(list)` / `from(stream)` (a `Choice`), `from(stage)`
 (an `Async` wait), anywhere in the stack; any monad as the base, `reflect(monad, m)` and `reify(monad, program)`
-(`Monad.of(pure, bind)`; `OPTIONAL`, `LIST`, `STREAM`, `FUTURE`). In direct style `$(optional)` etc. ask these, and a
+(`Monad<F>` of a brand, its values `Kind<F, A>` — a monad's types, not Object; `OPTIONAL` with
+`ForOptional.of(..)`/`ForOptional.optional(..)`, `LIST`, `STREAM`, `FUTURE` alike; one's own `implements Kind<Its.Of,
+A>`, guide 11). In direct style `$(optional)` etc. ask these, and a
 `@Direct` method may give a monad (`Optional`, `List`, `Stream`, `CompletableFuture`, a class with static `pure` and
 `bind` that `implements Monads.Monadic<A>`) instead of a program; a library's monad by an adapter of one's own,
 `@Direct(by = OptionDo.class)` (its static `pure`, `bind` and typed `$`). A monad of one's own that is an effect

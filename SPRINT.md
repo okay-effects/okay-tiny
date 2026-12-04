@@ -395,7 +395,7 @@ written so that someone with no context can do it.
     calling `stood`), not by stores at every ask (that cost +17%/+15%, DESIGN section 5). A/B 3 forks: all within
     noise. WhereTest in core (by hand, none, a place not of the form) and direct (a call, a loop).
 
-- [~] **monad-kind** — the user (2026-12-04): `Monads.Monad<M>` is not typed (`M pure(Object)`, `bind(M,
+- [x] **monad-kind** — the user (2026-12-04): `Monads.Monad<M>` is not typed (`M pure(Object)`, `bind(M,
   Function<Object, M>)`): make it a proper higher kind.
   - How: Lightweight higher-kinded polymorphism (Yallop & White): `Kind<F, A>` — a value of the monad branded F
     holding A; `Monad<F>`: `<A> Kind<F, A> pure(A)`, `<A, B> Kind<F, B> bind(Kind<F, A>, Function<? super A, ?
@@ -408,3 +408,7 @@ written so that someone with no context can do it.
     `Monads.ofClass(pure, bind)`; `reflectOf(base, value)`, `reified(base, program)`. Generated code only.
   - Done when: no `Object` in `Monad`/`Kind`/`reflect`/`reify` signatures; MonadsTest, direct tests, docs (guide 11,
     reference, AGENTS, direct.md); release.
+  - Done (2026-12-04): as planned. Public `Monad<F>`, `Kind<F, A>`, `reflect`, `reify` have no Object; the JDK's
+    four by brands `ForOptional` .. `ForFuture`; a monad of one's own is its own Kind (`MonadsTest.Writer`). The
+    plugin's bridge keeps Object where Java cannot say "this class, any element": `ofClass(pure, bind)` of
+    `C<Object>` and `reflectOf(base, value)` — generated code only. A stream is read once (a test says so).

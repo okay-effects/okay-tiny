@@ -440,10 +440,14 @@ public final class Plugin implements com.sun.source.util.Plugin {
             : protocol(monad, monad, at);
         locals(method.params, method.body.stats);
         JCExpression whole = deferred(method.body.stats, method.body.pos, direct.pos, at);
+        // the brand of the monad's class, as protocol writes it: its element Object
+        JCExpression baseClass = make.at(at).TypeApply(
+            name(monad.contains("|") ? monad.substring(0, monad.indexOf('|')) : monad),
+            List.of(name("java.lang.Object")));
         make.at(method.body.pos);
         method.body.stats = List.of(
             make.VarDef(make.Modifiers(Flags.FINAL), base, make.TypeApply(name("okay.tiny.Monads.Monad"),
-                List.of(make.Wildcard(make.TypeBoundKind(com.sun.tools.javac.code.BoundKind.UNBOUND), null))), made),
+                List.of(make.TypeApply(name("okay.tiny.Monads.ForClass"), List.of(baseClass)))), made),
             make.Return(call(method.body.pos, "okay.tiny.Monads.reified", make.Ident(base), whole)));
         base = null;
       } else {
@@ -1469,7 +1473,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
 
     /** Monads.reflect($monad, value): a value of the method's monad, asked. */
     private JCExpression reflected(JCExpression monadic, int pos) {
-      return call(pos, "okay.tiny.Monads.reflect", make.at(pos).Ident(base), monadic);
+      return call(pos, "okay.tiny.Monads.reflectOf", make.at(pos).Ident(base), monadic);
     }
 
     /** The monad C by its protocol P, C or an adapter: Monad.<C<Object>>of(x -> P.pure(x), (m, f) -> P.bind(..)) */
@@ -1483,8 +1487,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
           make.Select(make.Ident(f), names.fromString("apply")), List.of(make.Ident(y))));
       JCExpression bind = make.Lambda(List.of(implicit(m), implicit(f)), make.Apply(List.nil(),
           make.Select(name(by), names.fromString("bind")), List.of(make.Ident(m), next)));
-      return make.Apply(List.of(monad), make.Select(name("okay.tiny.Monads.Monad"), names.fromString("of")),
-          List.of(pure, bind));
+      return make.Apply(List.of(monad), name("okay.tiny.Monads.ofClass"), List.of(pure, bind));
     }
 
     /** if (!(cond)) then */

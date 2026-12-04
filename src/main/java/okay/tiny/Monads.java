@@ -112,52 +112,135 @@ public final class Monads {
   public static <A, F, R extends F> Comp<A, R> from(Effectful<A, F> monadic) { return monadic.<R>perform(); }
 
   // ---- any monad, as the base ---------------------------------------------------------------------------------------
+  //
+  // Java has no type of a type constructor: a parameter cannot be `M` of `M<A>`. A monad is said by a brand, F — a
+  // type of no value, one a monad — and a value of it holding A is a Kind<F, A> (Yallop and White, "Lightweight
+  // higher-kinded polymorphism"). Each value of a monad of one's own implements Kind<F, A>; a value of a monad of
+  // a library, which implements nothing of this, is held by a record that does, made by its brand's `of` and read
+  // by its brand's way out (a cast, to the one record of that brand that is a Kind of it).
+
+  /** A value of the monad branded F, holding A: {@code Writer<A> implements Kind<Writer.Of, A>}. */
+  public interface Kind<F, A> {}
+
+  /** A monad, by its brand F: its two functions, each of any element, typed as a monad's are. */
+  public interface Monad<F> {
+    <A> Kind<F, A> pure(A value);
+
+    <A, B> Kind<F, B> bind(Kind<F, A> monadic, Function<? super A, ? extends Kind<F, B>> next);
+  }
+
+  /** Optional as a monad: `ForOptional.of(optional)` in, `ForOptional.optional(kind)` out. */
+  public static final class ForOptional {
+    private ForOptional() {}
+
+    public static <A> Kind<ForOptional, A> of(Optional<A> optional) {
+      return new OptionalOf<>(Objects.requireNonNull(optional, "the optional"));
+    }
+
+    public static <A> Optional<A> optional(Kind<ForOptional, A> monadic) { return ((OptionalOf<A>) monadic).value(); }
+  }
+
+  private record OptionalOf<A>(Optional<A> value) implements Kind<ForOptional, A> {}
+
+  /** A list as a monad — every way, in order: `ForList.of(list)` in, `ForList.list(kind)` out. */
+  public static final class ForList {
+    private ForList() {}
+
+    public static <A> Kind<ForList, A> of(List<A> list) { return new ListOf<>(List.copyOf(list)); }
+
+    public static <A> List<A> list(Kind<ForList, A> monadic) { return ((ListOf<A>) monadic).value(); }
+  }
+
+  private record ListOf<A>(List<A> value) implements Kind<ForList, A> {}
+
+  /** A stream as a monad: `ForStream.of(stream)` in, `ForStream.stream(kind)` out. */
+  public static final class ForStream {
+    private ForStream() {}
+
+    public static <A> Kind<ForStream, A> of(Stream<A> stream) {
+      return new StreamOf<>(Objects.requireNonNull(stream, "the stream"));
+    }
+
+    public static <A> Stream<A> stream(Kind<ForStream, A> monadic) { return ((StreamOf<A>) monadic).value(); }
+  }
+
+  private record StreamOf<A>(Stream<A> value) implements Kind<ForStream, A> {}
 
   /**
-   * A monad as its two functions, M a value of it of any element: what a program asks of it, and what it is run
-   * into, are said by the program — reflect and reify are typed where they are used.
+   * A future as a monad — what follows goes on where it ends: `ForFuture.of(future)` in, `ForFuture.future(kind)`
+   * out.
    */
-  public interface Monad<M> {
-    M pure(Object value);
+  public static final class ForFuture {
+    private ForFuture() {}
 
-    M bind(M monadic, Function<Object, M> next);
+    public static <A> Kind<ForFuture, A> of(CompletableFuture<A> future) {
+      return new FutureOf<>(Objects.requireNonNull(future, "the future"));
+    }
 
-    @SuppressWarnings("unchecked")
-    static <M> Monad<M> of(Function<Object, ? extends M> pure, BiFunction<M, Function<Object, M>, ? extends M> bind) {
-      Objects.requireNonNull(pure, "pure");
-      Objects.requireNonNull(bind, "bind");
-      return new Monad<M>() {
-        @Override public M pure(Object value) { return pure.apply(value); }
-        @Override public M bind(M monadic, Function<Object, M> next) { return bind.apply(monadic, next); }
-      };
+    public static <A> CompletableFuture<A> future(Kind<ForFuture, A> monadic) {
+      return ((FutureOf<A>) monadic).value();
     }
   }
 
+  private record FutureOf<A>(CompletableFuture<A> value) implements Kind<ForFuture, A> {}
+
   /** The JDK's monads, as Monads: so they too may be a base (where the effect of each, by `from`, is not wanted). */
-  @SuppressWarnings({"unchecked", "rawtypes"})
-  public static final Monad<Optional<?>> OPTIONAL = Monad.of(Optional::ofNullable,
-      (m, next) -> ((Optional<Object>) m).flatMap((Function) next));
+  public static final Monad<ForOptional> OPTIONAL = new Monad<>() {
+    @Override public <A> Kind<ForOptional, A> pure(A value) { return ForOptional.of(Optional.ofNullable(value)); }
 
-  @SuppressWarnings({"unchecked", "rawtypes"})
-  public static final Monad<List<?>> LIST = Monad.of(List::of,
-      (m, next) -> ((List<Object>) m).stream().flatMap(x -> ((List<Object>) next.apply(x)).stream()).toList());
+    @Override public <A, B> Kind<ForOptional, B> bind(Kind<ForOptional, A> monadic,
+                                                     Function<? super A, ? extends Kind<ForOptional, B>> next) {
+      return ForOptional.of(ForOptional.optional(monadic).flatMap(a -> ForOptional.optional(next.apply(a))));
+    }
 
-  @SuppressWarnings({"unchecked", "rawtypes"})
-  public static final Monad<Stream<?>> STREAM = Monad.of(Stream::of,
-      (m, next) -> ((Stream<Object>) m).flatMap((Function) next));
+    @Override public String toString() { return "OPTIONAL"; }
+  };
 
-  @SuppressWarnings({"unchecked", "rawtypes"})
-  public static final Monad<CompletableFuture<?>> FUTURE = Monad.of(CompletableFuture::completedFuture,
-      (m, next) -> ((CompletableFuture<Object>) m).thenCompose((Function) next));
+  public static final Monad<ForList> LIST = new Monad<>() {
+    @Override public <A> Kind<ForList, A> pure(A value) { return ForList.of(List.of(value)); }
+
+    @Override public <A, B> Kind<ForList, B> bind(Kind<ForList, A> monadic,
+                                                 Function<? super A, ? extends Kind<ForList, B>> next) {
+      return ForList.of(ForList.list(monadic).stream().flatMap(a -> ForList.list(next.apply(a)).stream()).toList());
+    }
+
+    @Override public String toString() { return "LIST"; }
+  };
+
+  public static final Monad<ForStream> STREAM = new Monad<>() {
+    @Override public <A> Kind<ForStream, A> pure(A value) { return ForStream.of(Stream.of(value)); }
+
+    @Override public <A, B> Kind<ForStream, B> bind(Kind<ForStream, A> monadic,
+                                                   Function<? super A, ? extends Kind<ForStream, B>> next) {
+      return ForStream.of(ForStream.stream(monadic).flatMap(a -> ForStream.stream(next.apply(a))));
+    }
+
+    @Override public String toString() { return "STREAM"; }
+  };
+
+  public static final Monad<ForFuture> FUTURE = new Monad<>() {
+    @Override public <A> Kind<ForFuture, A> pure(A value) {
+      return ForFuture.of(CompletableFuture.completedFuture(value));
+    }
+
+    @Override public <A, B> Kind<ForFuture, B> bind(Kind<ForFuture, A> monadic,
+                                                   Function<? super A, ? extends Kind<ForFuture, B>> next) {
+      return ForFuture.of(ForFuture.future(monadic).thenCompose(a -> ForFuture.future(next.apply(a))));
+    }
+
+    @Override public String toString() { return "FUTURE"; }
+  };
 
   /** A value of a monad asked, by reify's handler: the effect of the base. */
   public sealed interface Reflected {
-    record Reflect<X>(Monad<?> monad, Object monadic) implements Reflected, Op<X, Reflected> {}
+    /** The monad, and a value of it holding X: the answer is an X. */
+    record Reflect<F, X>(Monad<F> monad, Kind<F, X> monadic) implements Reflected, Op<X, Reflected> {}
   }
 
-  /** The value of `monadic`, in a program run by reify(monad, ..): X is what the monad holds, as the program says. */
-  public static <X, R extends Reflected> Comp<X, R> reflect(Monad<?> monad, Object monadic) {
-    return perform(new Reflected.Reflect<X>(Objects.requireNonNull(monad, "monad"), monadic));
+  /** The value of `monadic`, in a program run by reify(monad, ..): an X, as the monad's value holds. */
+  public static <F, X, R extends Reflected> Comp<X, R> reflect(Monad<F> monad, Kind<F, X> monadic) {
+    return perform(new Reflected.Reflect<>(Objects.requireNonNull(monad, "monad"),
+        Objects.requireNonNull(monadic, "the monad's value")));
   }
 
   /**
@@ -165,26 +248,76 @@ public final class Monads {
    * of the program as a function that runs it. Nothing but the base is left to ask: every other effect is handled
    * inside the program given.
    */
-  public static <M, A> M reify(Monad<M> monad, Comp<A, ? super Reflected> program) {
-    Handler<Reflected, A, M, Object> base = folding(Reflected.class, null, (none, a) -> monad.pure(a),
+  public static <F, A> Kind<F, A> reify(Monad<F> monad, Comp<A, ? super Reflected> program) {
+    Handler<Reflected, A, Kind<F, A>, Object> base = folding(Reflected.class, null, (none, a) -> monad.pure(a),
         op -> switch (op) {
-          case Reflected.Reflect<?> asked -> bound(monad, asked);
+          case Reflected.Reflect<?, ?> asked -> bound(monad, asked);
         });
-    return run(Fx.<M>top().handler(base).handle(program));
+    return run(Fx.<Kind<F, A>>top().handler(base).handle(program));
   }
 
-  /** reify, of a value of the monad the program's caller says: what a @Direct method of a monad gives. */
-  @SuppressWarnings("unchecked")
-  public static <T> T reified(Monad<?> monad, Comp<?, ? super Reflected> program) {
-    return (T) reify((Monad<Object>) monad, program);
-  }
-
-  @SuppressWarnings("unchecked")
-  private static <M, X> Case<Reflected, Void, M, Object> bound(Monad<M> monad, Reflected.Reflect<X> asked) {
+  /**
+   * A reflect, answered by the monad's bind. It is of this monad — the same object, so of its brand: a reflect of
+   * another, run by this reify, is refused here.
+   */
+  @SuppressWarnings("unchecked")                    // the same monad: the same brand, F
+  private static <F, G, X, A> Case<Reflected, Void, Kind<F, A>, Object> bound(Monad<F> monad,
+                                                                             Reflected.Reflect<G, X> asked) {
     if (asked.monad() != monad) {
       throw new IllegalStateException("a reflect of " + asked.monad() + " run by reify of another monad");
     }
+    Kind<F, X> monadic = (Kind<F, X>) asked.monadic();
     // the rest is run alone, by `run`, each time the monad's bind goes on with it: nothing else is left outside
-    return on(asked, (none, k) -> pure(monad.bind((M) asked.monadic(), x -> run(k.apply((X) x, none)))));
+    return on(asked, (none, k) -> pure(monad.bind(monadic, x -> run(k.apply(x, none)))));
+  }
+
+  // ---- for the plugin of direct style: a class of a monad, by its static pure and bind ------------------------------
+  //
+  // A @Direct method may give a value of a class of one's own (Monadic), or of a library's by an adapter, each with
+  // static pure and bind. Java cannot say that class as a type constructor either, so the plugin says the class as
+  // the method gives it, C (`Writer<Object>`), and its values are held as a Kind of the brand of that class. What
+  // each holds is said by the method rewritten, as javac checks it there; here a value is a C.
+
+  /** The brand of a class of a monad, C: what the plugin makes of a @Direct method's static pure and bind. */
+  public static final class ForClass<C> {
+    private ForClass() {}
+  }
+
+  private record ClassOf<C, A>(C value) implements Kind<ForClass<C>, A> {}
+
+  /**
+   * The class of a monad, by its static pure and bind, as a Monad: the plugin's. C is the class with the element
+   * the plugin writes, Object ({@code Writer<Object>}): so these two are of Object, and nowhere else.
+   */
+  public static <C> Monad<ForClass<C>> ofClass(Function<Object, ? extends C> pure,
+                                               BiFunction<C, Function<Object, C>, ? extends C> bind) {
+    Objects.requireNonNull(pure, "pure");
+    Objects.requireNonNull(bind, "bind");
+    return new Monad<>() {
+      @Override public <A> Kind<ForClass<C>, A> pure(A value) { return new ClassOf<>(pure.apply(value)); }
+
+      @SuppressWarnings("unchecked")                // what the value holds is an A: the method's bind gives it
+      @Override public <A, B> Kind<ForClass<C>, B> bind(Kind<ForClass<C>, A> monadic,
+                                                       Function<? super A, ? extends Kind<ForClass<C>, B>> next) {
+        return new ClassOf<>(bind.apply(((ClassOf<C, A>) monadic).value(),
+            a -> ((ClassOf<C, B>) next.apply((A) a)).value()));
+      }
+    };
+  }
+
+  /**
+   * A $ of a value of the class, in a @Direct method of it: a reflect. The value is of the class with any element
+   * ({@code Writer<Void>} where the brand is of {@code Writer<Object>}) — which Java cannot say, being the type constructor
+   * missing: so it is taken as it is, and javac has checked it at the $, against the method as written.
+   */
+  @SuppressWarnings("unchecked")                    // of the class C, whatever it holds
+  public static <C, X, R extends Reflected> Comp<X, R> reflectOf(Monad<ForClass<C>> monad, Object value) {
+    return reflect(monad, new ClassOf<C, X>((C) value));
+  }
+
+  /** The method's program, reified, as a value of its class: what a @Direct method of a monad gives. */
+  @SuppressWarnings("unchecked")                    // the method gives a C of the element it says
+  public static <C, T> T reified(Monad<ForClass<C>> monad, Comp<?, ? super Reflected> program) {
+    return (T) ((ClassOf<C, ?>) reify(monad, (Comp<Object, ? super Reflected>) program)).value();
   }
 }

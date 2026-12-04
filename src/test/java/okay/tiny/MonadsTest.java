@@ -4,6 +4,7 @@ import static okay.tiny.Fx.*;
 import static okay.tiny.Monads.*;
 import static okay.tiny.Std.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -75,37 +76,57 @@ class MonadsTest {
 
   // ---- any monad, as the base
 
-  static <R extends Reflected> Comp<Integer, R> sum(Monad<?> monad, Object one, Object other) {
-    return Monads.<Integer, R>reflect(monad, one).flatMap(a ->
-        Monads.<Integer, R>reflect(monad, other).map(b -> a + b));
+  static <F, R extends Reflected> Comp<Integer, R> sum(Monad<F> monad, Kind<F, Integer> one, Kind<F, Integer> other) {
+    return Monads.<F, Integer, R>reflect(monad, one).flatMap(a ->
+        Monads.<F, Integer, R>reflect(monad, other).map(b -> a + b));
   }
 
   @Test
   void anOptionalAsTheBase() {
-    assertEquals(Optional.of(3), reify(OPTIONAL, sum(OPTIONAL, Optional.of(1), Optional.of(2))));
-    assertEquals(Optional.empty(), reify(OPTIONAL, sum(OPTIONAL, Optional.of(1), Optional.empty())));
+    assertEquals(Optional.of(3), ForOptional.optional(reify(OPTIONAL,
+        sum(OPTIONAL, ForOptional.of(Optional.of(1)), ForOptional.of(Optional.of(2))))));
+    assertEquals(Optional.empty(), ForOptional.optional(reify(OPTIONAL,
+        sum(OPTIONAL, ForOptional.of(Optional.of(1)), ForOptional.of(Optional.empty())))));
   }
 
   @Test
   void aListAsTheBaseGoesOnWithTheRestForEach() {
-    assertEquals(List.of(11, 21, 12, 22), reify(LIST, sum(LIST, List.of(1, 2), List.of(10, 20))));
+    assertEquals(List.of(11, 21, 12, 22), ForList.list(reify(LIST,
+        sum(LIST, ForList.of(List.of(1, 2)), ForList.of(List.of(10, 20))))));
+  }
+
+  /** A stream is read once: what follows a reflect of it is run for each item, with no other stream read again. */
+  @Test
+  void aStreamAsTheBase() {
+    assertEquals(List.of(10, 20), ForStream.stream(reify(STREAM,
+        Monads.<ForStream, Integer, Reflected>reflect(STREAM, ForStream.of(Stream.of(1, 2))).map(a -> a * 10)))
+        .toList());
   }
 
   @Test
   void aFutureAsTheBaseGoesOnLater() throws Exception {
     CompletableFuture<Integer> one = new CompletableFuture<>();
     CompletableFuture<Integer> other = new CompletableFuture<>();
-    CompletableFuture<?> sum = reify(FUTURE, sum(FUTURE, one, other));
+    CompletableFuture<Integer> sum = ForFuture.future(reify(FUTURE,
+        sum(FUTURE, ForFuture.of(one), ForFuture.of(other))));
     one.complete(40);
     new Thread(() -> other.complete(2)).start();
     assertEquals(42, sum.get());
   }
 
-  /** A monad of one's own: a value and a log. */
-  record Writer<A>(A value, List<String> log) {
+  /** A monad of one's own: a value and a log — its values are Kinds of its brand, Writer.Of, as they are. */
+  record Writer<A>(A value, List<String> log) implements Kind<Writer.Of, A> {
+    /** The brand: Writer as a type constructor. */
+    static final class Of {
+      private Of() {}
+    }
+
+    /** The way back: a Kind of this brand is a Writer — the one class that is. */
+    static <A> Writer<A> of(Kind<Of, A> monadic) { return (Writer<A>) monadic; }
+
     static <A> Writer<A> pure(A value) { return new Writer<>(value, List.of()); }
 
-    static <A, B> Writer<B> bind(Writer<A> first, java.util.function.Function<A, Writer<B>> next) {
+    static <A, B> Writer<B> bind(Writer<A> first, java.util.function.Function<? super A, Writer<B>> next) {
       Writer<B> then = next.apply(first.value());
       List<String> both = new ArrayList<>(first.log());
       both.addAll(then.log());
@@ -115,19 +136,33 @@ class MonadsTest {
     static Writer<Void> note(String line) { return new Writer<>(null, List.of(line)); }
   }
 
-  @SuppressWarnings("unchecked")
-  static final Monad<Writer<?>> WRITER = Monad.of(Writer::pure,
-      (m, next) -> Writer.bind((Writer<Object>) m, x -> (Writer<Object>) next.apply(x)));
+  /** Its Monad: the two functions, typed as a monad's — no cast but the way back, which javac checks. */
+  static final Monad<Writer.Of> WRITER = new Monad<>() {
+    @Override public <A> Kind<Writer.Of, A> pure(A value) { return Writer.pure(value); }
+
+    @Override public <A, B> Kind<Writer.Of, B> bind(
+        Kind<Writer.Of, A> monadic, java.util.function.Function<? super A, ? extends Kind<Writer.Of, B>> next) {
+      return Writer.bind(Writer.of(monadic), a -> Writer.of(next.apply(a)));
+    }
+  };
 
   /** A monad of one's own as the base, with an effect handled inside it. */
   static <R extends Reflected & Count> Comp<Integer, R> noted() {
-    return Monads.<Void, R>reflect(WRITER, Writer.note("begin")).flatMap(none -> Count.state.<R>get())
-        .flatMap(n -> Monads.<Void, R>reflect(WRITER, Writer.note("got " + n)).map(none -> n * 2));
+    return Monads.<Writer.Of, Void, R>reflect(WRITER, Writer.note("begin")).flatMap(none -> Count.state.<R>get())
+        .flatMap(n -> Monads.<Writer.Of, Void, R>reflect(WRITER, Writer.note("got " + n)).map(none -> n * 2));
   }
 
   @Test
   void aMonadOfOnesOwnAsTheBase() {
-    Writer<?> written = reify(WRITER, Fx.<Reflected, Integer>row().handler(Count.state.local(21)).handle(noted()));
+    Writer<Integer> written = Writer.of(reify(WRITER,
+        Fx.<Reflected, Integer>row().handler(Count.state.local(21)).handle(noted())));
     assertEquals(new Writer<>(42, List.of("begin", "got 21")), written);
+  }
+
+  @Test
+  void aReflectOfAnotherMonadIsRefused() {
+    IllegalStateException refused = assertThrows(IllegalStateException.class, () -> reify(LIST,
+        Monads.<ForOptional, Integer, Reflected>reflect(OPTIONAL, ForOptional.of(Optional.of(1)))));
+    assertEquals("a reflect of OPTIONAL run by reify of another monad", refused.getMessage());
   }
 }
