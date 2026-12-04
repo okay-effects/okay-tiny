@@ -495,6 +495,16 @@ a ns an operation of seven handlers (6.7 → 8.2), the method one more frame in 
 being put as a list, not as functions one around another — 24 bytes a run more: escape analysis removes the
 functions, and not the nodes of a list a loop walks.
 
+**Where a program was when it failed costs nothing until it fails** (`WhereTest`, A/B against the commit before,
+3 forks: every benchmark within the noise). A program is data, so a stack trace has the handler and `run`, and
+none of the program between. The plugin of direct style gives each `$` its place as a string constant
+(`Comp.bind(first, next, "class|method|file|line")`); the node keeps it, and the step made of it — a field in what
+was padding. A failure walks the steps from where it was and gives `Fx.Where` a stack trace of those places.
+Tried, and left: the machine noting the steps and parts at every operation asked, so as to know where it stood —
+three stores a operation, and the steps no longer taken away by escape analysis: +17% an operation of seven
+handlers, +15% a loop by hand. Now `ask` catches what is thrown below it and only then says where it stood
+(`stood`), as the steps that go on within a move already did.
+
 **Handlers kept by `Has.Named` cost about 25 ns a run more than one `Has` made once**: each run does the steps
 again — the handlers made, a `Has` a step — so that a handler with a state begins anew and a program of any type
 is run; the steps laid out flat once, not walked back each run, were no faster, and were left.

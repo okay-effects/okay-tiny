@@ -12,7 +12,8 @@ Everything `okay.tiny.Fx` and `okay.tiny.Std` have. The [guide](guide.md) explai
 | `Clause<X, S, B, R>` | what a handler does for one operation: `(state, k) -> Comp<B, R>`; `X` is the operation's answer type |
 | `Case<F, S, B, R>` | a clause together with the operation it was made for; made only by `on`, `answer`, `leave` |
 | `Handlers<R, W, A, B>` | handlers being put, the outermost first: `R` stays, they give `B`; `W` is the row inside them, and `A` what is to be given there |
-| `Fx.Where` | added (suppressed) to an exception thrown out of `run`: the operation asked last, the handlers in force |
+| `Fx.Where` | added (suppressed) to an exception thrown out of `run`: the operation asked last, the handlers in force; its stack trace the places of the program, the one that asked first |
+| `Comp.bind(first, next, where)` | `first.flatMap(next)`, said where it is written — `"class\|method\|file\|line"`, a constant: a place in `Where`'s trace. The plugin of direct style gives each `$` its own |
 
 `k`, the rest of a part, is a `BiFunction<X, S, Comp<B, R>>`: the answer and the next state.
 

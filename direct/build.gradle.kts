@@ -142,5 +142,5 @@ tasks.register<JavaExec>("jmh") {
     classpath = jmh.runtimeClasspath
     mainClass = "org.openjdk.jmh.Main"
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
-    args((findProperty("bench") as String?) ?: "DirectBench")
+    args(((findProperty("bench") as String?) ?: "DirectBench").split(" "))   // -Pbench="DirectBench -f 3"
 }

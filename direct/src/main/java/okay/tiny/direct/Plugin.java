@@ -139,12 +139,25 @@ public final class Plugin implements com.sun.source.util.Plugin {
             typing);
         new TreeScanner() {
           private Name owner;                             // the class the method is in; none: it has no name
+          // its binary name, for the places of the $ (Comp.bind's where): one with no name is said as the named
+          // class it is in, whose file and line say the rest
+          private String binary = unit.getPackageName() == null ? "" : unit.getPackageName().toString();
           @Override public void visitClassDef(JCClassDecl type) {
             Name outer = owner;
+            String outerBinary = binary;
             owner = type.name.isEmpty() ? null : type.name;
+            if (!type.name.isEmpty()) {
+              binary = outerBinary.isEmpty() ? type.name.toString()
+                  : outerBinary + (outerOfClass ? "$" : ".") + type.name;
+            }
+            boolean was = outerOfClass;
+            outerOfClass = true;
             super.visitClassDef(type);
+            outerOfClass = was;
             owner = outer;
+            binary = outerBinary;
           }
+          private boolean outerOfClass;                   // the binary name so far is a class's, not a package's
           @Override public void visitMethodDef(JCMethodDecl method) {
             Name in = owner;
             super.visitMethodDef(method);                 // the methods of classes inside it first: their $ are theirs
@@ -152,6 +165,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
             if (direct != null) {
               rewrite.instance = (method.mods.flags & Flags.STATIC) == 0;
               rewrite.owner = rewrite.instance ? in : null;
+              rewrite.className = binary;
               rewrite.method(method, direct);
             }
           }
@@ -221,6 +235,7 @@ public final class Plugin implements com.sun.source.util.Plugin {
     private final JCCompilationUnit unit;
     private int fresh;
     private JCMethodDecl method;               // the one being rewritten
+    String className = "";                     // the binary name of its class, for the places of its $
     private Name base;                         // the method's monad, where it gives one: each $ a reflect of it
     private boolean throwing;                  // the method may throw a checked exception: let them through
     private JCExpression restype;              // what the body gives; none: not known (Typing)
@@ -814,13 +829,24 @@ public final class Plugin implements com.sun.source.util.Plugin {
       }
       JCExpression next = closure(at, lambdaPos, List.of(as), then);
       if (control) return call(pos, "okay.tiny.Control.bind", first, next);
+      JCExpression where = make.at(pos).Literal(where(pos));
       if (said) {
         make.at(pos);
         return make.Apply(arguments, name("okay.tiny.direct.Do.bindIn"),
-            List.of(make.at(pos).Ident(row), first, next));
+            List.of(make.at(pos).Ident(row), first, next, where));
       }
-      if (row == null) return call(pos, "okay.tiny.Fx.Comp.bind", first, next);
-      return call(pos, "okay.tiny.direct.Do.bindIn", make.at(pos).Ident(row), first, next);
+      if (row == null) return call(pos, "okay.tiny.Fx.Comp.bind", first, next, where);
+      return call(pos, "okay.tiny.direct.Do.bindIn", make.at(pos).Ident(row), first, next, where);
+    }
+
+    /**
+     * The place of a $, as Comp.bind takes it — "class|method|file|line": a constant in the class, so a failure
+     * says where in the method it was with nothing made for it.
+     */
+    private String where(int pos) {
+      String path = unit.getSourceFile().getName();
+      String name = path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+      return className + "|" + method.name + "|" + name + "|" + unit.getLineMap().getLineNumber(pos);
     }
 
     /** A type as Typing wrote it, as a tree at this place; none where there is none. */

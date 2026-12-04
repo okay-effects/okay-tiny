@@ -322,6 +322,21 @@ as `-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED` (`code`, `
   (`DirectTest.aStackTraceNamesTheLineWritten`). Its frames are the method's lambdas (`lambda$place$3`), the
   methods of a loop's class (`Shop$1$Join12.$go7`), and between them the machine (`Fx$Machine.run`): each `$` is
   a step of it, so a trace is short however long the loop ran.
+- **Where the program was**, when a handler or the machine throws — of a `$`, not of a line of the method: the
+  exception carries an `Fx.Where` whose stack trace is the places of the program, the `$` that asked last first,
+  then each `$` still to go on, out through the methods that called it — clickable as any trace:
+
+  ```
+  java.lang.IllegalStateException: no pot
+      at demo.Shop.lambda$stock$0(Shop.java:20)              <- the handler
+      at demo.Shop.main(Shop.java:46)                        <- run
+      Suppressed: okay.tiny.Fx$Where: the program had last asked Reserve[sku=pot]; handlers in force ..: Stock
+          at demo.Shop.line(Shop.java:34)                    <- the $ that asked it
+          at demo.Shop.order(Shop.java:39)                   <- the $ that called line
+  ```
+
+  The plugin gives each `$` its place as a constant (`Comp.bind(first, next, "class|method|file|line")`): nothing
+  is walked or made for it as the program runs (`WhereTest`).
 - **A breakpoint** on a line of the method stops there, each time it is run — after a `$`, on each way a handler
   goes on with. Stepping over a `$` goes into the machine and its handlers: put the next breakpoint on the line
   after it instead. A local the method changes is seen as written in the first part, and in what follows a `$` as

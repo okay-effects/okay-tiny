@@ -52,7 +52,7 @@ public final class Fx {
   public sealed interface Comp<A, R> {
     /** Q: the row of the whole is the row of both parts; a program of fewer effects is one of more as it is. */
     default <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
-      return new FlatMap<A, B, Q>(this, next);
+      return new FlatMap<A, B, Q>(this, next, null);
     }
 
     default <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> f) {
@@ -70,6 +70,22 @@ public final class Fx {
                                      Function<? super X, ? extends Comp<A, ? super R>> next) {
       // the function as it is, its row said anew — a row is a phantom: nothing of it is in the value
       return ((Comp<X, R>) first).flatMap((Function<? super X, ? extends Comp<A, R>>) next);
+    }
+
+    /**
+     * The same, said where it is written: {@code where} is "class|method|file|line" — the plugin of direct style
+     * gives each {@code $} its own, a constant. A failure then says the places of the steps it was in, as the
+     * stack trace of the {@code Fx.Where} added to it. Nothing is made for it but the string, which is a constant.
+     */
+    @SuppressWarnings("unchecked")
+    static <X, A, R> Comp<A, R> bind(Comp<X, ? super R> first, Function<? super X, ? extends Comp<A, ? super R>> next,
+                                     String where) {
+      Function<? super X, ? extends Comp<A, R>> then = (Function<? super X, ? extends Comp<A, R>>) next;
+      return switch ((Comp<X, R>) first) {
+        case Perform<X, R> performed -> new Asking<X, A, R>(performed.op(), then, where);
+        case Asked<?, X, R> asked -> asked.asking(then, where);
+        default -> new FlatMap<X, A, R>((Comp<X, R>) first, then, where);
+      };
     }
 
     /** A program of a value, which asks nothing: the other half of the protocol, as Fx.pure. */
@@ -266,7 +282,26 @@ public final class Fx {
   /** Where a program was when it failed: added to the exception, which is thrown on as it is. */
   public static final class Where extends RuntimeException {
     private static final long serialVersionUID = 1;
-    private Where(String message) { super(message, null, false, false); }
+    private Where(String message, StackTraceElement[] places) {
+      super(message, null, false, true);
+      setStackTrace(places);
+    }
+
+    /** Its trace is the program's places, not the machine's frames: nothing is filled in. */
+    @Override public synchronized Throwable fillInStackTrace() { return this; }
+
+    /** "class|method|file|line", as Comp.bind is told it. */
+    private static StackTraceElement place(String where) {
+      String[] at = where.split("\\|", 4);
+      if (at.length < 4) return new StackTraceElement("?", where, null, -1);
+      int line;
+      try {
+        line = Integer.parseInt(at[3]);
+      } catch (NumberFormatException none) {
+        line = -1;
+      }
+      return new StackTraceElement(at[0], at[1], at[2], line);
+    }
   }
 
   // ---- a program as data: its nodes ---------------------------------------------------------------------------------
@@ -277,11 +312,12 @@ public final class Fx {
 
   private record Pure<A, R>(A value) implements Comp<A, R> {}
   /** An operation asked, and the program of its answer: the node a free monad is named for. */
-  private record Asking<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends Comp<A, R>> next)
+  private record Asking<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends Comp<A, R>> next, String where)
       implements Comp<A, R>, Asks<X, A> {
     @Override public Comp<A, R> given(X answer) { return next.apply(answer); }
   }
-  private record FlatMap<X, A, R>(Comp<X, ? super R> first, Function<? super X, ? extends Comp<A, R>> next)
+  private record FlatMap<X, A, R>(Comp<X, ? super R> first, Function<? super X, ? extends Comp<A, R>> next,
+                                  String where)
       implements Comp<A, R> {}
   /** The part gives A and asks V; the handler is of an effect V has, gives B, and asks what stays, R. */
   private record Part<A, B, V, R>(Handler<? super V, A, B, ? super R> handler, Comp<A, ? super V> part)
@@ -299,7 +335,7 @@ public final class Fx {
   private record Perform<A, R>(Op<A, ? super R> op) implements Comp<A, R>, Asks<A, A> {
     @Override public Comp<A, R> given(A answer) { return new Pure<>(answer); }
     @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
-      return new Asking<>(op, next);
+      return new Asking<>(op, next, null);
     }
     /** And with map, Asked. */
     @Override public <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> f) {
@@ -314,8 +350,11 @@ public final class Fx {
   private record Asked<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends A> f)
       implements Comp<A, R>, Asks<X, A> {
     @Override public Comp<A, R> given(X answer) { return new Pure<>(f.apply(answer)); }
+    private <B, Q extends R> Asking<X, B, Q> asking(Function<? super A, ? extends Comp<B, Q>> next, String where) {
+      return new Asking<X, B, Q>(op, answer -> next.apply(f.apply(answer)), where);
+    }
     @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
-      return new Asking<X, B, Q>(op, answer -> next.apply(f.apply(answer)));
+      return asking(next, null);
     }
     @Override public <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> g) {
       return new Asked<X, B, Q>(op, answer -> g.apply(f.apply(answer)));
@@ -422,7 +461,7 @@ public final class Fx {
   }
 
   /** flatMap: a program of the value so far. */
-  private record Then<A, X, Z>(Function<? super A, ? extends Comp<X, ?>> next, Rest<X, Z> after)
+  private record Then<A, X, Z>(Function<? super A, ? extends Comp<X, ?>> next, Rest<X, Z> after, String where)
       implements Rest<A, Z> {}
 
   /** map: a value of it. */
@@ -717,7 +756,7 @@ public final class Fx {
     private static final int STEPS = 4;
 
     private final Consumer<? super Op<?, ?>> see;
-    private Op<?, ?> asked;                   // the operation asked last
+    private Asks<?, ?> asked;                 // what asked last: its operation, and its place (Comp.bind's where)
     private Stood<Z> failed;                  // where it failed, where that is not where the last move began
     private Throwable refused;                // what the observer threw: caught by no part of the program
 
@@ -779,7 +818,7 @@ public final class Fx {
     }
 
     private <X, A, Y> At<Z> bind(FlatMap<X, A, ?> bound, Rest<A, Y> rest, Around<Y, Z> around, int more) {
-      Rest<X, Y> then = new Then<X, A, Y>(bound.next(), rest);
+      Rest<X, Y> then = new Then<X, A, Y>(bound.next(), rest, bound.where());
       return go(bound.first(), then, around, more);
     }
 
@@ -803,7 +842,7 @@ public final class Fx {
     /** An operation is asked: the nearest part whose handler's effect it is of answers. */
     private <X, A, Y> At<Z> ask(Asks<X, A> asks, Rest<A, Y> rest, Around<Y, Z> around, int more) {
       Op<X, ?> op = asks.op();
-      asked = op;
+      asked = asks;
       if (see != null) {
         try {
           see.accept(op);
@@ -812,7 +851,15 @@ public final class Fx {
           throw refusal;
         }
       }
-      return answers(find(op, around), asks, rest, around, more);
+      // Where it is answered, and what follows within this move, may throw: then the machine stood here — the
+      // steps of this operation, which this move may have put past where it began — so a failure says the places
+      // of the program as it was when it asked. Nothing is made for it unless something is thrown.
+      try {
+        return answers(find(op, around), asks, rest, around, more);
+      } catch (Throwable thrown) {
+        stood(rest, around);
+        throw thrown;
+      }
     }
 
     /** The nearest part, from this one outwards, whose handler has the operation. */
@@ -990,14 +1037,33 @@ public final class Fx {
       };
     }
 
+    /**
+     * The places the program said (Comp.bind(.., where)), innermost first: of the operation asked last, then of
+     * each step still to come, out through every part — what a stack trace is of a program that is data.
+     */
+    private StackTraceElement[] places(Rest<?, ?> steps, Around<?, Z> around) {
+      java.util.ArrayList<StackTraceElement> out = new java.util.ArrayList<>();
+      if (asked instanceof Asking<?, ?, ?> asking && asking.where() != null) out.add(Where.place(asking.where()));
+      Rest<?, ?> at = steps;
+      for (Around<?, ?> in = around; ; ) {
+        for (; !(at instanceof End); at = after(at)) {
+          if (at instanceof Then<?, ?, ?> then && then.where() != null) out.add(Where.place(then.where()));
+        }
+        if (!(in instanceof In<?, ?, ?, ?, ?, ?, ?> part)) break;
+        at = part.rest;
+        in = part.outer;
+      }
+      return out.toArray(StackTraceElement[]::new);
+    }
+
     /** Where it failed is added to the exception, and every part still open is closed, the innermost first. */
     private void closeAll(Throwable thrown, Rest<?, ?> rest, Around<?, Z> around) {
       String in = "";
       for (Around<?, ?> at = around; at instanceof In<?, ?, ?, ?, ?, ?, ?> part; at = part.outer) {
         in += " " + part.cases;
       }
-      thrown.addSuppressed(new Where("the program had last asked " + asked + "; handlers in force, the nearest first:"
-          + (in.isEmpty() ? " none" : in)));
+      thrown.addSuppressed(new Where("the program had last asked " + (asked == null ? null : asked.op()) + "; handlers in force, the nearest first:"
+          + (in.isEmpty() ? " none" : in), places(rest, around)));
       Fx.close(rest, around, null, thrown, null);
     }
   }

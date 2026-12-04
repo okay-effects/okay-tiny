@@ -121,4 +121,10 @@ public final class Do {
                                            Function<? super A, ? extends Comp<B, ? super R>> next) {
     return Comp.bind(first, next);
   }
+
+  /** The same, said where it is written: the plugin gives each $ its place (Comp.bind's where). */
+  public static <A, B, R> Comp<B, R> bindIn(Row<R> row, Comp<A, ? super R> first,
+                                           Function<? super A, ? extends Comp<B, ? super R>> next, String where) {
+    return Comp.bind(first, next, where);
+  }
 }

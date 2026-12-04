@@ -377,7 +377,7 @@ written so that someone with no context can do it.
   - Next, if wanted: what is left a run is the machine (88 B), two handlers put (~290 B: Part, In, Fold), the
     program (72 B); a smaller kernel would make fewer of them — a redesign, not a fix.
 
-- [~] **where-it-failed** — the user's "yes" (2026-12-04) to: a failure says where in the PROGRAM it was, not only
+- [x] **where-it-failed** — the user's "yes" (2026-12-04) to: a failure says where in the PROGRAM it was, not only
   the machine's frames. Seen (/tmp/where demo): a handler throws for an operation asked in `lineD` called from
   `orderD`; the trace has the handler's lambda and `main`, nothing of `lineD`/`orderD`; `Fx.Where` names the
   operation alone.
@@ -391,3 +391,6 @@ written so that someone with no context can do it.
     Where; a test in direct/ pins it; monadic code by hand `Comp.bind(.., where)` too; JMH unchanged (StateBench,
     HasBench, DirectBench A/B); docs (direct.md, guide 14, reference).
   - Backlog: monadic code with no plugin — places by a stack walk at each bind, a debug mode only (µs a bind).
+  - Done (2026-12-04): as planned; the machine says where it stood only when something is thrown (a try in `ask`
+    calling `stood`), not by stores at every ask (that cost +17%/+15%, DESIGN section 5). A/B 3 forks: all within
+    noise. WhereTest in core (by hand, none, a place not of the form) and direct (a call, a loop).
