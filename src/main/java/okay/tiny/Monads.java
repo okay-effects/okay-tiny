@@ -80,10 +80,10 @@ public final class Monads {
         .handle((Comp<Object, Std.Choice>) program));
   }
 
+  /** A stream read when it is read: a way of the program is run when the stream gets to it (Choice.stream()). */
+  @SuppressWarnings("unchecked")
   public static <T> T stream(Comp<?, ? super Std.Choice> program) {
-    List<Object> all = list(program);
-    @SuppressWarnings("unchecked") T made = (T) all.stream();
-    return made;
+    return (T) run((Comp<Object, Std.Choice>) program, Std.Choice.stream());
   }
 
   @SuppressWarnings("unchecked")

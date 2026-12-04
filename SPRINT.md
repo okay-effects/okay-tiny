@@ -414,7 +414,16 @@ written so that someone with no context can do it.
     `C<Object>` and `reflectOf(base, value)` — generated code only. A stream is read once (a test says so).
 
 - [x] **rest-row-hole** — found 2026-12-04 while planning a lazy Choice handler: the puts' `Handler<F, X, A, ? super M>`
-  (b3ae… day's change, `8923285`) let a handler of the row Object be put inside others; its rest, typed as asking
+  (`8923285`, the same day) let a handler of the row Object be put inside others; its rest, typed as asking
   nothing, asked them — `run(k.apply(..))` in a clause compiled and failed (*no handler for Get*). Reverted to the
   exact row `M` everywhere (core, sugar's generated put, tests, spring, sample, PetClinic, docs, book 3j); negative
   `HasRestRunByItself`; RandomHasTest's model: a handler of the row Object only first at the top.
+
+- [x] **choice-stream** — the user (2026-12-04): `all()` makes the list of every way first; a streaming handler.
+  - Done: `Std.Choice.stream()`: `Handler<Choice, A, Stream<A>, Object>`, its clause `keep`s the rest and gives
+    `options.stream().flatMap(x -> run(k.apply(x, s)))` — a way run when the stream gets to it. Its row is Object
+    (each way is run by itself, after the program's run), so it is put first at the top; javac refuses it elsewhere
+    (the exact row, see rest-row-hole). A @Direct method of Stream now gives this lazy stream (Monads.stream).
+    ChoiceStreamTest: the same ways as all(), none run before reading, limit(3) of 100,000 runs 3, a search of
+    8000 ways ends after ~880 (JDK flatMap reads the rest of an innermost choice), a state inside each way's own,
+    ensuring of a way read closes, one not read never opens. direct StreamTest (no test of a Stream method before).

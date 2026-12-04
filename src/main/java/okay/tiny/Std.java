@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * The usual effects, each with the handlers that are its monads. Nothing here is of the kernel: every one is written
@@ -310,6 +311,27 @@ public final class Std {
 
   public sealed interface Choice {
     record Of<X>(List<X> options) implements Choice, Op<X, Choice> {}
+
+    /**
+     * Every way, as a stream read when it is read: the rest of the part is gone on with for an option only when the
+     * stream gets to it, so {@code findFirst} ends a search at its first answer and {@code limit(n)} runs n ways —
+     * where {@code all()} runs every way, and makes the list of them, before anything is read.
+     *
+     * <p>Each way is run by itself, {@code run(k.apply(option, s))}, as the stream is read — after the program's
+     * own run has ended — so nothing is to be around it: its row is Object, and it is put first, at the top
+     * ({@code Has.<Stream<A>>top().then(p -> choice(p, Choice.stream()))}, or {@code run(program, Choice.stream())}).
+     * javac refuses it anywhere else. The rest is kept: a way the stream never reads is never run, and what it
+     * would have opened is never opened; a way read to its end closes what it opened.
+     */
+    static <A> Handler<Choice, A, Stream<A>, Object> stream() {
+      return folding(Choice.class, null, (none, a) -> Stream.of(a), op -> switch (op) {
+        case Of<?> of -> lazily(of);
+      });
+    }
+
+    private static <X, A> Case<Choice, Void, Stream<A>, Object> lazily(Of<X> of) {
+      return keep(of, (none, k) -> pure(of.options().stream().flatMap(option -> run(k.apply(option, none)))));
+    }
   }
 
   public static <X, R extends Choice> Comp<X, R> choose(List<X> options) { return perform(new Choice.Of<>(options)); }

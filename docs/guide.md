@@ -336,6 +336,16 @@ run(Has.<List<String>>top().then(p -> Std.choice(p, all())).handle(outfit)); // 
 
 A state is a value on each of those ways: a rest gone on with twice goes on with two states.
 
+`all()` runs every way before it gives the list. `Choice.stream()` gives a `Stream` and runs a way only when the
+stream gets to it: `findFirst()` ends a search at its first answer, `limit(3)` of a hundred thousand options runs
+three (`ChoiceStreamTest`). Each way is then run by itself, after the program's run has given the stream, so
+nothing may be around this handler: it is put first, at the top, and javac refuses it anywhere else.
+
+```java
+Stream<String> ways = run(outfit, Choice.stream());   // nothing run yet
+ways.findFirst();                                     // Optional[1 tea]: one way run, not four
+```
+
 ## 8. Handlers that ask, pass on, and stand inside a program
 
 **A clause is itself a program**, of the row that stays outside the handler's part. So a handler may ask. The
@@ -514,7 +524,7 @@ Two effects have no type argument and are used as they are:
 
 | Effect | Asked with | Handler | The part gives |
 |---|---|---|---|
-| `Choice` | `choose(options)` | `all()` | `List<A>` |
+| `Choice` | `choose(options)` | `all()`; `Choice.stream()`, first at the top | `List<A>`; `Stream<A>`, each way run as it is read |
 | `Async` | `await(work)`, `await(all(works))` | `blocking()`; or `start(program, done)` | `A`; nothing: `done` is called |
 
 Delimited control is a template too: a delimiter is a handler, and `shift0` its one operation, whose clause is

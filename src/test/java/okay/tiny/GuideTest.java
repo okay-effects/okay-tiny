@@ -203,6 +203,9 @@ class GuideTest {
     assertEquals(List.of("1 tea", "2 tea", "1 cup", "2 cup"), run(Has.<List<String>>top()
         .then(p -> Std.choice(p, all()))
         .handle(outfit)));
+    // the same ways, run as the stream is read
+    java.util.stream.Stream<String> ways = run(outfit, Std.Choice.stream());
+    assertEquals(java.util.Optional.of("1 tea"), ways.findFirst());
   }
 
   // ---- 8. a handler that asks, and a handler that passes on

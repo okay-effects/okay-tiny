@@ -80,7 +80,7 @@ handler there with `row()`.
 | `Fail<E, F>` | `Raise` | `.with(error)`, of any type | `.option()`: `Optional<A>`; `.result()`: `Result<E, A>`; `.orElse(error -> value)`: `A`; `.orThrow(error -> exception)`: `A`, or the exception thrown |
 | `Emit<T, F>` | `Tell` | `.tell(item)` | `.told()`: `Told<T, A>`; `.to(sink)`: `A`, each item given to the `Consumer` as it is told |
 | `Env<E, F>` | `Ask` | `.ask()` | `.given(value)`: `A` |
-| `Choice` | `Of<X>` | `choose(options)` | `all()`: `List<A>` |
+| `Choice` | `Of<X>` | `choose(options)` | `all()`: `List<A>`, every way run first; `Choice.stream()`: `Stream<A>`, a way run when the stream gets to it — its row Object, so first at the top |
 | `Monads.Maybe` (`okay.tiny.Monads`) | `Absent<X>` | `from(optional)`; and `from(list)`, `from(stream)` (a `Choice`), `from(stage)` (an `Async` wait) | `maybe()`: `Optional<A>` |
 | a monad that is an effect of its own: `Monads.Effectful<A, F>` (`perform()`: what it holds, asked as `F`) | its own | `from(effectful)` | its class's static `handle(Comp<A, F>)`: a program of `F` made one of it again |
 | any monad, as the base (`Monads.Monad<F>` of a brand `F`, its values `Kind<F, A>`: `<A> Kind<F, A> pure(A)`, `<A, B> Kind<F, B> bind(Kind<F, A>, Function<? super A, ? extends Kind<F, B>>)`; `OPTIONAL`, `LIST`, `STREAM`, `FUTURE` of `ForOptional`, `ForList`, `ForStream`, `ForFuture` — `of(..)` in, `optional(..)`, `list(..)`, `stream(..)`, `future(..)` out; a class of one's own `implements Kind<Its.Of, A>`; for direct style `implements Monadic<A>`) | `Reflected.Reflect<F, X>` | `reflect(monad, kind)` | `reify(monad, program)`: `Kind<F, A>` — the base is outermost, every other effect handled inside |
