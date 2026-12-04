@@ -242,19 +242,19 @@ class TransactionsTest {
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Notes, X, B> putNotes(Has<R, P, M, A, B> in,
-      Handler<Notes, X, A, ? super M> h) {
+      Handler<Notes, X, A, M> h) {
     return (Has<R, M, ? extends Notes, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Wrong, X, B> putWrong(Has<R, P, M, A, B> in,
-      Handler<Wrong, X, A, ? super M> h) {
+      Handler<Wrong, X, A, M> h) {
     return (Has<R, M, ? extends Wrong, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Mail, X, B> putMail(Has<R, P, M, A, B> in,
-      Handler<Mail, X, A, ? super M> h) {
+      Handler<Mail, X, A, M> h) {
     return (Has<R, M, ? extends Mail, X, B>) Has.put(in, h);
   }
 }

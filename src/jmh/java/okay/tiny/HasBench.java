@@ -30,12 +30,12 @@ public class HasBench {
   interface Log { Emit<String, Log> emit = Emit.of(Log.class); }
 
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
-                                                                       Handler<Count, X, A, ? super M> h) {
+                                                                       Handler<Count, X, A, M> h) {
     return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
   }
 
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Log, X, B> log(Has<R, P, M, A, B> in,
-      Handler<Log, X, A, ? super M> h) {
+      Handler<Log, X, A, M> h) {
     return (Has<R, M, ? extends Log, X, B>) Has.put(in, h);
   }
 

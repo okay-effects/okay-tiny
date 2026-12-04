@@ -32,7 +32,10 @@ class RandomHasTest {
   static final int EFFECTS = 5;
   static final int CASES = 300;
 
-  /** A handler: its effect, and what its clauses ask; or, asking none, of the row Object, a type and no variable. */
+  /**
+   * A handler: its effect, and what its clauses ask; or, asking none, of the row Object, a type and no variable —
+   * put only first at the top, where Object is what is around it.
+   */
   record Put(int effect, Set<Integer> asks, boolean object) {
     String handler() { return "h" + effect + "_" + (object ? "object" : name(asks)); }
   }
@@ -44,7 +47,12 @@ class RandomHasTest {
   record Case(List<Put> puts, Set<Integer> program, Set<Integer> named, Set<Integer> stays) {
     boolean holds() {
       Set<Integer> around = new HashSet<>(stays == null ? Set.of() : stays);
+      boolean first = true;
       for (Put put : puts) {
+        // a handler's row is exactly what is around it: one of the row Object only first, at the top — else its
+        // rest, typed as asking nothing, would ask what is around it, and could be run by itself
+        if (put.object() && !(first && stays == null)) return false;
+        first = false;
         if (!around.containsAll(put.asks())) return false;
         around.add(put.effect());
       }
@@ -69,7 +77,7 @@ class RandomHasTest {
     for (int i = 0; i < n; i++) {
       int effect = random.nextInt(EFFECTS);
       Set<Integer> asks = random.nextInt(3) == 0 ? some(random, 2, Set.of(effect)) : Set.of();
-      puts.add(new Put(effect, asks, asks.isEmpty() && random.nextInt(3) == 0));
+      puts.add(new Put(effect, asks, asks.isEmpty() && random.nextInt(i == 0 ? 3 : 15) == 0));   // first, mostly
     }
     Set<Integer> program = some(random, 3, Set.of());
     Set<Integer> named = random.nextBoolean() ? null : some(random, 4, Set.of());
@@ -94,7 +102,7 @@ class RandomHasTest {
     for (int e = 0; e < EFFECTS; e++) {
       head.add("  sealed interface E" + e + " { record Do() implements E" + e + ", Op<Integer, E" + e + "> {} }");
       head.add("  static <R, P, M extends P, X, A, B> Has<R, M, ? extends E" + e + ", X, B> put" + e
-          + "(Has<R, P, M, A, B> in, Handler<E" + e + ", X, A, ? super M> h) { return (Has<R, M, ? extends E" + e
+          + "(Has<R, P, M, A, B> in, Handler<E" + e + ", X, A, M> h) { return (Has<R, M, ? extends E" + e
           + ", X, B>) Has.put(in, h); }");
     }
     Set<String> handlers = new TreeSet<>(), programs = new TreeSet<>(), names = new TreeSet<>();

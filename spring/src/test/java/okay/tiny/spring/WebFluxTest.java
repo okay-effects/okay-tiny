@@ -147,13 +147,13 @@ class WebFluxTest {
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Who, X, B> putWho(Has<R, P, M, A, B> in,
-      Handler<Who, X, A, ? super M> h) {
+      Handler<Who, X, A, M> h) {
     return (Has<R, M, ? extends Who, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Prices, X, B> putPrices(Has<R, P, M, A, B> in,
-      Handler<Prices, X, A, ? super M> h) {
+      Handler<Prices, X, A, M> h) {
     return (Has<R, M, ? extends Prices, X, B>) Has.put(in, h);
   }
 }

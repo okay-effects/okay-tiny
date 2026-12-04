@@ -113,37 +113,37 @@ class GuideTest {
   // ---- 4. one function an effect, apart from it, puts any handler of it
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Stock, X, B> putStock(Has<R, P, M, A, B> in,
-      Handler<Stock, X, A, ? super M> h) {
+      Handler<Stock, X, A, M> h) {
     return (Has<R, M, ? extends Stock, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Prices, X, B> putPrices(Has<R, P, M, A, B> in,
-      Handler<Prices, X, A, ? super M> h) {
+      Handler<Prices, X, A, M> h) {
     return (Has<R, M, ? extends Prices, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Refusal, X, B> putRefusal(Has<R, P, M, A, B> in,
-      Handler<Refusal, X, A, ? super M> h) {
+      Handler<Refusal, X, A, M> h) {
     return (Has<R, M, ? extends Refusal, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Ids, X, B> putIds(Has<R, P, M, A, B> in,
-      Handler<Ids, X, A, ? super M> h) {
+      Handler<Ids, X, A, M> h) {
     return (Has<R, M, ? extends Ids, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Clock, X, B> putClock(Has<R, P, M, A, B> in,
-      Handler<Clock, X, A, ? super M> h) {
+      Handler<Clock, X, A, M> h) {
     return (Has<R, M, ? extends Clock, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Mail, X, B> putMail(Has<R, P, M, A, B> in,
-      Handler<Mail, X, A, ? super M> h) {
+      Handler<Mail, X, A, M> h) {
     return (Has<R, M, ? extends Mail, X, B>) Has.put(in, h);
   }
 
@@ -348,13 +348,13 @@ class GuideTest {
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
-                                                                       Handler<Count, X, A, ? super M> h) {
+                                                                       Handler<Count, X, A, M> h) {
     return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Log, X, B> log(Has<R, P, M, A, B> in,
-      Handler<Log, X, A, ? super M> h) {
+      Handler<Log, X, A, M> h) {
     return (Has<R, M, ? extends Log, X, B>) Has.put(in, h);
   }
 

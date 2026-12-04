@@ -92,13 +92,13 @@ class SeenTest {
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Accounts, X, B> putAccounts(Has<R, P, M, A, B> in,
-      Handler<Accounts, X, A, ? super M> h) {
+      Handler<Accounts, X, A, M> h) {
     return (Has<R, M, ? extends Accounts, X, B>) Has.put(in, h);
   }
 
   @SuppressWarnings("unchecked")
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> putCount(Has<R, P, M, A, B> in,
-      Handler<Count, X, A, ? super M> h) {
+      Handler<Count, X, A, M> h) {
     return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
   }
 }

@@ -178,7 +178,7 @@ public final class SugarProcessor extends AbstractProcessor {
     s.append("  @SuppressWarnings(\"unchecked\")\n");
     s.append("  ").append(access).append("static <R, P, M extends P, X, A, B> Has<R, M, ? extends ").append(effect);
     s.append(", X, B> ").append(put).append("(\n      Has<R, P, M, A, B> in, Fx.Handler<").append(effect);
-    s.append(", X, A, ? super M> handler) {\n");
+    s.append(", X, A, M> handler) {\n");
     s.append("    return (Has<R, M, ? extends ").append(effect).append(", X, B>) Has.put(in, handler);\n  }\n");
   }
 

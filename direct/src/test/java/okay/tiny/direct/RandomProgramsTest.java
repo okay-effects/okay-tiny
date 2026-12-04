@@ -826,11 +826,11 @@ class RandomProgramsTest {
         .append("  interface Log { Emit<String, Log> emit = Emit.of(Log.class); }\n\n")
         .append("  @SuppressWarnings(\"unchecked\")\n")
         .append("  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,\n")
-        .append("      Handler<Count, X, A, ? super M> h) {\n")
+        .append("      Handler<Count, X, A, M> h) {\n")
         .append("    return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);\n  }\n\n")
         .append("  @SuppressWarnings(\"unchecked\")\n")
         .append("  static <R, P, M extends P, X, A, B> Has<R, M, ? extends Log, X, B> log(Has<R, P, M, A, B> in,\n")
-        .append("      Handler<Log, X, A, ? super M> h) {\n")
+        .append("      Handler<Log, X, A, M> h) {\n")
         .append("    return (Has<R, M, ? extends Log, X, B>) Has.put(in, h);\n  }\n\n")
         .append("  public static Object run(int n) {\n    CLOSED.clear();\n    return switch (n) {\n");
     for (int i = 0; i < programs.size(); i++) {

@@ -25,7 +25,7 @@ import okay.tiny.Fx.Op;
  * <pre>{@code
  * @SuppressWarnings("unchecked")
  * static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
- *                                                                        Handler<Count, X, A, ? super M> h) {
+ *                                                                        Handler<Count, X, A, M> h) {
  *   return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
  * }
  * int n = run(Has.<Integer>top().then(p -> log(p, Log.emit.to(sink))).then(p -> count(p, Count.state.local(3)))
@@ -101,7 +101,7 @@ public final class Has<R, P, Z extends P, A, B> {
   /**
    * For the function of an effect: the handler, put inside those of {@code in}. What it answers is said there:
    * {@code (Has<R, M, ? extends TheEffect, X, B>) Has.put(in, handler)}, with the handler of
-   * {@code Handler<TheEffect, X, A, ? super M>} — the one cast, unchecked ({@code @SuppressWarnings("unchecked")}).
+   * {@code Handler<TheEffect, X, A, M>} — the one cast, unchecked ({@code @SuppressWarnings("unchecked")}).
    * Unsaid, it answers nothing more than {@code in} does.
    */
   public static <R, P, M extends P, X, A, B> Has<R, M, ?, X, B> put(Has<R, P, M, A, B> in,

@@ -55,8 +55,8 @@ the row `R`, so it may `perform` what stays outside its part.
 |---|---|
 | `Has.<R, B>row()` | handlers, the outermost first, around a part of a program: the whole gives `B`; the row `R` stays, unanswered |
 | `Has.<B>top()` | the same with nothing left: `run` takes what it handles |
-| `.then(p -> putF(p, h))` | `h` inside those put before it; its clauses may ask what is around it — `R` and the effects of those before it — or less |
-| `putF`, one an effect | `@SuppressWarnings("unchecked") static <R, P, M extends P, X, A, B> Has<R, M, ? extends F, X, B> putF(Has<R, P, M, A, B> in, Handler<F, X, A, ? super M> h) { return (Has<R, M, ? extends F, X, B>) Has.put(in, h); }` — what is answered is a capture, a type of no name, so no type argument says more than is put. Written once an effect, or by `okay-tiny-sugar` (`FOps.put`); the library's own: `Std.choice(p, all())`, `Monads.maybe(p, maybe())`, `Async.put(p, h)`, the step `Async::blocking` |
+| `.then(p -> putF(p, h))` | `h` inside those put before it; its clauses ask exactly what is around it — `R` and the effects of those before it |
+| `putF`, one an effect | `@SuppressWarnings("unchecked") static <R, P, M extends P, X, A, B> Has<R, M, ? extends F, X, B> putF(Has<R, P, M, A, B> in, Handler<F, X, A, M> h) { return (Has<R, M, ? extends F, X, B>) Has.put(in, h); }` — what is answered is a capture, a type of no name, so no type argument says more than is put. Written once an effect, or by `okay-tiny-sugar` (`FOps.put`); the library's own: `Std.choice(p, all())`, `Monads.maybe(p, maybe())`, `Async.put(p, h)`, the step `Async::blocking` |
 | `.handle(part)` | the part with the handlers around it: `Comp<B, R>`; refused where the part asks more than is put and stays |
 
 ## Running

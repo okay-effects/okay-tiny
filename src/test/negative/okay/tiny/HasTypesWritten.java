@@ -16,15 +16,15 @@ class HasTypesWritten {
   sealed interface Mail { record Send(String to) implements Mail, Op<Void, Mail> {} }
 
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
-                                                                         Handler<Count, X, A, ? super M> h) {
+                                                                         Handler<Count, X, A, M> h) {
     return (Has<R, M, ? extends Count, X, B>) Has.put(in, h);
   }
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Mail, X, B> mail(Has<R, P, M, A, B> in,
-                                                                       Handler<Mail, X, A, ? super M> h) {
+                                                                       Handler<Mail, X, A, M> h) {
     return (Has<R, M, ? extends Mail, X, B>) Has.put(in, h);
   }
   static <R, P, M extends P, X, A, B> Has<R, M, ? extends Clock, X, B> clock(Has<R, P, M, A, B> in,
-                                                                         Handler<Clock, X, A, ? super M> h) {
+                                                                         Handler<Clock, X, A, M> h) {
     return (Has<R, M, ? extends Clock, X, B>) Has.put(in, h);
   }
 

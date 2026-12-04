@@ -169,7 +169,7 @@ library's own):
 ```java
 @SuppressWarnings("unchecked")
 static <R, P, M extends P, X, A, B> Has<R, M, ? extends Stock, X, B> putStock(Has<R, P, M, A, B> in,
-    Handler<Stock, X, A, ? super M> h) {
+    Handler<Stock, X, A, M> h) {
   return (Has<R, M, ? extends Stock, X, B>) Has.put(in, h);
 }
 // and putPrices, putRefusal, putIds, putClock, putMail: the same, of their effects
@@ -788,9 +788,11 @@ Three things a test can check that a mock cannot easily:
 - The type said at `Has.top()` and `Has.row()` is what the whole gives, not what the part does: with `trying` around a
   part that gives an `Order` it is `Optional<Order>`. A handler whose result does not say what its part gives —
   `Handler<Mail, A, String, R>` — has to be told: `Shop.<List<String>, Object>logging()`.
-- A handler's row is what is around it, or less. One that asks an effect is written generic in its row,
+- A handler's row is exactly what is around it. One that asks an effect is written generic in its row,
   `<R extends Clock>`, and is put only where a clock is put before it; one declared with a row of its own —
-  `Handler<Mail, B, B, Object>`, asking nothing — can be put anywhere, held in a variable as it is.
+  `Handler<Mail, B, B, Object>` — is put only where that is the row around it: first, at the top. That is what
+  makes the rest a clause is given say all it still asks: a clause may run it by itself (`run(k.apply(x, s))`),
+  and a rest that said less than it asks would fail there (`HasRestRunByItself`).
 - Handlers put once and used for several programs are a `var`: the type of the chain names a row javac
   inferred, which cannot be written.
 - A row of several effects cannot be written as a type argument — `Has.<Stock & Clock, A>row()` is not Java.

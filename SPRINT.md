@@ -412,3 +412,9 @@ written so that someone with no context can do it.
     four by brands `ForOptional` .. `ForFuture`; a monad of one's own is its own Kind (`MonadsTest.Writer`). The
     plugin's bridge keeps Object where Java cannot say "this class, any element": `ofClass(pure, bind)` of
     `C<Object>` and `reflectOf(base, value)` — generated code only. A stream is read once (a test says so).
+
+- [x] **rest-row-hole** — found 2026-12-04 while planning a lazy Choice handler: the puts' `Handler<F, X, A, ? super M>`
+  (b3ae… day's change, `8923285`) let a handler of the row Object be put inside others; its rest, typed as asking
+  nothing, asked them — `run(k.apply(..))` in a clause compiled and failed (*no handler for Get*). Reverted to the
+  exact row `M` everywhere (core, sugar's generated put, tests, spring, sample, PetClinic, docs, book 3j); negative
+  `HasRestRunByItself`; RandomHasTest's model: a handler of the row Object only first at the top.

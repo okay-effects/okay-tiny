@@ -53,7 +53,7 @@ static <A, R> Handler<Refusal, A, Optional<A>, R> trying() {
 // 5. one function an effect, apart from it, puts any handler of it — okay-tiny-sugar writes it for an @Effect
 @SuppressWarnings("unchecked")
 static <R, P, M extends P, X, A, B> Has<R, M, ? extends Stock, X, B> putStock(Has<R, P, M, A, B> in,
-    Handler<Stock, X, A, ? super M> h) {
+    Handler<Stock, X, A, M> h) {
   return (Has<R, M, ? extends Stock, X, B>) Has.put(in, h);
 }
 
@@ -166,7 +166,7 @@ service's.
 
 Handlers checked by javac alone, with no tool: `Has` (guide 4). For each effect one function, apart from it, puts
 any handler of it: `<R, P, M extends P, X, A, B> Has<R, M, ? extends Count, X, B> count(Has<R, P, M, A, B> in,
-Handler<Count, X, A, ? super M> h)` returning `(Has<R, M, ? extends Count, X, B>) Has.put(in, h)` (with `@SuppressWarnings("unchecked")`; or
+Handler<Count, X, A, M> h)` returning `(Has<R, M, ? extends Count, X, B>) Has.put(in, h)` (with `@SuppressWarnings("unchecked")`; or
 `okay-tiny-sugar` writes it, `CountOps.put`, for an effect marked `@Effect`, one said of a template too; the library's
 own have theirs: `Std.choice(p, all())`, `Monads.maybe(p, maybe())`, `Async.put(p, h)`, `Async::blocking`); put by
 `run(Has.<B>top().then(p -> count(p, Count.state.local(3))).then(..).handle(program))`. The chain of `Fx` is the

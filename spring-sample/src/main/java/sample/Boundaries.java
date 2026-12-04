@@ -60,32 +60,32 @@ public class Boundaries {
   @SuppressWarnings("unchecked")
   static final class Puts {
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Accounts, X, B> accounts(Has<R, P, M, A, B> in,
-                                                                               Handler<Accounts, X, A, ? super M> h) {
+                                                                               Handler<Accounts, X, A, M> h) {
       return (Has<R, M, ? extends Accounts, X, B>) Has.put(in, h);
     }
 
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Clock, X, B> clock(Has<R, P, M, A, B> in,
-                                                                         Handler<Clock, X, A, ? super M> h) {
+                                                                         Handler<Clock, X, A, M> h) {
       return (Has<R, M, ? extends Clock, X, B>) Has.put(in, h);
     }
 
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Refuse, X, B> refuse(Has<R, P, M, A, B> in,
-                                                                           Handler<Refuse, X, A, ? super M> h) {
+                                                                           Handler<Refuse, X, A, M> h) {
       return (Has<R, M, ? extends Refuse, X, B>) Has.put(in, h);
     }
 
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Who, X, B> who(Has<R, P, M, A, B> in,
-                                                                     Handler<Who, X, A, ? super M> h) {
+                                                                     Handler<Who, X, A, M> h) {
       return (Has<R, M, ? extends Who, X, B>) Has.put(in, h);
     }
 
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Events, X, B> events(Has<R, P, M, A, B> in,
-        Handler<Events, X, A, ? super M> h) {
+        Handler<Events, X, A, M> h) {
       return (Has<R, M, ? extends Events, X, B>) Has.put(in, h);
     }
 
     static <R, P, M extends P, X, A, B> Has<R, M, ? extends Entities, X, B> entities(Has<R, P, M, A, B> in,
-        Handler<Entities, X, A, ? super M> h) {
+        Handler<Entities, X, A, M> h) {
       return (Has<R, M, ? extends Entities, X, B>) Has.put(in, h);
     }
   }
