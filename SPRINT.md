@@ -376,3 +376,18 @@ written so that someone with no context can do it.
     shared budget for values, the answer given by a method of the machine, handlers as a list.
   - Next, if wanted: what is left a run is the machine (88 B), two handlers put (~290 B: Part, In, Fold), the
     program (72 B); a smaller kernel would make fewer of them — a redesign, not a fix.
+
+- [~] **where-it-failed** — the user's "yes" (2026-12-04) to: a failure says where in the PROGRAM it was, not only
+  the machine's frames. Seen (/tmp/where demo): a handler throws for an operation asked in `lineD` called from
+  `orderD`; the trace has the handler's lambda and `main`, nothing of `lineD`/`orderD`; `Fx.Where` names the
+  operation alone.
+  - How: the plugin passes each `$`'s place as a string literal (a constant: no stack walk, nothing made) —
+    `Do.bindIn(row, first, next, "demo.Demo|lineD|Demo.java|33")` → public `Comp.bind(first, next, where)`. The
+    node keeps it (`FlatMap`, `Asking` where a perform is fused) and the step made of it (`Then`): one field, in
+    the padding with compressed oops (24 bytes as before). The machine notes the place of what it asks
+    (`askedAt`). On a failure `Fx.Where` gets a stack trace of `StackTraceElement`s: the place asked, then the
+    places of the steps out through every part — clickable in an IDE and a log.
+  - Done when: the demo shows `at demo.Demo.lineD(Demo.java:33)` / `at demo.Demo.orderD(Demo.java:39)` under
+    Where; a test in direct/ pins it; monadic code by hand `Comp.bind(.., where)` too; JMH unchanged (StateBench,
+    HasBench, DirectBench A/B); docs (direct.md, guide 14, reference).
+  - Backlog: monadic code with no plugin — places by a stack walk at each bind, a debug mode only (µs a bind).
