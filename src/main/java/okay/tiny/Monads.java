@@ -307,8 +307,8 @@ public final class Monads {
 
   /**
    * A $ of a value of the class, in a @Direct method of it: a reflect. The value is of the class with any element
-   * ({@code Writer<Void>} where the brand is of {@code Writer<Object>}) — which Java cannot say, being the type constructor
-   * missing: so it is taken as it is, and javac has checked it at the $, against the method as written.
+   * ({@code Writer<Void>} where the brand is of {@code Writer<Object>}) — which Java cannot say, being the type
+   * constructor missing: so it is taken as it is, and javac has checked it at the $, against the method as written.
    */
   @SuppressWarnings("unchecked")                    // of the class C, whatever it holds
   public static <C, X, R extends Reflected> Comp<X, R> reflectOf(Monad<ForClass<C>> monad, Object value) {
