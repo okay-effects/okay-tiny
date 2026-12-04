@@ -366,3 +366,13 @@ written so that someone with no context can do it.
     fault; RandomHasTest now puts around parts and with handlers of row Object). okay-tiny-check: plain words only,
     and only where javac refuses (a `run(p, handler)` was said wrongly once: the handler's effect is answered).
     HasBench unchanged: chain 94, once 89, Named 110 ns.
+
+- [x] **runs-faster** — the user (2026-12-04): HasBench 94/89/110 ns "somehow slow". Measured where a run goes
+  (`PartsBench`, `-prof gc`): an operation of a state made a clause, a `k` and a `Resume` though it only goes on.
+  - Done (969c31c, b3ae142): `moving(op, answer, next)`, a case of the library's own for Std's State and told;
+    `to(sink)` by `answer`; `perform(..).map(..)` asked as it is; one `Top`; a state's clauses made once. A/B under
+    one load, 3 forks: HasBench 124/115/151 → 91/85/105 ns; bytes 992/880/1184 → 664/576/856; update 17.0 → 13.3;
+    the rest within noise. Tried and left (DESIGN section 5): `then` and a handler going on within the move, a
+    shared budget for values, the answer given by a method of the machine, handlers as a list.
+  - Next, if wanted: what is left a run is the machine (88 B), two handlers put (~290 B: Part, In, Fold), the
+    program (72 B); a smaller kernel would make fewer of them — a redesign, not a fix.
