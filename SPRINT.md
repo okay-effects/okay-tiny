@@ -394,3 +394,17 @@ written so that someone with no context can do it.
   - Done (2026-12-04): as planned; the machine says where it stood only when something is thrown (a try in `ask`
     calling `stood`), not by stores at every ask (that cost +17%/+15%, DESIGN section 5). A/B 3 forks: all within
     noise. WhereTest in core (by hand, none, a place not of the form) and direct (a call, a loop).
+
+- [~] **monad-kind** — the user (2026-12-04): `Monads.Monad<M>` is not typed (`M pure(Object)`, `bind(M,
+  Function<Object, M>)`): make it a proper higher kind.
+  - How: Lightweight higher-kinded polymorphism (Yallop & White): `Kind<F, A>` — a value of the monad branded F
+    holding A; `Monad<F>`: `<A> Kind<F, A> pure(A)`, `<A, B> Kind<F, B> bind(Kind<F, A>, Function<? super A, ?
+    extends Kind<F, B>>)`. JDK monads: brands `ForOptional`, `ForList`, `ForStream`, `ForFuture` (`of(..)` in,
+    `optional(..)`/`list(..)`/.. out; a private record each, so the way out is a checked cast). `Reflect<F, X>
+    (Monad<F>, Kind<F, X>)`, `reflect(Monad<F>, Kind<F, X>)`, `reify(Monad<F>, program): Kind<F, A>`. `Monad.of`
+    goes (lambdas are not generic: a Monad is a class or an anonymous one).
+  - The plugin's bridge (a @Direct method of a class with static pure/bind, or `by`): Java cannot say `Writer<_>`,
+    so it is a brand of a class, `ForClass<C>` (C = `Writer<Object>` as the plugin writes it), made by
+    `Monads.ofClass(pure, bind)`; `reflectOf(base, value)`, `reified(base, program)`. Generated code only.
+  - Done when: no `Object` in `Monad`/`Kind`/`reflect`/`reify` signatures; MonadsTest, direct tests, docs (guide 11,
+    reference, AGENTS, direct.md); release.
