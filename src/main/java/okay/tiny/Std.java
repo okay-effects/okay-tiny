@@ -67,12 +67,16 @@ public final class Std {
     public <A, R> Handler<F, A, A, R> local(S initial) { return from(initial, (state, value) -> value); }
 
     private <A, B, R> Handler<F, A, B, R> from(S initial, BiFunction<S, A, B> ret) {
-      return by(this, initial, ret, (Asked<S, F> op) -> switch (op) {
-        case Get<S, F> get -> moving(get, Function.identity(), Function.identity());
-        case Put<S, F> put -> moving(put, s -> null, s -> put.state());
-        case Update<S, F> update -> moving(update, s -> null, update.f());
-      });
+      return Fx.from(clauses, initial, ret);
     }
+
+    /** The clauses, made once: each handler of this state is them, its own initial state and what it gives. */
+    private final Handler<F, Object, Object, Object> clauses = by(this, (S) null, (s, a) -> a,
+        (Asked<S, F> op) -> switch (op) {
+          case Get<S, F> get -> moving(get, Function.identity(), Function.identity());
+          case Put<S, F> put -> moving(put, s -> null, s -> put.state());
+          case Update<S, F> update -> moving(update, s -> null, update.f());
+        });
 
     /**
      * A handler that sees every change of the state, and holds no state itself: put nearer the program than the

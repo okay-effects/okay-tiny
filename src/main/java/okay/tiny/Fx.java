@@ -170,6 +170,15 @@ public final class Fx {
         state, Objects.requireNonNull(ret, "ret"));
   }
 
+  /**
+   * The library's own (Std): a handler of the same clauses as `made`, from `state`, giving `ret` of the part's
+   * value — the clauses of a template made once, not for each handler.
+   */
+  @SuppressWarnings("unchecked")                    // the clauses give no B of their own: they answer and go on
+  static <F, S, A, B, R> Handler<F, A, B, R> from(Handler<F, ?, ?, ?> made, S state, BiFunction<S, A, B> ret) {
+    return new Fold<>(((Fold<F, S, ?, B, R>) made).cases, state, Objects.requireNonNull(ret, "ret"));
+  }
+
   /** A handler with no state that gives what its part gives: handling(Effect.class, op -> switch (op) { .. }). */
   public static <F, B, R> Handler<F, B, B, R> handling(Class<F> effect, Function<F, Case<F, Void, B, R>> cases) {
     return folding(effect, null, (none, b) -> b, cases);
