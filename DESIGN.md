@@ -477,10 +477,23 @@ for a chain nested to the left, one for a loop that calls itself — with either
 (`AnswerTypesTest.longChainsTakeNoStack`). On a prompt of `Std` the binds are cheaper and the shifts dearer
 (section 4).
 
-**Handlers kept by `Has.Named` cost about 20 ns a run more than one `Has` made once** (`HasBench`, a program of
-three operations under two handlers, ns a run, one round): kept 110, one `Has` 89, the chain written for each run
-94. Each run does the steps again — the handlers made, a `Has` a step — so that a handler with a state begins anew
-and a program of any type is run; the steps laid out flat once, not walked back each run, gave 109, and were left.
+**A run of three operations under two handlers is 880 bytes less a quarter** (`HasBench`, `PartsBench`; ns a run,
+JDK 21, a loaded machine, 3 forks, the old and the new one after the other): the chain written for each run 124 →
+91, one `Has` made once 115 → 85, kept by `Has.Named` 151 → 113; bytes a run 880 → 512 (`-prof gc`). Where it went:
+the machine and its first node 88 bytes, two handlers put around nothing 290, the program made 72, an operation of
+a state ~175 — its clause only went on with its rest, and for that a clause, a `k` and a `Resume` were made. Now
+`Std`'s state and `told` answer by a case of the library's own, `moving(op, answer, next)` — the answer and the
+next state, functions of the state, with no rest made — and `to(sink)` by `answer`; a `perform(op).map(f)` is an
+`Asks` itself, not an `Asking` made each run; there is one `Top`. Elsewhere: an update of a state 17.0 → 13.3, a
+rest gone on with every way with a state inside 125 → 114; the others within the noise. Tried, and left: going on
+within the move after a `flatMap` and after a handler is put (deeper frames: a handler written by hand 15 → 20),
+and a value given out of the move's budget, not a fresh one (more moves, more `Give`s); the answer given by a
+method of the machine over the three kinds of what asks — a `switch`, or `instanceof` — not by `given`, inline:
+a ns an operation of seven handlers (6.7 → 8.2), the method one more frame in the way of inlining.
+
+**Handlers kept by `Has.Named` cost about 25 ns a run more than one `Has` made once**: each run does the steps
+again — the handlers made, a `Has` a step — so that a handler with a state begins anew and a program of any type
+is run; the steps laid out flat once, not walked back each run, were no faster, and were left.
 
 ## 6. What is not here
 

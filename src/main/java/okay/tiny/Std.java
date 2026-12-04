@@ -68,9 +68,9 @@ public final class Std {
 
     private <A, B, R> Handler<F, A, B, R> from(S initial, BiFunction<S, A, B> ret) {
       return by(this, initial, ret, (Asked<S, F> op) -> switch (op) {
-        case Get<S, F> get -> on(get, (s, k) -> k.apply(s, s));
-        case Put<S, F> put -> on(put, (s, k) -> k.apply(null, put.state()));
-        case Update<S, F> update -> on(update, (s, k) -> k.apply(null, update.f().apply(s)));
+        case Get<S, F> get -> moving(get, Function.identity(), Function.identity());
+        case Put<S, F> put -> moving(put, s -> null, s -> put.state());
+        case Update<S, F> update -> moving(update, s -> null, update.f());
       });
     }
 
@@ -266,14 +266,14 @@ public final class Std {
 
     private final Handler<F, Object, Told<T, Object>, Object> told =
         by(this, (Link<T>) null, (told, a) -> new Told<>(listed(told), a),
-            (Tell<T, F> tell) -> on(tell, (told, k) -> k.apply(null, new Link<>(tell.item(), told))));
+            (Tell<T, F> tell) -> moving(tell, told -> null, told -> new Link<>(tell.item(), told)));
 
     /** Each item goes to `sink` as it is told — a log, a list, a metric — and the part gives what it gives. */
     public <A, R> Handler<F, A, A, R> to(Consumer<? super T> sink) {
-      return by(this, null, (s, a) -> a, (Tell<T, F> tell) -> on(tell, (s, k) -> {
+      return by(this, null, (s, a) -> a, (Tell<T, F> tell) -> {     // the cases are made as it is told
         sink.accept(tell.item());
-        return k.apply(null, s);
-      }));
+        return answer(tell, null);
+      });
     }
   }
 

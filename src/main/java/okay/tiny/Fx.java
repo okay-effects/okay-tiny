@@ -129,6 +129,15 @@ public final class Fx {
     return new Answer<>(Objects.requireNonNull(op), answer);
   }
 
+  /**
+   * The library's own (Std): on(op, (s, k) -> k.apply(answer.apply(s), next.apply(s))), with nothing made for the
+   * rest. Not public: a clause that only goes on is that, and on(..) says it.
+   */
+  static <X, F, S, B, R> Case<F, S, B, R> moving(Op<X, F> op, Function<? super S, ? extends X> answer,
+                                                 Function<? super S, ? extends S> next) {
+    return new Moving<>(Objects.requireNonNull(op), answer, next);
+  }
+
   /** A clause for any operation of the effect, which can only leave the part: with this value. */
   public static <F, S, B, R> Case<F, S, B, R> leave(B value) {
     return new Leave<>(value);
@@ -279,6 +288,7 @@ public final class Fx {
 
   /** An operation asked, and nothing after it. With flatMap it is Asking: one node, not two. */
   private record Perform<A, R>(Op<A, ? super R> op) implements Comp<A, R>, Asks<A, A> {
+    @Override public Comp<A, R> given(A answer) { return new Pure<>(answer); }
     @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
       return new Asking<>(op, next);
     }
@@ -286,22 +296,21 @@ public final class Fx {
     @Override public <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> f) {
       return new Asked<A, B, Q>(op, f);
     }
-    @Override public Comp<A, R> given(A answer) { return new Pure<>(answer); }
   }
   /**
    * An operation asked, and a value of its answer: perform(op).map(f). What is put after it is put into it — a
    * map makes one function of the two, a flatMap one Asking whose program is of both — so an operation, the maps
    * after it and the flatMap after those are one node, and one move.
    */
-  private record Asked<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends A> f) implements Comp<A, R> {
+  private record Asked<X, A, R>(Op<X, ? super R> op, Function<? super X, ? extends A> f)
+      implements Comp<A, R>, Asks<X, A> {
+    @Override public Comp<A, R> given(X answer) { return new Pure<>(f.apply(answer)); }
     @Override public <B, Q extends R> Comp<B, Q> flatMap(Function<? super A, ? extends Comp<B, Q>> next) {
       return new Asking<X, B, Q>(op, answer -> next.apply(f.apply(answer)));
     }
     @Override public <B, Q extends R> Comp<B, Q> map(Function<? super A, ? extends B> g) {
       return new Asked<X, B, Q>(op, answer -> g.apply(f.apply(answer)));
     }
-    /** With nothing after it: the node the machine runs, whose program is the value. */
-    private Asking<X, A, R> asking() { return new Asking<>(op, answer -> new Pure<>(f.apply(answer))); }
   }
   private record Mapped<X, A, R>(Comp<X, ? super R> first, Function<? super X, ? extends A> f) implements Comp<A, R> {}
   /** The two nodes that ask: an operation whose answer is X, and the program that follows, given the answer. */
@@ -328,6 +337,14 @@ public final class Fx {
 
   /** answer(op, value): answered where it is asked. */
   private record Answer<X, F, S, B, R>(Op<X, F> op, X answer) implements For<X, F, S, B, R> {}
+
+  /**
+   * moving(op, answer, next): answered where it is asked, of the handler's state, and the state moves on — what
+   * on(op, (s, k) -> k.apply(answer(s), next(s))) does, with no rest taken: no k, no clause to run.
+   */
+  private record Moving<X, F, S, B, R>(Op<X, F> op, Function<? super S, ? extends X> answer,
+                                       Function<? super S, ? extends S> next)
+      implements For<X, F, S, B, R> {}
 
   /** The two with a clause, which is given the rest of the part, taken off, as k. */
   private sealed interface With<X, F, S, B, R> extends For<X, F, S, B, R> {
@@ -494,6 +511,7 @@ public final class Fx {
 
   /** No part: the value is the program's. */
   private record Top<A>() implements Around<A, A> {
+    private static final Top<Object> ONE = new Top<>();
     @Override public A same(A value) { return value; }
   }
 
@@ -697,7 +715,9 @@ public final class Fx {
     private Machine(Consumer<? super Op<?, ?>> see) { this.see = see; }
 
     private Z run(Comp<Z, ?> program) {
-      At<Z> at = new Run<>(program, Fx.<Z>end(), new Top<>());
+      @SuppressWarnings("unchecked")                    // it holds nothing of Z
+      Top<Z> top = (Top<Z>) (Top<?>) Top.ONE;
+      At<Z> at = new Run<>(program, Fx.<Z>end(), top);
       while (true) {
         try {
           while (!(at instanceof Done<Z> done)) at = at.next(this);
@@ -734,7 +754,7 @@ public final class Fx {
         case Pure<A, ?> pure -> give(pure.value(), rest, around);
         case Perform<A, ?> asks -> ask(asks, rest, around, more);
         case Asking<?, A, ?> asks -> ask(asks, rest, around, more);
-        case Asked<?, A, ?> asked -> ask(asked.asking(), rest, around, more);
+        case Asked<?, A, ?> asked -> ask(asked, rest, around, more);
         case FlatMap<?, A, ?> bound -> bind(bound, rest, around, more);
         case Mapped<?, A, ?> mapped -> map(mapped, rest, around, more);
         case Marked<A, ?> marked -> new Run<>(marked.part(), marked.guard().before(rest), around);
@@ -819,6 +839,7 @@ public final class Fx {
                                                    Around<Y, Z> around, int more) {
       return switch (own.cases.of(asks.op())) {
         case Answer<?, F, S, B, R> answer -> answered(own.outer, answer, asks, rest, around, more);
+        case Moving<?, F, S, B, R> moving -> moved(own, moving, asks, rest, around, more);
         case With<?, F, S, B, R> with -> taken(own, with, asks, rest, around, more);
         case Leave<F, S, B, R> leave -> left(own, leave.value, rest, around, more);
       };
@@ -831,6 +852,20 @@ public final class Fx {
       Comp<A, ?> now = asked.given(answer.answer);
       // a program that is a value — nothing follows the operation — is given, not run: no node is made for it
       return now instanceof Pure<A, ?> pure ? give(pure.value(), rest, around) : go(now, rest, around, more);
+    }
+
+    /** Answered of the state, which moves on where it is: as a clause that only goes on, with no rest made. */
+    private <X, F, S, P, B, R, W, A, Y> At<Z> moved(In<F, S, P, B, R, W, Z> own, Moving<X, F, S, B, R> moving,
+                                                    Asks<?, A> asks, Rest<A, Y> rest, Around<Y, Z> around,
+                                                    int more) {
+      Asks<X, A> asked = moving.asked(asks);
+      if (asked == null) return beyond(own.outer, asks, rest, around, more);
+      S state = own.state;
+      X answer = moving.answer.apply(state);
+      own.state = moving.next.apply(state);
+      Comp<A, ?> now = asked.given(answer);
+      if (now instanceof Pure<A, ?> pure) return give(pure.value(), rest, around);
+      return go(now, rest, around, own == around ? more : 0);
     }
 
     /** A clause is given the rest, to the end of its handler's part. */
