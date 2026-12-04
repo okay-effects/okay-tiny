@@ -345,7 +345,7 @@ written so that someone with no context can do it.
   - Done: `HasBench`: kept 110 ns, one Has made once 89, the chain written each run 94 — about 20 ns a run for
     the steps done again. Steps laid out flat (no walk back): 109, within the noise — left. DESIGN.md section 5.
 
-- [~] **has-only** — `Has` the one public way to put handlers; the chain of `Fx.top()/row().handler(..)` internal
+- [x] **has-only** — `Has` the one public way to put handlers; the chain of `Fx.top()/row().handler(..)` internal
   (package-private: the kernel's tests and Std/Async/Monads/Control still use it). The user's "yes", 2026-12-03,
   with "simplify everything and optimize to the most".
   - Has gets R, what stays outside: `Has<R, P, Z extends P, A, B>`. `Has.<B>top()`: R = Object; `Has.<R, B>row()`:
@@ -359,3 +359,10 @@ written so that someone with no context can do it.
     package: direct's tests, spring's tests, spring-sample, sugar's tests on Has; (6) docs: guide (4, 7, 8, 12 ..),
     reference, README, AGENTS, spring, async, sugar, direct; (7) PetClinic; (8) JMH: Has's own cost, what can go;
     (9) release, the book.
+  - Done (2026-12-04; 0bdfe78 .. 6a11e0f, released as 0.1.0 again, tag moved; PetClinic f4952f1). Found on the way:
+    a put takes `Handler<F, X, A, ? super M>` — a handler held in a variable, of a row of its own, could not be put
+    (`TransactionsTest.both`); `Has.top()`/`row()` answer `Object`/`R`, not a capture — javac 21 and 26 refused a
+    step after a handler, in a row(), of an effect that stays (`type argument CAP#1 is not within bounds`, a javac
+    fault; RandomHasTest now puts around parts and with handlers of row Object). okay-tiny-check: plain words only,
+    and only where javac refuses (a `run(p, handler)` was said wrongly once: the handler's effect is answered).
+    HasBench unchanged: chain 94, once 89, Named 110 ns.
